@@ -9,6 +9,30 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 ZIP = "Orbit-Community-win-x64.zip"
 
 
+def short_notes(body):
+    """Read only the maintainer's curated summary, not the full release notes."""
+    active = False
+    bullets = []
+    for line in body.splitlines():
+        if line.startswith("#"):
+            if active:
+                break
+            active = line.strip().lower() == "## discord summary"
+            continue
+        if active and line.startswith(("- ", "* ")):
+            text = line[2:].strip()
+            if not text:
+                continue
+            if len(text) > 140:
+                cut = text[:139].rstrip()
+                boundary = cut.rfind(" ")
+                text = (cut[:boundary] if boundary > 100 else cut) + "…"
+            bullets.append("- " + text)
+            if len(bullets) == 3:
+                break
+    return "\n".join(bullets) or "See the release notes on GitHub."
+
+
 def make_embed(release, repo):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo):
         raise ValueError("Missing or invalid repository.")
@@ -22,13 +46,7 @@ def make_embed(release, repo):
     if not has_package:
         return None
     channel = "Beta" if release.get("isPrerelease") else "Stable"
-    lines = (release.get("body") or "").strip()
-    if not lines:
-        lines = "No separate change notes were included with this release."
-    if len(lines) > 2600:
-        cut = lines[:2500]
-        newline = cut.rfind("\n")
-        lines = (cut[:newline] if newline > 1900 else cut).rstrip() + "\n\n… [Read the full notes](" + url + ")"
+    lines = short_notes(release.get("body") or "")
     return {"allowed_mentions": {"parse": [], "replied_user": False},
             "embeds": [{
                 "title": f"ORBIT COMMUNITY | {channel} {tag}"[:256],
@@ -37,7 +55,7 @@ def make_embed(release, repo):
                 "color": 0xEBC452,
                 "fields": [{
                     "name": "Windows x64",
-                    "value": f"[Download ZIP]({root}/releases/download/{tag_path}/{ZIP}) · [Release notes]({url}) · [Report a bug]({root}/issues/new)",
+                    "value": f"[Download ZIP]({root}/releases/download/{tag_path}/{ZIP})",
                 }],
                 "footer": {"text": "Orbit Community • Official GitHub release"},
             }]}
