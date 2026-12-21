@@ -61,7 +61,7 @@ partial class Orbit {
     }
 
     static void OpenSpoonerDownload() {
-        Process.Start(new ProcessStartInfo(SpoonerSite) { UseShellExecute = true });
+        using (Process.Start(new ProcessStartInfo(SpoonerSite) { UseShellExecute = true })) { }
     }
 
     void LaunchSpooner(Tile tile) {
@@ -76,7 +76,8 @@ partial class Orbit {
         string dir = Path.GetDirectoryName(path);
         if (string.Equals(Path.GetFileName(dir), "bin", StringComparison.OrdinalIgnoreCase))
             dir = Path.GetDirectoryName(dir);
-        Process.Start(new ProcessStartInfo(path) { WorkingDirectory = dir, UseShellExecute = false });
+        var started = Process.Start(new ProcessStartInfo(path) { WorkingDirectory = dir, UseShellExecute = false });
+        if (started != null) ShowSpoonerReturn(started);
         Notify(tile.label);
     }
 }
