@@ -15,6 +15,9 @@ jobs:
       - name: Build Windows x64
         shell: cmd
         run: build.cmd
+      - name: Verify release selection and Windows executable replacement
+        shell: cmd
+        run: tests\UpdateSmoke.cmd
       - name: Check live metric demand and render Orbit pages
         shell: cmd
         run: tests\VisualSmoke.cmd previews
@@ -22,7 +25,7 @@ jobs:
         shell: pwsh
         run: |
           Compress-Archive -Path dist/Orbit.exe, README.md, BETA-TEST.md -DestinationPath Orbit-Community-win-x64.zip
-          Add-Content $env:GITHUB_STEP_SUMMARY "Windows x64 build, live CPU and idle-mode smoke checks, and sample-data renders passed."
+          Add-Content $env:GITHUB_STEP_SUMMARY "Windows x64 build, updater replacement/reopen, Deck migration, live CPU, and layout smoke checks passed."
       - uses: actions/upload-artifact@v4
         with:
           name: Orbit-Community-win-x64
