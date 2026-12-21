@@ -33,7 +33,7 @@ try {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     $update = $null
     while ($null -eq $update -and $watch.Elapsed.TotalSeconds -lt 30) {
-        [Windows.Forms.Application]::DoEvents()
+        [System.Windows.Forms.Application]::DoEvents()
         $update = $field.GetValue($form)
         if ($null -eq $update) { Start-Sleep -Milliseconds 50 }
     }

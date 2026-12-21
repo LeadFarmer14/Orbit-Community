@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 partial class Orbit {
@@ -17,7 +19,11 @@ partial class Orbit {
             Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
             user.Length == 0 ? "" : Path.Combine(user, "Downloads"),
             Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
-        });
+        }.Concat(new[] {
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)
+        }));
     }
 
     static IEnumerable<string> FindSpooner(IEnumerable<string> roots) {
@@ -60,24 +66,157 @@ partial class Orbit {
           catch (System.Security.SecurityException) { return null; }
     }
 
+    static readonly Regex spoonerVersionPart = new Regex(
+        @"(?:^|[^0-9.])v?([0-9]+\.[0-9]+(?:\.[0-9]+){0,2})(?![0-9.])",
+        RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
+
+    static Version SpoonerFolderVersion(string file) {
+        // The distributed folder names identify the public version even when
+        // the executable carries a generic Electron or .NET file version.
+        var parent = new DirectoryInfo(Path.GetDirectoryName(file));
+        for (int depth=0; parent!=null && depth<4; depth++,parent=parent.Parent) {
+            if (!parent.Name.StartsWith("Spooner",StringComparison.OrdinalIgnoreCase)) continue;
+            Version v;
+            var match=spoonerVersionPart.Match(parent.Name);
+            if (match.Success && Version.TryParse(match.Groups[1].Value,out v))
+                return new Version(v.Major,v.Minor,Math.Max(0,v.Build),Math.Max(0,v.Revision));
+        }
+        return null;
+    }
+
+    static Version SpoonerFileVersion(string file) {
+        try {
+            var info=FileVersionInfo.GetVersionInfo(file);
+            if(info.ProductMajorPart>0||info.ProductMinorPart>0||info.ProductBuildPart>0)
+                return new Version(info.ProductMajorPart,info.ProductMinorPart,info.ProductBuildPart,info.ProductPrivatePart);
+        } catch (IOException) { }
+          catch (UnauthorizedAccessException) { }
+          catch (Win32Exception) { }
+        return null;
+    }
+
+    static string PreferredSpoonerCopy(IEnumerable<string> paths) {
+        var copies=paths.Select(ValidSpoonerPath).Where(p=>p!=null)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(path=>{var folder=SpoonerFolderVersion(path);return new{Path=path,Folder=folder!=null,Version=folder??SpoonerFileVersion(path)};})
+            .OrderByDescending(copy=>copy.Folder).ThenByDescending(copy=>copy.Version).Take(2).ToArray();
+        if(copies.Length==1)return copies[0].Path;
+        if(copies.Length==2&&copies[0].Version!=null&&(copies[0].Folder!=copies[1].Folder||!copies[0].Version.Equals(copies[1].Version)))
+            return copies[0].Path;
+        return null;
+    }
+
     static void OpenSpoonerDownload() {
         using (Process.Start(new ProcessStartInfo(SpoonerSite) { UseShellExecute = true })) { }
     }
 
-    void LaunchSpooner(Tile tile) {
-        string path = ValidSpoonerPath(tile.target);
-        if (path == null) {
-            if (MessageBox.Show(this,
-                "No usable Spooner Systems copy is configured. Right-click or edit this button to detect or browse for it.\n\nOpen CitizenSpooner's official download page?",
-                SpoonerAction, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
-                OpenSpoonerDownload();
-            return;
+    static string SpoonerProcessPath(Process process) {
+        try {
+            using(var module=process.MainModule) return module==null?null:ValidSpoonerPath(module.FileName);
+        } catch(Win32Exception) { }
+          catch(InvalidOperationException) { }
+          catch(NotSupportedException) { }
+        return null;
+    }
+
+    bool TryUseRunningSpooner(string requestedPath) {
+        var processes=Process.GetProcessesByName(Path.GetFileNameWithoutExtension(SpoonerExe));
+        Process chosen=null;
+        IntPtr target=IntPtr.Zero;
+        try {
+            var foreground=SpoonerReturnWindow.ForegroundWindow();
+            int matches=0;
+            foreach(var process in processes) {
+                string path=SpoonerProcessPath(process);
+                if(path==null||(requestedPath!=null&&!string.Equals(path,requestedPath,StringComparison.OrdinalIgnoreCase)))continue;
+                IntPtr window;
+                try{window=process.MainWindowHandle;}catch(InvalidOperationException){continue;}
+                if(window==IntPtr.Zero)continue;
+                if(window==foreground){chosen=process;target=window;matches=1;break;}
+                if(++matches==1){chosen=process;target=window;}
+            }
+            if(chosen==null||(requestedPath==null&&matches!=1))return false;
+            SpoonerReturnWindow.ActivateCompanion(target);
+            var active=chosen;
+            chosen=null;
+            // Ownership transfers only after there is one verified, usable running window.
+            processes=processes.Where(p=>p!=active).ToArray();
+            ShowSpoonerReturn(active);
+            return true;
+        } finally {
+            foreach(var process in processes)process.Dispose();
         }
-        string dir = Path.GetDirectoryName(path);
-        if (string.Equals(Path.GetFileName(dir), "bin", StringComparison.OrdinalIgnoreCase))
-            dir = Path.GetDirectoryName(dir);
-        var started = Process.Start(new ProcessStartInfo(path) { WorkingDirectory = dir, UseShellExecute = false });
-        if (started != null) ShowSpoonerReturn(started);
+    }
+
+    bool TryLaunchSpooner(string path,out string failure) {
+        failure=null;
+        path=ValidSpoonerPath(path);
+        if(path==null){
+            failure="The selected Spooner Systems executable is missing or is not a local SpoonerSystems.exe.";
+            return false;
+        }
+        try {
+            if(TryUseRunningSpooner(path))return true;
+            string dir=Path.GetDirectoryName(path);
+            if(string.Equals(Path.GetFileName(dir),"bin",StringComparison.OrdinalIgnoreCase))dir=Path.GetDirectoryName(dir);
+            var started=Process.Start(new ProcessStartInfo(path){WorkingDirectory=dir,UseShellExecute=false});
+            if(started==null){failure="Spooner Systems did not open.";return false;}
+            ShowSpoonerReturn(started,true);
+            return true;
+        } catch(Win32Exception) {failure="Windows could not open this Spooner Systems copy.";}
+          catch(InvalidOperationException) {failure="Spooner Systems did not open.";}
+          catch(IOException) {failure="Spooner Systems could not read its local package.";}
+          catch(UnauthorizedAccessException) {failure="Windows blocked access to this Spooner Systems copy.";}
+        return false;
+    }
+
+    string BrowseSpoonerCopy(string hint) {
+        using(var file=new OpenFileDialog {
+            Title=hint,Filter="Spooner Systems executable|SpoonerSystems.exe",
+            Multiselect=false,CheckFileExists=true,CheckPathExists=true,DereferenceLinks=false,
+            RestoreDirectory=true
+        }) return file.ShowDialog(this)==DialogResult.OK?file.FileName:null;
+    }
+
+    void RecoverSpoonerLaunch(string failure) {
+        if(MessageBox.Show(this,failure+"\n\nBrowse for a different copy from the official package? This will not modify any Deck tile.",
+            SpoonerAction,MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
+        var path=BrowseSpoonerCopy("Select the official SpoonerSystems.exe");
+        string retry;
+        if(path!=null&&!TryLaunchSpooner(path,out retry))MessageBox.Show(this,retry,SpoonerAction,MessageBoxButtons.OK,MessageBoxIcon.Information);
+    }
+
+    void OpenSpoonerCompanion() {
+        try {
+            if(TryUseRunningSpooner(null))return;
+            var candidates=FindSpooner().Concat(tiles.Where(t=>t.kind==SpoonerAction).Select(t=>t.target))
+                .Select(ValidSpoonerPath).Where(p=>p!=null).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var preferred=PreferredSpoonerCopy(candidates);
+            if(preferred!=null) {
+                var decision=MessageBox.Show(this,"Open this detected Spooner Systems copy? Only open it if you recognize it as the official package.\n\n"+preferred+
+                    "\n\nChoose No to browse for a different copy.",SpoonerAction,MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
+                if(decision==DialogResult.Cancel)return;
+                if(decision==DialogResult.Yes) {
+                    string failure;
+                    if(!TryLaunchSpooner(preferred,out failure))RecoverSpoonerLaunch(failure);
+                    return;
+                }
+            }
+            var path=BrowseSpoonerCopy("Select the official SpoonerSystems.exe");
+            if(path!=null) {
+                string failure;
+                if(!TryLaunchSpooner(path,out failure))RecoverSpoonerLaunch(failure);
+            } else if(candidates.Length==0&&MessageBox.Show(this,
+                "No Spooner Systems copy was selected. Open CitizenSpooner's official download page?",
+                SpoonerAction,MessageBoxButtons.YesNo,MessageBoxIcon.Information)==DialogResult.Yes)OpenSpoonerDownload();
+        } catch(Win32Exception) {
+            RecoverSpoonerLaunch("Spooner Systems could not be opened.");
+        }
+    }
+
+    void LaunchSpooner(Tile tile) {
+        string failure;
+        if(!TryLaunchSpooner(tile.target,out failure)){RecoverSpoonerLaunch(failure);return;}
         Notify(tile.label);
     }
 }

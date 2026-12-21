@@ -158,9 +158,10 @@ partial class Orbit {
  var clear=button("Clear button",30,464,230);var cancel=button("Cancel",490,464,185);var save=button("Save",693,464,214);save.BackColor=gold;save.ForeColor=panel;
  cancel.DialogResult=DialogResult.Cancel;f.CancelButton=cancel;
  Action detectSpooner=()=>{
- var found=FindSpooner().Take(2).ToArray();
- if(found.Length==1){targetBox.Text=found[0];hint.Text="Found Spooner Systems. Verify the path, then Save.";}
- else hint.Text=found.Length>1?"Multiple copies found. Browse to the one you want.":"Not detected. Browse to your copy or use Official download.";
+ var found=FindSpooner().ToArray();
+ var preferred=PreferredSpoonerCopy(found);
+ if(preferred!=null){targetBox.Text=preferred;hint.Text="Found a Spooner Systems copy. Verify the path, then Save.";}
+ else hint.Text=found.Length>1?"Multiple copies found without a clear newest version. Browse to the one you want.":"Not detected. Browse to your copy or use Official download.";
  };
  Action sync=()=>{int i=type.SelectedIndex;bool spooner=type.Text==SpoonerAction;
  targetBox.Enabled=spooner||i>=6&&i<=10;targetBox.ReadOnly=i==10;
