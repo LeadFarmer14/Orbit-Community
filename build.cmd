@@ -1,0 +1,13 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+set "CSC=%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+if not exist "%CSC%" (
+  echo Requires Windows x64 with .NET Framework 4.8.
+  exit /b 1
+)
+set "DEST=%~1"
+if not defined DEST set "DEST=dist"
+if not exist "%DEST%" mkdir "%DEST%"
+"%CSC%" /nologo /target:winexe /platform:x64 /optimize+ /debug- /codepage:65001 /r:System.Management.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /out:"%DEST%\Orbit.exe" src\*.cs
+exit /b %errorlevel%

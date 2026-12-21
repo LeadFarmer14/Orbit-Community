@@ -1,0 +1,23 @@
+# Development handoff
+
+Read [README.md](README.md), then check the current Git commit and latest release before making changes.
+
+## Project map
+
+- [Orbit.cs](src/Orbit.cs) contains the Windows Forms shell, dashboard, display selection, and preferences.
+- [Deck.cs](src/Deck.cs) contains the button grid, editor, persistence, launch actions, and widgets.
+- [Metrics.cs](src/Metrics.cs) reads Windows, NVIDIA, and optional frame metrics.
+- [Sources.cs](src/Sources.cs) contains data source selection and Windows GPU polling.
+- [build.cmd](build.cmd) builds the Windows x64 app.
+
+## Verifying changes
+
+- Build and test on Windows x64. Start with a fresh profile.
+- Check a standard window and a wide secondary screen.
+- Confirm dashboard values update with Windows data sources. Test with GPU telemetry disabled and without PresentMon.
+- Change and rearrange Deck buttons, then restart and check the saved layout.
+- Review all staged files and release archive entries. Keep local preferences, personalized layouts, screenshots, paths, private project references, logs, and third-party binaries out of public artifacts.
+
+## Resuming from another device
+
+Give your coding assistant this repository URL and the change you want. The public repo provides source and release context. Pushing changes requires GitHub authorization. Running Windows tests requires a Windows session. Use a branch and pull request for changes and build releases from their version tags.
