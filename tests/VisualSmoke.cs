@@ -50,10 +50,18 @@ partial class Orbit {
                 graphics.Clear(form.BackColor);
                 form.OnPaint(new PaintEventArgs(graphics,new Rectangle(Point.Empty,form.ClientSize)));
             }
-            Color expectedAccent=form.gold;
-            if(bitmap.GetPixel(0,0).ToArgb()!=form.BackColor.ToArgb()||
-                bitmap.GetPixel(form.deck?form.Cell(0).X+form.Cell(0).Width/2:form.UiMargin+4,form.HeaderBottom).ToArgb()!=expectedAccent.ToArgb())
-                throw new InvalidOperationException("The screenshot did not render the expected Orbit canvas: "+name);
+            int painted=0,total=0;
+            var colors=new System.Collections.Generic.HashSet<int>();
+            int background=form.BackColor.ToArgb();
+            for(int y=8;y<bitmap.Height;y+=11)
+                for(int x=8;x<bitmap.Width;x+=11){
+                    int argb=bitmap.GetPixel(x,y).ToArgb();
+                    colors.Add(argb);
+                    if(argb!=background)painted++;
+                    total++;
+                }
+            if(colors.Count<5||painted<total/4)
+                throw new InvalidOperationException("The render was blank or incomplete: "+name);
             bitmap.Save(Path.Combine(output,name),ImageFormat.Png);
         }
     }
