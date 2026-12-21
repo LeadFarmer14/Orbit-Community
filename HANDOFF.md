@@ -32,12 +32,6 @@ Orbit is a companion app: keep gameplay ahead of monitoring. Keep future metrics
 - For every change affecting polling, painting, storage, or a helper process, compare the previous public build and the candidate on Windows x64. Test Dashboard, a launcher-only Deck, a live-widget Deck, and minimized; cover NVIDIA NVML and Windows GPU counters and test PresentMon separately. Use a repeatable game benchmark with Orbit closed and with each relevant mode open; compare frame times (including p95/p99), not just average FPS. Record Orbit plus helper CPU, GPU, private bytes, handles and GDI objects; include WMI provider activity when measuring Windows GPU polling.
 - Run a 30–60 minute soak with page changes, minimize/restore, repeated icon replacements, and FPS capture start/stop. Check that memory and handle counts settle after warm-up, sample work does not backlog, and no helper is left running after close. Investigate sustained growth or repeatable frame-time regressions before release. Windows CI build and sample-data renders are not a substitute for this check; mark anything not measured explicitly.
 
-## Optional Discord release announcements
-
-Create a read-only Discord channel for announcements. In the channel's **Edit Channel → Integrations → Webhooks**, create a dedicated webhook and set the display name/avatar in Discord. Save its unmodified URL in this repository's **Settings → Secrets and variables → Actions** as an Actions repository secret named `DISCORD_RELEASE_WEBHOOK`. Do not paste the URL into a chat or commit it. Delete the secret or webhook to turn off posting.
-
-Only published releases with the Windows ZIP are announced; commits, pull requests, drafts, and edits do not post. Write the user-facing changelog in the GitHub release notes. Announcements summarize those notes, link the exact build and issue form, and do not ping anyone. The automatic beta publisher posts only after a new release was created, because publication with the default Actions token does not start the separate `release: published` workflow. The separate workflow handles manually published releases. Existing releases are not backfilled.
-
 ## Resuming from another device
 
 Give your coding assistant this repository URL and the change you want. The public repo provides source and release context. Pushing changes requires GitHub authorization. Running Windows tests requires a Windows session. Use a branch and pull request for changes and build releases from their version tags.
