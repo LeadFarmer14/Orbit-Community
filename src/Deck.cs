@@ -9,11 +9,11 @@ using System.Runtime.InteropServices;
 using System.Collections.Generic;
 
 partial class Orbit {
- readonly string[] profiles={"Home","Page 2","Page 3"}; bool deck,editing;
+ bool deck,editing;
  int pressed=-1,bank;
  string note="";
  DateTime until;
- string config=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OrbitCommunity","deck-v1.txt");
+ string config=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OrbitCommunity","deck-pages-v2.txt");
  class Tile {
  public string kind,label,target,icon;
  public Tile(string k="",string l="",string t="",string i=""){kind=k;label=l;target=t;icon=i;}
@@ -24,13 +24,17 @@ partial class Orbit {
  var a=fields.Select(x=>Encoding.UTF8.GetString(Convert.FromBase64String(x))).ToArray();
  return new Tile(a[0],a[1],a[2],a[3]);}
  }
- Tile[] tiles=Enumerable.Range(0,72).Select(i=>new Tile()).ToArray();
+ Tile[] tiles=EmptyPage();
  string[] actions={"Play / pause","Previous track","Next track","Mute","Volume down","Volume up","Open file or app","Open folder","Website","Run script","Keyboard shortcut","CPU load","GPU load","GPU temperature","Memory used","Live FPS","Clock","First drive free","Second drive free","Download speed","Upload speed",SpoonerAction};
  string[] glyphs={"\uE768","\uE892","\uE893","\uE74F","\uE993","\uE995","\uE8A7","\uE8B7","\uE774","\uE756","\uE765"};
  Dictionary<string,Image> images=new Dictionary<string,Image>();
  void InitDeck(){
  for(int i=0;i<6;i++)tiles[i]=new Tile(actions[i],actions[i]);
- if(File.Exists(config))try{var saved=File.ReadAllLines(config).Select(Tile.Decode).ToArray();if(saved.Length!=tiles.Length)throw new InvalidDataException();tiles=saved;}catch{MessageBox.Show("Could not load the button layout. The original file has been preserved.");config+=".recovery";}
+ try{LoadDeckLayout();}catch{
+  config+=".recovery";
+  try{if(File.Exists(config))ReadDeckPages(File.ReadAllLines(config));}catch{config+=".new";}
+  MessageBox.Show("Could not load the original button layout. It has been preserved separately.");
+ }
 
  MouseDown+=(s,e)=>{if(deck)pressed=Hit(e.Location);Invalidate();};
  MouseUp+=(s,e)=>{
@@ -38,7 +42,7 @@ partial class Orbit {
  int x=e.X,y=e.Y;
  if(y<HeaderBottom){HandleHeaderClick(e.Location);return;}
  if(!deck)return;
- for(int j=0;j<3;j++)if(PageButton(j).Contains(e.Location)){bank=j;note="";RefreshWork();return;}
+ if(HandleDeckFooter(e.Location))return;
  int end=Hit(e.Location);if(end<0||start<0)return;
  int n=bank*24+start,m=bank*24+end;
  if(n!=m){if(editing){var temp=tiles[n];tiles[n]=tiles[m];tiles[m]=temp;SaveDeck();}return;}
@@ -47,10 +51,10 @@ partial class Orbit {
  }
  protected override void WndProc(ref Message m){
  if(m.Msg==0x21&&deck&&!editing){m.Result=(IntPtr)3;return;}base.WndProc(ref m);}
- void SaveDeck(){
+ bool SaveDeck(string message="Layout saved"){
  PruneImages();RefreshWork();
- try{Directory.CreateDirectory(Path.GetDirectoryName(config));string tmp=config+".tmp";File.WriteAllLines(tmp,tiles.Select(x=>x.Encode()));if(File.Exists(config))File.Replace(tmp,config,config+".bak");else File.Move(tmp,config);Notify("Layout saved");}
- catch(Exception ex){MessageBox.Show(this,ex.Message,"Could not save layout");}}
+ try{Directory.CreateDirectory(Path.GetDirectoryName(config));string tmp=config+".tmp";File.WriteAllLines(tmp,EncodeDeckPages());if(File.Exists(config))File.Replace(tmp,config,config+".bak");else File.Move(tmp,config);Notify(message);return true;}
+ catch(Exception ex){MessageBox.Show(this,ex.Message,"Could not save layout");return false;}}
  void Notify(string msg){note=msg;until=DateTime.Now.AddSeconds(3);Invalidate();}
 
  int Columns {get{return W>H*2.45?8:6;}}
@@ -59,7 +63,6 @@ partial class Orbit {
  int width=(W-2*margin-(cols-1)*gap)/cols;
  int height=(H-HeaderBottom-FooterHeight-(rows-1)*gap)/rows;
  return new Rectangle(margin+(i%cols)*(width+gap),HeaderBottom+(i/cols)*(height+gap),width,height);}
- Rectangle PageButton(int i){return new Rectangle(UiMargin+i*123,H-FooterHeight+10,117,FooterHeight-15);}
  int Hit(Point p){for(int i=0;i<24;i++)if(Cell(i).Contains(p))return i;return -1;}
  string Value(string kind,Data data){
  switch(kind){
@@ -105,11 +108,7 @@ partial class Orbit {
  }
  Center(index<0?"Add button":t.label,title,fs,index<0?dim:ink);
  }
- if(paintClip.Bottom<=H-FooterHeight)return;
- for(int j=0;j<3;j++)DrawButton(PageButton(j),profiles[j].ToUpperInvariant(),bank==j);
- int footLeft=PageButton(2).Right+12;
- UiText(DateTime.Now<until&&note!=""?note:editing?"TAP TO EDIT  /  DRAG TO SWAP":"ESC  /  DASHBOARD",
-     new Rectangle(footLeft,H-FooterHeight+8,W-UiMargin-footLeft,FooterHeight-11),13,dim,true,true);
+ DrawDeckFooter();
  }
  [DllImport("user32.dll")]static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
  void Key(byte k,bool up){keybd_event(k,0,(uint)((up?2:0)+(k>=0xAD&&k<=0xB3?1:0)),UIntPtr.Zero);}

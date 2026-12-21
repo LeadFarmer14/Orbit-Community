@@ -119,7 +119,7 @@ partial class Orbit : Form {
    string oldFps=fpsText;
    if(frameRunning)UpdateFrames();else fpsText="— FPS";
    bool fpsChanged=fpsText!=oldFps;
-   if(W>=1240)Invalidate(HeaderClockBounds());
+   Invalidate(HeaderClockBounds());
    if(!deck){
     if(sampled)Invalidate(new Rectangle(0,HeaderBottom,W,Math.Max(0,H-HeaderBottom-FooterHeight)));
     if(fpsChanged)Invalidate(new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight));

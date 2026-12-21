@@ -43,7 +43,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      BETA_TAG: v0.2.0-beta.1
+      BETA_TAG: v0.2.1-beta.1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -68,4 +68,24 @@ jobs:
             exit 0
           fi
           gh release create "$tag" Orbit-Community-win-x64.zip previews/dashboard.png previews/deck.png \
-            --target "$GITHUB_SHA" --title "Orbit Community $tag" --prerelease --latest=false --notes-file BETA-TEST.md
+            --target "$GITHUB_SHA" --title "Orbit Community $tag" --prerelease --latest=false --notes-file RELEASE-BETA.md
+      - name: Point the previous beta page to the new download
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BETA_TAG" == v0.2.1-beta.1 ]] || exit 0
+          gh release view "$BETA_TAG" >/dev/null
+          previous=v0.2.0-beta.1
+          notes="$(mktemp)"
+          trap 'rm -f "$notes"' EXIT
+          gh release view "$previous" --json body --jq .body > "$notes"
+          if ! grep -Fq '<!-- orbit-superseded-beta -->' "$notes"; then
+            latest="$(gh release view "$BETA_TAG" --json url --jq .url)"
+            {
+              printf '%s\n\n' '<!-- orbit-superseded-beta -->'
+              printf '**A newer beta is available: [%s](%s).** This older ZIP remains archived.\n\n' "$BETA_TAG" "$latest"
+              cat "$notes"
+            } > "${notes}.new"
+            mv "${notes}.new" "$notes"
+            gh release edit "$previous" --notes-file "$notes"
+          fi

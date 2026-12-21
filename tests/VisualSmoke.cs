@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 
 static class OrbitVisualSmoke {
@@ -15,6 +16,7 @@ partial class Orbit {
         string output=args.Length>0?args[0]:"preview";
         Directory.CreateDirectory(output);
         CheckRuntimeWork();
+        CheckDeckPages();
         using(var form=new Orbit()){
             form.FormBorderStyle=FormBorderStyle.None;
             form.ClientSize=new Size(1920,550);
@@ -31,7 +33,7 @@ partial class Orbit {
             form.CreateControl();
             SaveVisual(form,output,"dashboard.png");
             form.deck=true;
-            form.profiles[0]="Home";form.profiles[1]="Page 2";form.profiles[2]="Page 3";
+            form.profiles=new[]{"Home"};
             form.tiles[6]=new Tile("CPU load","CPU load");
             form.tiles[7]=new Tile("GPU temperature","GPU temp");
             form.tiles[8]=new Tile("Clock","Clock");
@@ -51,6 +53,7 @@ partial class Orbit {
     static void CheckRuntimeWork(){
         using(var form=new Orbit()){
             form.deck=true;form.bank=0;form.checkOrbitUpdates=false;form.gpuMode=3;
+            form.profiles=new[]{"Home","Live"};form.tiles=EmptyPage().Concat(EmptyPage()).ToArray();
             for(int i=0;i<form.tiles.Length;i++)form.tiles[i]=new Tile();
             form.tiles[0]=new Tile("Open file or app","Launcher");
             Require(form.NeededReadings(true)==Reading.None,"A launcher-only Deck requested telemetry.");
@@ -85,6 +88,37 @@ partial class Orbit {
                 form.PruneImages();
                 Require(form.images.Count==1&&form.images["active-icon.png"]==retained,"Unused Deck icons were not evicted.");
             }finally{form.Close();}
+        }
+    }
+
+    static void CheckDeckPages(){
+        using(var form=new Orbit()){
+            var old=EmptyPage().Concat(EmptyPage()).Concat(EmptyPage()).ToArray();
+            old[2*DeckPageSize]=new Tile("Website","Example","https://example.com");
+            form.MigrateDeckPages(new[]{"Home","Page 2","Studio"},old);
+            Require(form.profiles.SequenceEqual(new[]{"Home","Studio"}),"Migration did not drop only the empty placeholder.");
+            Require(form.tiles[DeckPageSize].label=="Example","Migration did not preserve the configured button.");
+            form.profiles=new[]{"Home","Studio","Research"};
+            form.tiles=form.tiles.Concat(EmptyPage()).ToArray();
+            var saved=form.EncodeDeckPages().ToArray();
+            form.profiles=new[]{"Home"};form.tiles=EmptyPage();
+            form.ReadDeckPages(saved);
+            Require(form.profiles.Length==3&&form.profiles[2]=="Research"&&form.tiles[DeckPageSize].label=="Example",
+                "The versioned format did not restore the added page and existing button.");
+            form.profiles=Enumerable.Range(1,DeckPageLimit).Select(i=>"Page "+i).ToArray();
+            form.tiles=Enumerable.Range(0,DeckPageLimit).SelectMany(i=>EmptyPage()).ToArray();
+            form.deck=true;form.editing=true;form.bank=DeckPageLimit-1;
+            form.ClientSize=new Size(740,490);
+            var footer=form.FooterLayout();
+            Require(footer.First<=form.bank&&footer.First+footer.Tabs.Length>form.bank,
+                "The active tab was not visible in the compact overflow strip.");
+            Require(footer.Add.Right<=footer.Rename.Left&&footer.Rename.Right<=footer.Hint.Left,
+                "Compact footer controls overlap.");
+            Require(form.HeaderButton(3).Right<form.SettingsButton().Left&&
+                form.SettingsButton().Right<form.HeaderClockBounds().Left,"Deck Edit must precede the gear and clock.");
+            var area=new Rectangle(-1920,-160,1000,300);
+            var control=SpoonerReturnBounds(area,new Size(245,52));
+            Require(area.Contains(control),"Spooner return control was outside the chosen display.");
         }
     }
 

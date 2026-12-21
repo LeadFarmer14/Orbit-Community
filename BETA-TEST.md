@@ -4,9 +4,9 @@ Orbit Community is a portable Windows dashboard and touchscreen Deck. It is an i
 
 ## Install the beta
 
-1. On [GitHub Releases](https://github.com/LeadFarmer14/Orbit-Community/releases), open the release marked **Pre-release** and download **Orbit-Community-win-x64.zip** from **Assets**. The automatically generated source archives do not contain the app.
+1. Download [Orbit Community v0.2.1-beta.1 for Windows x64](https://github.com/LeadFarmer14/Orbit-Community/releases/download/v0.2.1-beta.1/Orbit-Community-win-x64.zip) from the [official beta release](https://github.com/LeadFarmer14/Orbit-Community/releases/tag/v0.2.1-beta.1). The automatically generated source archives do not contain the app.
 2. On **64-bit Windows with .NET Framework 4.8 or newer**, extract the ZIP to a local folder you can write to, such as a new folder in Documents. Open **Orbit.exe** from the extracted folder, not from inside the ZIP. The beta is unsigned; check that the ZIP came from the repository linked above before running it.
-3. Use **Settings** to choose a display, accent, and data sources. **F11** toggles full screen. Use **Deck → +** to add a button; use **Edit** to rearrange buttons.
+3. Use the **settings gear** to choose a display, accent, and data sources. **F11** toggles full screen. Tap an empty tile to add a button or the footer **+** to add a page. Use **Edit → Rename** to rename a page.
 
 **Need .NET Framework?** Windows 11 already includes .NET Framework 4.8 or newer. If Windows tells you the runtime is missing, download and install the **Runtime** (not the Developer Pack) from [Microsoft’s .NET Framework 4.8 download page](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48), then open `Orbit.exe` again. The portable ZIP does not include or install .NET.
 
@@ -16,7 +16,9 @@ For an optional companion, download [Spooner Systems from CitizenSpooner](https:
 
 - Launch in a normal window and full screen. If you have a secondary display or a touchscreen, test that too.
 - Let the Dashboard run for a minute. Check CPU, memory, network, and storage and make sure unavailable readings look sensible. Turn GPU monitoring off once and try running without PresentMon.
-- Add, edit, and rearrange a Deck button. Close and reopen Orbit to confirm the layout is saved.
+- Add and rename a Deck page, then rearrange a button. Close and reopen Orbit to confirm both are saved.
+- Open Spooner Systems and tap Orbit’s **Return to Orbit** button. Confirm Spooner stays open and Orbit comes forward.
+- If coming from the original beta, install this beta manually once. In-app update prompts are for newer published builds, not ordinary Git commits.
 - If you use Spooner Systems, try detection and selecting a custom location. Orbit should still run when Spooner Systems is not installed.
 - The wrench appears only when a **newer stable Orbit release** is available. It does not prompt you to downgrade or automatically install a beta.
 
