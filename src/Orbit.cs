@@ -152,8 +152,20 @@ partial class Orbit {
             var ping=new CheckBox{Text="Ping the local router",Checked=routerPing,Left=20,Top=120,Width=255};
             var slow=new CheckBox{Text="Sample every 2 seconds",Checked=interval==2000,Left=280,Top=235,Width=255};
             var fill=new CheckBox{Text="Full screen (F11)",Left=20,Top=158,Width=480,Checked=full};
-            var updates=new CheckBox{Text="Check GitHub for Orbit updates",Left=20,Top=191,Width=500,Checked=checkOrbitUpdates};
-            controls.AddRange(new Control[]{ping,slow,fill,updates});
+            var updates=new CheckBox{Text="Check GitHub for Orbit updates",Left=20,Top=191,Width=350,Checked=checkOrbitUpdates};
+            var checkNow=new Button{Text="Check now",BackColor=line,Left=390,Top=183,Width=135,Height=32};
+            var checkStatus=new Label{Text="Installed build: "+orbitVersion.ToString(3)+
+                (installedOrbitBuild.Beta==0?"":"-beta."+installedOrbitBuild.Beta),
+                ForeColor=dim,Left=20,Top=215,Width=505,Height=20};
+            checkNow.Click+=(s,e)=>{
+                checkStatus.Text="Checking GitHub…";
+                checkNow.Enabled=false;
+                BeginOrbitUpdateCheck(result=>{
+                    if(dialog.IsDisposed)return;
+                    checkStatus.Text=result;checkNow.Enabled=true;
+                });
+            };
+            controls.AddRange(new Control[]{ping,slow,fill,updates,checkNow,checkStatus});
             string tool=frameTool;
             var fps=new Button{Text=tool==""?"Choose PresentMon for this session…":"Stop FPS monitoring",BackColor=line,Left=20,Top=238,Width=505,Height=44};
             fps.Click+=(s,e)=>{
