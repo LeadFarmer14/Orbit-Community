@@ -2,6 +2,8 @@
 
 Orbit Community is a local Windows dashboard and touchscreen launcher. It runs in a resizable window or full screen on a display you choose.
 
+**Beta testers:** Start with the [public beta test guide](BETA-TEST.md) for installation, things to try, and how to report feedback.
+
 ## Download and run
 
 1. Download the Windows x64 ZIP from [Releases](../../releases).
@@ -9,6 +11,12 @@ Orbit Community is a local Windows dashboard and touchscreen launcher. It runs i
 3. Open **Settings** to select a display, change the accent color, or enable full screen. **F11** toggles full screen.
 
 The package requires Windows x64 and [.NET Framework 4.8 or later](https://learn.microsoft.com/en-us/dotnet/framework/install/on-windows-11). Core monitoring works as a standard user. The release executable is unsigned.
+
+The Dashboard and Deck use a gold-on-navy appearance on a fresh profile. Other accents are available in **Settings**, and existing accent choices, page names, and button layouts are preserved. On a wide display the Deck uses eight columns; narrower windows use six. The **Spooner Systems** header button opens the optional companion separately.
+
+## Updates
+
+Orbit checks this repository's latest stable GitHub release at startup and every six hours while open. A gold wrench appears in the header only if the release is newer than the installed build. Tap it to review and install the update. Orbit downloads the official Windows x64 ZIP in the background, verifies GitHub's SHA-256 digest and the executable version, then briefly closes and reopens on the same display and Deck page. It waits while you are editing the Deck. Your Deck and preferences stay in place. If the install folder is not writable or the update cannot be verified, use the official release page instead. Orbit's executable remains unsigned. The optional release check can be turned off in **Settings** and does not send telemetry or layout data.
 
 ## Dashboard data sources
 
@@ -28,7 +36,13 @@ Choose a trusted PresentMon CLI if you want FPS. Orbit estimates foreground pres
 
 ## Deck
 
-The Deck has three pages of 24 buttons. Tap **+** to add a button or **Edit** to change and rearrange existing ones. Rename pages in Settings. Buttons can control media, launch apps, open files and folders, open websites, send keyboard shortcuts, run local scripts, and display live stats. Choose scripts you trust. Windows applies your current permissions and execution policy. To use a companion app alongside Orbit, add a Deck button pointing to its installed executable.
+The Deck has three pages of 24 buttons. Tap **+** to add a button or **Edit** to change and rearrange existing ones. Rename pages in Settings. Buttons can control media, launch apps, open files and folders, open websites, send keyboard shortcuts, run local scripts, and display live stats. Choose scripts you trust. Windows applies your current permissions and execution policy. For other companion apps, add an **Open file or app** button pointing to the installed executable.
+
+### Optional: Spooner Systems
+
+Download Spooner Systems separately from [CitizenSpooner's official site](https://systems.citizenspooner.com/) and extract it. In **Deck**, add a **Spooner Systems** button. Orbit checks common extraction locations in Documents, Downloads, and Desktop. Verify the detected path and save. If nothing is found or you have multiple copies, use **Browse** to select the intended `bin\SpoonerSystems.exe` from the official package. If you move or update Spooner Systems, edit the button to detect or select the new path.
+
+Orbit only launches the copy you configure. It does not download, install, bundle, or collect any telemetry from Spooner Systems. The path stays in your local Deck layout.
 
 ## Build
 

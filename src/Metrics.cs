@@ -31,7 +31,7 @@ partial class Orbit : Form {
  [DllImport("nvml.dll")] static extern int nvmlDeviceGetMemoryInfo(IntPtr d,[Out] ulong[] mem);
  const double GB=1073741824.0;
  static Color C(string s){return ColorTranslator.FromHtml("#"+s);}
- Color ink=C("F2F6FF"),dim=C("B8C5D6"),gold=C("5DE5C2"),line=C("293146"),panel=C("141828");
+ Color ink=C("F2F6FF"),dim=C("B8C5D6"),gold=C("EBC452"),line=C("293346"),panel=C("141827");
  Graphics g; Dictionary<string,Font> fonts=new Dictionary<string,Font>();
  class Data {
  public double cpu=-1,gpu=-1,ram=-1,total,vr=-1,vt,heat=-1,power=-1,down=-1,up=-1,ping=-1;

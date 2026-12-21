@@ -9,5 +9,5 @@ if not exist "%CSC%" (
 set "DEST=%~1"
 if not defined DEST set "DEST=dist"
 if not exist "%DEST%" mkdir "%DEST%"
-"%CSC%" /nologo /target:winexe /platform:x64 /optimize+ /debug- /codepage:65001 /r:System.Management.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /out:"%DEST%\Orbit.exe" src\*.cs
+"%CSC%" /nologo /target:winexe /platform:x64 /optimize+ /debug- /codepage:65001 /r:System.Runtime.Serialization.dll /r:System.IO.Compression.dll /r:System.Management.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /out:"%DEST%\Orbit.exe" src\*.cs
 exit /b %errorlevel%
