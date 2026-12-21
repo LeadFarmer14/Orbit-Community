@@ -38,7 +38,7 @@ partial class Orbit {
     const int HeaderGap=6;
 
     Rectangle HeaderButton(int i){
-        int left=UiMargin+(W>=1000?174:114);
+        int left=UiMargin+BrandReserve;
         int right=HeaderClockBounds().Left-10;
         int count=HeaderCount;
         int width=Math.Min(W>=1440?206:140,(right-left-HeaderIconWidth-HeaderGap*count)/count);
@@ -100,27 +100,62 @@ partial class Orbit {
             TextFormatFlags.PreserveGraphicsClipping);
     }
 
+    // The two angular faces trace the approved public League mark, without an asset or network dependency.
+    static readonly Point[] leagueMarkFront={
+        new Point(0,284),new Point(21,167),new Point(254,0),new Point(254,678),
+        new Point(187,726),new Point(187,154)
+    };
+    static readonly Point[] leagueMarkBack={
+        new Point(266,0),new Point(333,47),new Point(333,512),new Point(509,391),
+        new Point(466,524),new Point(266,666)
+    };
+    static readonly Color leagueLogoGold=Color.FromArgb(212,170,9);
+    static readonly Color leagueTitleGold=Color.FromArgb(244,202,76);
+    int BrandReserve{get{return W>=1440?485:W>=1000?309:114;}}
+
+    void DrawLeagueMark(int x,int y,int height){
+        var state=g.Save();
+        try{
+            g.TranslateTransform(x,y);
+            float scale=height/726f;
+            g.ScaleTransform(scale,scale);
+            using(var fill=new SolidBrush(leagueLogoGold)){
+                g.FillPolygon(fill,leagueMarkFront);
+                g.FillPolygon(fill,leagueMarkBack);
+            }
+        }finally{g.Restore(state);}
+    }
+
     void DrawBrand(){
-        bool wide=W>=1000;
-        var bounds=new Rectangle(UiMargin,HeaderTop,wide?153:106,HeaderHeight);
+        int x=UiMargin;
+        var bounds=new Rectangle(x,0,BrandReserve-7,HeaderBottom);
         if(!paintClip.IntersectsWith(bounds))return;
-        int mark=wide?24:19;
-        int x=bounds.Left+3,y=bounds.Top+(bounds.Height-mark)/2;
-        using(var pen=new Pen(gold,wide?2f:1.6f)){
-            g.DrawEllipse(pen,x+2,y+2,mark-4,mark-4);
-            var state=g.Save();
-            try{
-                g.TranslateTransform(x+mark/2f,y+mark/2f);
-                g.RotateTransform(-35);
-                g.DrawEllipse(pen,-mark/2f-3,-mark/5f,mark+6,mark*2f/5f);
-            }finally{g.Restore(state);}
+
+        if(W>=1440){
+            DrawLeagueMark(x+2,5,62);
+            HeaderText("THE LEAGUE",new Rectangle(x+68,13,222,49),
+                35,leagueTitleGold,true,TextFormatFlags.Left);
+            Box(x+304,16,1,42,Color.FromArgb(90,leagueTitleGold));
+            HeaderText("O R B I T",new Rectangle(x+337,17,137,34),
+                25,ink,true,TextFormatFlags.Left);
+            HeaderText("PC COMMAND CENTER",new Rectangle(x+337,46,137,19),
+                12,ink,true,TextFormatFlags.Left);
+        }else if(W>=1000){
+            DrawLeagueMark(x+1,10,44);
+            HeaderText("THE LEAGUE",new Rectangle(x+43,13,146,37),
+                23,leagueTitleGold,true,TextFormatFlags.Left);
+            Box(x+189,15,1,33,Color.FromArgb(90,leagueTitleGold));
+            HeaderText("O R B I T",new Rectangle(x+205,15,98,24),
+                17,ink,true,TextFormatFlags.Left);
+            HeaderText("PC COMMAND CENTER",new Rectangle(x+205,35,98,15),
+                8,ink,true,TextFormatFlags.Left);
+        }else{
+            DrawLeagueMark(x+1,14,35);
+            HeaderText("THE LEAGUE",new Rectangle(x+31,12,77,20),
+                11,leagueTitleGold,true,TextFormatFlags.Left);
+            HeaderText("O R B I T",new Rectangle(x+31,31,77,20),
+                13,ink,true,TextFormatFlags.Left);
         }
-        int label=x+mark+12;
-        HeaderText("ORBIT",new Rectangle(label,bounds.Top, bounds.Right-label,28),
-            wide?27:22,ink,true,TextFormatFlags.Left);
-        HeaderText(wide?"PC COMMAND CENTER":"COMMAND CENTER",
-            new Rectangle(label,bounds.Top+26,bounds.Right-label,14),
-            wide?10:8,dim,true,TextFormatFlags.Left);
     }
 
     void DrawHeaderTab(int i,string caption,bool active){
@@ -194,33 +229,11 @@ partial class Orbit {
         if(full&&FullControl(false).Contains(point)){WindowState=FormWindowState.Minimized;return;}
         if(HeaderButton(0).Contains(point)||HeaderButton(1).Contains(point)){
             deck=HeaderButton(1).Contains(point);editing=false;note="";
-        }else if(HeaderButton(2).Contains(point))RunOrbitDialog(OpenSpoonerFromHeader);
+        }else if(HeaderButton(2).Contains(point))RunOrbitDialog(OpenSpoonerCompanion);
         else if(deck&&HeaderButton(3).Contains(point))editing=!editing;
         else if(SettingsButton().Contains(point))RunOrbitDialog(Settings);
         RefreshWork();
         Invalidate();
-    }
-
-    void OpenSpoonerFromHeader(){
-        try{
-            var saved=tiles.Where(t=>t.kind==SpoonerAction&&ValidSpoonerPath(t.target)!=null)
-                .GroupBy(t=>t.target,StringComparer.OrdinalIgnoreCase).Take(2).ToArray();
-            if(saved.Length==1){LaunchSpooner(saved[0].First());return;}
-            if(saved.Length>1){
-                MessageBox.Show(this,"More than one Spooner Systems copy is configured. Tap the Deck button for the copy you want.",SpoonerAction);
-                return;
-            }
-            var found=FindSpooner().Take(2).ToArray();
-            if(found.Length==1){
-                if(MessageBox.Show(this,"Launch this copy of Spooner Systems?\n\n"+found[0]+
-                    "\n\nAdd a Spooner Systems Deck button to save your choice.",SpoonerAction,
-                    MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes)
-                    LaunchSpooner(new Tile(SpoonerAction,SpoonerAction,found[0]));
-            }else if(found.Length>1){
-                MessageBox.Show(this,"More than one copy was found. Add a Spooner Systems Deck button and browse to the copy you want.",SpoonerAction);
-            }else if(MessageBox.Show(this,"Spooner Systems was not found. Add a Spooner Systems Deck button to browse for a custom location.\n\nOpen CitizenSpooner's official download page?",
-                SpoonerAction,MessageBoxButtons.YesNo,MessageBoxIcon.Information)==DialogResult.Yes)OpenSpoonerDownload();
-        }catch(Exception ex){MessageBox.Show(this,ex.Message,"Spooner Systems unavailable");}
     }
 
     void PanelFrame(Rectangle r){

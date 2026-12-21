@@ -17,6 +17,7 @@ partial class Orbit {
         Directory.CreateDirectory(output);
         CheckRuntimeWork();
         CheckDeckPages();
+        CheckSpoonerDetection();
         using(var form=new Orbit()){
             form.FormBorderStyle=FormBorderStyle.None;
             form.ClientSize=new Size(1920,550);
@@ -118,8 +119,19 @@ partial class Orbit {
                 form.SettingsButton().Right<form.HeaderClockBounds().Left,"Deck Edit must precede the gear and clock.");
             var area=new Rectangle(-1920,-160,1000,300);
             var control=SpoonerReturnBounds(area,new Size(245,52));
-            Require(area.Contains(control),"Spooner return control was outside the chosen display.");
+            Require(area.Contains(control)&&control.Bottom==area.Bottom,"Spooner return control did not sit flush inside the chosen display.");
         }
+    }
+
+    static void CheckSpoonerDetection(){
+        string temp=Path.Combine(Path.GetTempPath(),"Orbit-spooner-smoke-"+Guid.NewGuid().ToString("N"));
+        try{
+            var versions=new[]{"SpoonerSystems-Beta-0.1.47","SpoonerSystems-Beta-0.1.74","SpoonerSystems-Beta-0.1.74 (copy)"};
+            var files=versions.Select(v=>Path.Combine(temp,v,"bin",SpoonerExe)).ToArray();
+            foreach(var file in files){Directory.CreateDirectory(Path.GetDirectoryName(file));File.WriteAllBytes(file,new byte[0]);}
+            Require(PreferredSpoonerCopy(new[]{files[0],files[1]})==files[1],"Detection chose a stale Spooner package.");
+            Require(PreferredSpoonerCopy(files)==null,"Tied newest Spooner packages should require a user choice.");
+        }finally{if(Directory.Exists(temp))Directory.Delete(temp,true);}
     }
 
     static void SaveVisual(Orbit form,string output,string name){

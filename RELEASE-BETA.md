@@ -1,13 +1,13 @@
-# Orbit Community v0.2.1-beta.1
+# Orbit Community v0.2.1-beta.2
 
 ## Discord summary
 
-- Cleaner Orbit header with a full clock and a settings gear after Deck Edit.
-- Start with Home and add or rename Deck pages. Return to Orbit from Spooner.
-- Less background work while gaming, plus in-app checks for future beta releases.
+- Matched the larger League and ORBIT header from the original design.
+- Moved Return to Orbit to Spooner’s bottom edge; it hides when you switch apps.
+- Improved Spooner detection and launch recovery so stale installs are less likely to get picked.
 
-## Install or update
+## Update
 
-Download the Windows x64 ZIP below, extract it, and open `Orbit.exe`. The original public beta checks only stable releases, so it will not offer this build; install this beta once. Settings and supported existing Deck layouts are migrated locally. After that, beta builds check for later published betas and can stage verified updates in-app. Windows may briefly reopen Orbit when replacing the running executable.
+If you’re on **v0.2.1-beta.1**, close and reopen Orbit to check for a published update. When the gold wrench appears, approve the update and Orbit will replace its executable and reopen. If you’re still on **v0.2.0-beta.1**, download and extract this Windows ZIP manually; that older build only checks stable releases.
 
-See the [beta test guide](https://github.com/LeadFarmer14/Orbit-Community/blob/main/BETA-TEST.md) for setup, the .NET Framework 4.8 dependency, and feedback. Windows CI tests the build and layout. Actual Spooner focus handoff and gameplay performance depend on your Windows setup; please report any issues.
+Use the [public beta guide](https://github.com/LeadFarmer14/Orbit-Community/blob/main/BETA-TEST.md) for setup and reporting. Spooner is installed separately from its official source.
