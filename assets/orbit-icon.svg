@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 726 726">
+  <title>Orbit Community application icon</title>
+  <rect x="0" y="0" width="726" height="726" rx="145" fill="#0d121f"/>
+  <g transform="translate(154.31 65.34) scale(.82)">
+    <path d="M0 284 21 167 254 0V678l-67 48V154Z" fill="#ebc42d"/>
+    <path d="M266 0l67 47v465l176-121-43 133-200 142Z" fill="#cfa40f"/>
+  </g>
+</svg>
