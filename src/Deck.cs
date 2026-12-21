@@ -25,7 +25,7 @@ partial class Orbit {
  return new Tile(a[0],a[1],a[2],a[3]);}
  }
  Tile[] tiles=Enumerable.Range(0,72).Select(i=>new Tile()).ToArray();
- string[] actions={"Play / pause","Previous track","Next track","Mute","Volume down","Volume up","Open file or app","Open folder","Website","Run script","Keyboard shortcut","CPU load","GPU load","GPU temperature","Memory used","Live FPS","Clock","First drive free","Second drive free","Download speed","Upload speed"};
+ string[] actions={"Play / pause","Previous track","Next track","Mute","Volume down","Volume up","Open file or app","Open folder","Website","Run script","Keyboard shortcut","CPU load","GPU load","GPU temperature","Memory used","Live FPS","Clock","First drive free","Second drive free","Download speed","Upload speed",SpoonerAction};
  string[] glyphs={"\uE768","\uE892","\uE893","\uE74F","\uE993","\uE995","\uE8A7","\uE8B7","\uE774","\uE756","\uE765"};
  Dictionary<string,Image> images=new Dictionary<string,Image>();
  void InitDeck(){
@@ -82,13 +82,13 @@ partial class Orbit {
  var title=new Rectangle(inner.X,inner.Bottom-fs-10,inner.Width,fs+7);
  var body=new Rectangle(inner.X,inner.Y,inner.Width,title.Top-inner.Top);
  if(index<0)Center("+",body,25,dim);
- else if(index>=11)Center(Value(t.kind),body,Math.Min(28,r.Width/6),gold);
+ else if(index>=11&&t.kind!=SpoonerAction)Center(Value(t.kind),body,Math.Min(28,r.Width/6),gold);
  else{
  Image im=Picture(t.icon);
  int side=Math.Min(56,body.Height-4);
  if(im!=null&&side>0)g.DrawImage(im,body.X+(body.Width-side)/2,body.Y+2+(body.Height-side)/2,side,side);
  else using(var f=new Font("Segoe MDL2 Assets",Math.Max(14,Math.Min(34,side)),GraphicsUnit.Pixel))
- TextRenderer.DrawText(g,glyphs[index],f,body,gold,alignment);
+ TextRenderer.DrawText(g,t.kind==SpoonerAction?"\uE8A7":glyphs[index],f,body,gold,alignment);
  }
  Center(index<0?"Add button":t.label,title,fs,index<0?dim:ink);
  }
@@ -98,7 +98,8 @@ partial class Orbit {
  [DllImport("user32.dll")]static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
  void Key(byte k,bool up){keybd_event(k,0,(uint)((up?2:0)+(k>=0xAD&&k<=0xB3?1:0)),UIntPtr.Zero);}
  void Execute(Tile t){
- try{int i=Array.IndexOf(actions,t.kind);if(i<0||i>=11)return;
+ try{if(t.kind==SpoonerAction){LaunchSpooner(t);return;}
+ int i=Array.IndexOf(actions,t.kind);if(i<0||i>=11)return;
  if(i<6){byte k=new byte[]{179,177,176,173,174,175}[i];Key(k,false);Key(k,true);}
  else if(i==10){if(GetForegroundWindow()==Handle){Notify("Focus the target app first, then tap the shortcut");return;}
  var keys=t.target.Split('+').Select(x=>(byte)(Keys)Enum.Parse(typeof(Keys),x)).ToArray();
@@ -136,24 +137,41 @@ partial class Orbit {
  var browse=button("Browse",712,224,195);
  var pic=button("Choose icon",30,300,245);
  var reset=button("Default icon",290,300,217);string icon=old.icon;
+ var detect=button("Detect",523,300,148);
+ var download=button("Official download",686,300,221);
  var hint=new Label{Left=28,Top=375,Width=884,Height=76,ForeColor=dim,Font=new Font("Segoe UI",13)};f.Controls.Add(hint);
  var clear=button("Clear button",30,464,230);var cancel=button("Cancel",490,464,185);var save=button("Save",693,464,214);save.BackColor=gold;save.ForeColor=panel;
  cancel.DialogResult=DialogResult.Cancel;f.CancelButton=cancel;
- Action sync=()=>{int i=type.SelectedIndex;targetBox.Enabled=i>=6&&i<=10;targetBox.ReadOnly=i==10;browse.Enabled=i==6||i==7||i==9;pic.Enabled=reset.Enabled=i<11;
+ Action detectSpooner=()=>{
+ var found=FindSpooner().Take(2).ToArray();
+ if(found.Length==1){targetBox.Text=found[0];hint.Text="Found Spooner Systems. Verify the path, then Save.";}
+ else hint.Text=found.Length>1?"Multiple copies found. Browse to the one you want.":"Not detected. Browse to your copy or use Official download.";
+ };
+ Action sync=()=>{int i=type.SelectedIndex;bool spooner=type.Text==SpoonerAction;
+ targetBox.Enabled=spooner||i>=6&&i<=10;targetBox.ReadOnly=i==10;
+ browse.Enabled=spooner||i==6||i==7||i==9;pic.Enabled=reset.Enabled=spooner||i<11;
+ detect.Visible=download.Visible=spooner;
  pic.Text=icon==""?"Choose icon":"Change icon";
- hint.Text=i>=11?"Live display widget. Its value updates every second.":i==10?"Tap Target and press the shortcut on your keyboard. It goes to the focused app.":i==9?"Select a trusted .ps1, .cmd or .bat file. Tapping the button runs it immediately with your current permissions.":i==8?"Enter the full address starting with https:// or http://.":"Choose a label and an optional PNG or JPG icon.";};
+ hint.Text=spooner?"Select SpoonerSystems.exe from the official extracted package, then Save.":i>=11?"Live display widget. Its value updates every second.":i==10?"Tap Target and press the shortcut on your keyboard. It goes to the focused app.":i==9?"Select a trusted .ps1, .cmd or .bat file. Tapping the button runs it immediately with your current permissions.":i==8?"Enter the full address starting with https:// or http://.":"Choose a label and an optional PNG or JPG icon.";};
  type.SelectedIndex=Math.Max(0,Array.IndexOf(actions,old.kind));sync();
- type.SelectedIndexChanged+=(s,e)=>{targetBox.Clear();if(old.label==""||actions.Contains(name.Text))name.Text=type.Text;sync();};
+ if(type.Text==SpoonerAction&&targetBox.Text.Length==0)detectSpooner();
+ type.SelectedIndexChanged+=(s,e)=>{targetBox.Clear();if(old.label==""||actions.Contains(name.Text))name.Text=type.Text;sync();if(type.Text==SpoonerAction)detectSpooner();};
+ detect.Click+=(s,e)=>detectSpooner();
+ download.Click+=(s,e)=>{try{OpenSpoonerDownload();}catch{hint.Text="Could not open the official download page. See the link in the README.";}};
  targetBox.KeyDown+=(s,e)=>{if(type.SelectedIndex!=10)return;e.SuppressKeyPress=true;
  if(e.KeyCode==Keys.ControlKey||e.KeyCode==Keys.ShiftKey||e.KeyCode==Keys.Menu)return;
  targetBox.Text=(e.Control?"ControlKey+":"")+(e.Alt?"Menu+":"")+(e.Shift?"ShiftKey+":"")+e.KeyCode;};
  browse.Click+=(s,e)=>{int i=type.SelectedIndex;if(i==7){using(var b=new FolderBrowserDialog()){if(b.ShowDialog(f)==DialogResult.OK)targetBox.Text=b.SelectedPath;}}
- else using(var b=new OpenFileDialog{Filter=i==9?"Scripts|*.ps1;*.cmd;*.bat":"Apps and shortcuts|*.exe;*.lnk|All files|*.*",DereferenceLinks=false}){if(b.ShowDialog(f)==DialogResult.OK)targetBox.Text=b.FileName;}
- if(targetBox.Text!=""&&(name.Text==""||actions.Contains(name.Text)))name.Text=Path.GetFileNameWithoutExtension(targetBox.Text);};
+ else using(var b=new OpenFileDialog{Filter=type.Text==SpoonerAction?"Spooner Systems|SpoonerSystems.exe":i==9?"Scripts|*.ps1;*.cmd;*.bat":"Apps and shortcuts|*.exe;*.lnk|All files|*.*",DereferenceLinks=false}){if(b.ShowDialog(f)==DialogResult.OK)targetBox.Text=b.FileName;}
+ if(type.Text!=SpoonerAction&&targetBox.Text!=""&&(name.Text==""||actions.Contains(name.Text)))name.Text=Path.GetFileNameWithoutExtension(targetBox.Text);};
  pic.Click+=(s,e)=>{using(var b=new OpenFileDialog{Filter="Images|*.png;*.jpg;*.jpeg;*.bmp"})if(b.ShowDialog(f)==DialogResult.OK){icon=b.FileName;sync();}};
  reset.Click+=(s,e)=>{icon="";sync();};
  clear.Enabled=old.kind!="";clear.Click+=(s,e)=>{if(MessageBox.Show(f,"Remove this button from your deck?","Clear button",MessageBoxButtons.YesNo)==DialogResult.Yes){tiles[n]=new Tile();SaveDeck();f.Close();}};
  save.Click+=(s,e)=>{int i=type.SelectedIndex;string target=targetBox.Text.Trim().Trim('"');Uri uri;
+ if(type.Text==SpoonerAction&&target.Length>0){
+ target=ValidSpoonerPath(target);
+ if(target==null){hint.Text="Browse to an existing local SpoonerSystems.exe from the official package.";return;}
+ }
  if((i==6||i==9)&&!File.Exists(target)||i==7&&!Directory.Exists(target)||i==10&&target==""||i==8&&(!Uri.TryCreate(target,UriKind.Absolute,out uri)||(uri.Scheme!="https"&&uri.Scheme!="http"))||i==9&&!new[]{".ps1",".cmd",".bat"}.Contains(Path.GetExtension(target).ToLowerInvariant())){hint.Text="Choose a valid target for this action before saving.";return;}
  tiles[n]=new Tile(type.Text,name.Text.Trim()==""?type.Text:name.Text.Trim(),target,icon);SaveDeck();f.Close();};
  var area=Screen.FromControl(this).WorkingArea;f.Size=new Size(Math.Min(f.Width,area.Width-20),Math.Min(f.Height,area.Height-20));f.ShowDialog(this);Invalidate();

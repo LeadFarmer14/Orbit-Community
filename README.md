@@ -28,7 +28,13 @@ Choose a trusted PresentMon CLI if you want FPS. Orbit estimates foreground pres
 
 ## Deck
 
-The Deck has three pages of 24 buttons. Tap **+** to add a button or **Edit** to change and rearrange existing ones. Rename pages in Settings. Buttons can control media, launch apps, open files and folders, open websites, send keyboard shortcuts, run local scripts, and display live stats. Choose scripts you trust. Windows applies your current permissions and execution policy. To use a companion app alongside Orbit, add a Deck button pointing to its installed executable.
+The Deck has three pages of 24 buttons. Tap **+** to add a button or **Edit** to change and rearrange existing ones. Rename pages in Settings. Buttons can control media, launch apps, open files and folders, open websites, send keyboard shortcuts, run local scripts, and display live stats. Choose scripts you trust. Windows applies your current permissions and execution policy. For other companion apps, add an **Open file or app** button pointing to the installed executable.
+
+### Optional: Spooner Systems
+
+Download Spooner Systems separately from [CitizenSpooner's official site](https://systems.citizenspooner.com/) and extract it. In **Deck**, add a **Spooner Systems** button. Orbit checks common extraction locations in Documents, Downloads, and Desktop. Verify the detected path and save. If nothing is found or you have multiple copies, use **Browse** to select the intended `bin\SpoonerSystems.exe` from the official package. If you move or update Spooner Systems, edit the button to detect or select the new path.
+
+Orbit only launches the copy you configure. It does not download, install, bundle, or collect any telemetry from Spooner Systems. The path stays in your local Deck layout.
 
 ## Build
 
