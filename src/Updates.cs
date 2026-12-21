@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyInformationalVersion("0.2.1-beta.2")]
+[assembly: AssemblyInformationalVersion("0.2.1-beta.3")]
 
 partial class Orbit {
     const string OrbitRepo = "https://github.com/LeadFarmer14/Orbit-Community/releases/";
@@ -150,7 +150,14 @@ partial class Orbit {
     }
 
     void CheckForOrbitUpdate(){
-        if(!checkOrbitUpdates||orbitCheckRunning||DateTime.UtcNow<nextOrbitCheck)return;
+        if(checkOrbitUpdates&&DateTime.UtcNow>=nextOrbitCheck)BeginOrbitUpdateCheck(null);
+    }
+
+    void BeginOrbitUpdateCheck(Action<string> feedback){
+        if(orbitCheckRunning){
+            if(feedback!=null)feedback("An update check is already running.");
+            return;
+        }
         orbitCheckRunning=true;
         nextOrbitCheck=DateTime.UtcNow.AddHours(6);
         ThreadPool.QueueUserWorkItem(_=>{
@@ -161,7 +168,10 @@ partial class Orbit {
             try{
                 BeginInvoke((Action)(()=>{
                     orbitCheckRunning=false;
-                    if(checkOrbitUpdates&&completed)orbitUpdate=release;
+                    if((checkOrbitUpdates||feedback!=null)&&completed)orbitUpdate=release;
+                    if(feedback!=null)
+                        feedback(!completed?"Could not check GitHub. Try again shortly.":release==null?
+                            "No newer build is available.":"Update available: "+release.Tag+". Use the gold wrench.");
                     Invalidate();
                 }));
             }catch(InvalidOperationException){}

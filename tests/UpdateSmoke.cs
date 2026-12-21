@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Drawing;
 using System.Threading;
 
 static class OrbitUpdateSmoke {
@@ -60,6 +61,15 @@ partial class Orbit {
 
         string binary=Path.GetFullPath(args.Length>0?args[0]:@"dist\Orbit.exe");
         RequireUpdateSmoke(OrbitExecutableMatches(binary,installedOrbitBuild),"Built Orbit executable does not carry its expected assembly and release metadata.");
+        using(var icon=Icon.ExtractAssociatedIcon(binary))
+        using(var bitmap=icon==null?null:icon.ToBitmap()){
+            int goldPixels=0;
+            if(bitmap!=null)for(int y=0;y<bitmap.Height;y++)for(int x=0;x<bitmap.Width;x++){
+                Color pixel=bitmap.GetPixel(x,y);
+                if(pixel.A>180&&pixel.R>160&&pixel.G>115&&pixel.B<75)goldPixels++;
+            }
+            RequireUpdateSmoke(goldPixels>=12,"Orbit.exe does not expose the embedded gold app icon.");
+        }
         if(installedOrbitBuild.Beta!=0){
             RequireUpdateSmoke(!OrbitExecutableMatches(binary,new OrbitBuild{Version=orbitVersion,Beta=installedOrbitBuild.Beta+1}),
                 "A mismatched beta executable passed the version check.");

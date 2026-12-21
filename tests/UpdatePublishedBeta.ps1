@@ -6,6 +6,15 @@ if (-not $fromTag -or -not $toTag) { throw 'Supply the published source and dest
 $headers = @{ Accept = 'application/vnd.github+json'; 'User-Agent' = 'Orbit-Community CI' }
 if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
 Add-Type -AssemblyName System.Windows.Forms
+Add-Type -ReferencedAssemblies 'System.Windows.Forms.dll' -TypeDefinition @'
+using System.Reflection;
+using System.Windows.Forms;
+public static class OrbitUpdateCiReflection {
+    public static string Stage(MethodInfo method, FieldInfo offer, Form form, string folder) {
+        return (string)method.Invoke(null, new object[] { folder, offer.GetValue(form) });
+    }
+}
+'@
 $folder = Join-Path ([IO.Path]::GetTempPath()) ('orbit-published-check-' + [Guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($folder) | Out-Null
 $form = $null
@@ -42,7 +51,7 @@ try {
     if ($offeredTag -cne $toTag) { throw "The source beta offered $offeredTag rather than $toTag." }
     $stage = Join-Path $folder 'stage'
     [IO.Directory]::CreateDirectory($stage) | Out-Null
-    $hash = $orbit.GetMethod('StageOrbitExecutable', $static).Invoke($null, [object[]]@($stage, $update))
+    $hash = [OrbitUpdateCiReflection]::Stage($orbit.GetMethod('StageOrbitExecutable', $static), $field, $form, [string]$stage)
     $next = Join-Path $stage 'next.exe'
     if (-not (Test-Path $next) -or (Get-FileHash $next -Algorithm SHA256).Hash -ine $hash) {
         throw 'The public updater did not stage a verified executable.'
