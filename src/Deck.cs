@@ -38,17 +38,17 @@ partial class Orbit {
  int x=e.X,y=e.Y;
  if(y<HeaderBottom){HandleHeaderClick(e.Location);return;}
  if(!deck)return;
- for(int j=0;j<3;j++)if(PageButton(j).Contains(e.Location)){bank=j;note="";return;}
+ for(int j=0;j<3;j++)if(PageButton(j).Contains(e.Location)){bank=j;note="";RefreshWork();return;}
  int end=Hit(e.Location);if(end<0||start<0)return;
  int n=bank*24+start,m=bank*24+end;
  if(n!=m){if(editing){var temp=tiles[n];tiles[n]=tiles[m];tiles[m]=temp;SaveDeck();}return;}
  if(editing||e.Button==MouseButtons.Right||tiles[n].kind=="")RunOrbitDialog(()=>EditTile(n));else Execute(tiles[n]);
  };
- FormClosed+=(s,e)=>{foreach(Image im in images.Values)if(im!=null)im.Dispose();};
  }
  protected override void WndProc(ref Message m){
  if(m.Msg==0x21&&deck&&!editing){m.Result=(IntPtr)3;return;}base.WndProc(ref m);}
  void SaveDeck(){
+ PruneImages();RefreshWork();
  try{Directory.CreateDirectory(Path.GetDirectoryName(config));string tmp=config+".tmp";File.WriteAllLines(tmp,tiles.Select(x=>x.Encode()));if(File.Exists(config))File.Replace(tmp,config,config+".bak");else File.Move(tmp,config);Notify("Layout saved");}
  catch(Exception ex){MessageBox.Show(this,ex.Message,"Could not save layout");}}
  void Notify(string msg){note=msg;until=DateTime.Now.AddSeconds(3);Invalidate();}
@@ -61,20 +61,27 @@ partial class Orbit {
  return new Rectangle(margin+(i%cols)*(width+gap),HeaderBottom+(i/cols)*(height+gap),width,height);}
  Rectangle PageButton(int i){return new Rectangle(UiMargin+i*123,H-FooterHeight+10,117,FooterHeight-15);}
  int Hit(Point p){for(int i=0;i<24;i++)if(Cell(i).Contains(p))return i;return -1;}
- string Value(string kind){
+ string Value(string kind,Data data){
  switch(kind){
- case "CPU load":return N(d.cpu,"%");case "GPU load":return N(d.gpu,"%");
- case "GPU temperature":return N(d.heat," °C");case "Memory used":return N(d.ram," GB",1);
+ case "CPU load":return N(data.cpu,"%");case "GPU load":return N(data.gpu,"%");
+ case "GPU temperature":return N(data.heat," °C");case "Memory used":return N(data.ram," GB",1);
  case "Live FPS":return fpsText;case "Clock":return DateTime.Now.ToString("HH:mm:ss");
- case "First drive free":return N(d.free[0]," GB");case "Second drive free":return N(d.free[1]," GB");
- case "Download speed":return N(d.down," Mbps",1);case "Upload speed":return N(d.up," Mbps",1);
+ case "First drive free":return N(data.free[0]," GB");case "Second drive free":return N(data.free[1]," GB");
+ case "Download speed":return N(data.down," Mbps",1);case "Upload speed":return N(data.up," Mbps",1);
  default:return "";}}
+ void PruneImages(){
+ var referenced=new HashSet<string>(tiles.Select(tile=>tile.icon),StringComparer.Ordinal);
+ foreach(string file in images.Keys.Where(file=>!referenced.Contains(file)).ToArray()){
+  if(images[file]!=null)images[file].Dispose();
+  images.Remove(file);
+ }}
  Image Picture(string file){
  if(file=="")return null;if(!images.ContainsKey(file)){try{using(var im=Image.FromFile(file))images[file]=new Bitmap(im,80,80);}catch{images[file]=null;}}return images[file];}
 
  void DrawDeck(){
  for(int i=0;i<24;i++){
- var t=tiles[bank*24+i];var r=Cell(i);int index=Array.IndexOf(actions,t.kind);
+ var r=Cell(i);if(!paintClip.IntersectsWith(r))continue;
+ var t=tiles[bank*24+i];int index=Array.IndexOf(actions,t.kind);
  Box(r.X,r.Y,r.Width,r.Height,pressed==i||editing?gold:line);
  Box(r.X+1,r.Y+1,r.Width-2,r.Height-2,pressed==i?C("222839"):panel);
  int trim=Math.Min(48,r.Width/3);
@@ -84,16 +91,21 @@ partial class Orbit {
  var title=new Rectangle(inner.X,inner.Bottom-fs-10,inner.Width,fs+7);
  var body=new Rectangle(inner.X,inner.Y,inner.Width,title.Top-inner.Top);
  if(index<0)Center("+",body,25,dim);
- else if(index>=11&&t.kind!=SpoonerAction)Center(Value(t.kind),body,Math.Min(28,r.Width/6),gold);
+ else if(index>=11&&t.kind!=SpoonerAction)Center(Value(t.kind,d),body,Math.Min(28,r.Width/6),gold);
  else{
  Image im=Picture(t.icon);
  int side=Math.Min(56,body.Height-4);
  if(im!=null&&side>0)g.DrawImage(im,body.X+(body.Width-side)/2,body.Y+2+(body.Height-side)/2,side,side);
- else using(var f=new Font("Segoe MDL2 Assets",Math.Max(14,Math.Min(34,side)),GraphicsUnit.Pixel))
- TextRenderer.DrawText(g,t.kind==SpoonerAction?"\uE8A7":glyphs[index],f,body,gold,alignment);
+ else{
+   int size=Math.Max(14,Math.Min(34,side));string key="glyph_"+size;
+   Font font;
+   if(!fonts.TryGetValue(key,out font))fonts[key]=font=new Font("Segoe MDL2 Assets",size,GraphicsUnit.Pixel);
+   TextRenderer.DrawText(g,t.kind==SpoonerAction?"\uE8A7":glyphs[index],font,body,gold,alignment);
+  }
  }
  Center(index<0?"Add button":t.label,title,fs,index<0?dim:ink);
  }
+ if(paintClip.Bottom<=H-FooterHeight)return;
  for(int j=0;j<3;j++)DrawButton(PageButton(j),profiles[j].ToUpperInvariant(),bank==j);
  int footLeft=PageButton(2).Right+12;
  UiText(DateTime.Now<until&&note!=""?note:editing?"TAP TO EDIT  /  DRAG TO SWAP":"ESC  /  DASHBOARD",

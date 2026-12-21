@@ -11,7 +11,6 @@ using System.Collections.Generic;
 partial class Orbit {
     volatile string networkId="";
     volatile int gpuMode;
-    volatile int engine=-1;
     string sourceFile { get { return Path.Combine(Path.GetDirectoryName(config),"sources.txt"); } }
     static string[] FixedDrives(){
         return DriveInfo.GetDrives().Where(x=>x.DriveType==DriveType.Fixed && x.IsReady)
@@ -31,29 +30,25 @@ partial class Orbit {
     }
 
     // The busiest individual 3D engine, summed across processes. Never add adapters together.
-    void ReadEngines(){
-        while(true){
-            if(gpuMode==1||(gpuMode==0&&!nvidiaReady)){
-                try{
-                    var totals=new Dictionary<string,int>();
-                    using(var q=new ManagementObjectSearcher("SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine WHERE Name LIKE '%engtype_3D'"))
-                    using(var rows=q.Get()){
-                        foreach(ManagementObject row in rows)using(row){
-                            string name=Convert.ToString(row["Name"]);
-                            int pos=name.IndexOf("luid_",StringComparison.Ordinal);
-                            if(pos<0)continue;
-                            string key=name.Substring(pos);
-                            int value;
-                            totals.TryGetValue(key,out value);
-                            totals[key]=value+Convert.ToInt32(row["UtilizationPercentage"]);
-                        }
-                    }
-                    engine=totals.Count==0?-1:Math.Min(100,totals.Values.Max());
-                }catch{engine=-1;}
-            }else engine=-1;
-            Thread.Sleep(2000);
-        }
+    static int ReadEngine(){
+        try{
+            var totals=new Dictionary<string,int>();
+            using(var q=new ManagementObjectSearcher("SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine WHERE Name LIKE '%engtype_3D'"))
+            using(var rows=q.Get()){
+                foreach(ManagementObject row in rows)using(row){
+                    string name=Convert.ToString(row["Name"]);
+                    int pos=name.IndexOf("luid_",StringComparison.Ordinal);
+                    if(pos<0)continue;
+                    string key=name.Substring(pos);
+                    int value;
+                    totals.TryGetValue(key,out value);
+                    totals[key]=value+Convert.ToInt32(row["UtilizationPercentage"]);
+                }
+            }
+            return totals.Count==0?-1:Math.Min(100,totals.Values.Max());
+        }catch{return -1;}
     }
+
     void Sources(IWin32Window parent){
         using(var f=new Form{Text="Data sources",ClientSize=new Size(574,428),BackColor=panel,ForeColor=ink,
             Font=new Font("Segoe UI",11),FormBorderStyle=FormBorderStyle.FixedDialog,StartPosition=FormStartPosition.CenterParent,MaximizeBox=false,MinimizeBox=false}){
@@ -77,6 +72,8 @@ partial class Orbit {
             var selected=new[]{one.Text,two.Text}.Where(t=>t!="None").Distinct().ToArray();
             drives=selected;
             history.Clear();
+            RefreshWork();
+            Invalidate();
             try{Directory.CreateDirectory(Path.GetDirectoryName(sourceFile));File.WriteAllLines(sourceFile,new[]{gpuMode.ToString(),networkId}.Concat(drives));}
             catch(Exception ex){MessageBox.Show(ex.Message,"Sources could not be saved");}
         }
