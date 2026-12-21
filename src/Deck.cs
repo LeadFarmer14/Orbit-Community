@@ -36,16 +36,13 @@ partial class Orbit {
  MouseUp+=(s,e)=>{
  int start=pressed;pressed=-1;Invalidate();
  int x=e.X,y=e.Y;
- if(y<62){
- if(x>=WidthNav && x<WidthNav+360){int tab=(x-WidthNav)/120;if(tab==2){Settings();return;}deck=tab==1;editing=false;note="";}
- else if(deck&&x>=W-107)editing=!editing;
- return;}
+ if(y<HeaderBottom){HandleHeaderClick(e.Location);return;}
  if(!deck)return;
- if(y>=H-55&&x>=14&&x<374){bank=(x-14)/120;note="";return;}
+ for(int j=0;j<3;j++)if(PageButton(j).Contains(e.Location)){bank=j;note="";return;}
  int end=Hit(e.Location);if(end<0||start<0)return;
  int n=bank*24+start,m=bank*24+end;
  if(n!=m){if(editing){var temp=tiles[n];tiles[n]=tiles[m];tiles[m]=temp;SaveDeck();}return;}
- if(editing||e.Button==MouseButtons.Right||tiles[n].kind=="")EditTile(n);else Execute(tiles[n]);
+ if(editing||e.Button==MouseButtons.Right||tiles[n].kind=="")RunOrbitDialog(()=>EditTile(n));else Execute(tiles[n]);
  };
  FormClosed+=(s,e)=>{foreach(Image im in images.Values)if(im!=null)im.Dispose();};
  }
@@ -58,8 +55,11 @@ partial class Orbit {
 
  int Columns {get{return W>H*2.45?8:6;}}
  Rectangle Cell(int i){
- int cols=Columns,width=(W-20)/cols,height=(H-122)/(24/cols);
- return new Rectangle(14+(i%cols)*width,66+(i/cols)*height,width-8,height-8);}
+ int cols=Columns,rows=24/cols,margin=UiMargin,gap=W>=1440?12:8;
+ int width=(W-2*margin-(cols-1)*gap)/cols;
+ int height=(H-HeaderBottom-FooterHeight-(rows-1)*gap)/rows;
+ return new Rectangle(margin+(i%cols)*(width+gap),HeaderBottom+(i/cols)*(height+gap),width,height);}
+ Rectangle PageButton(int i){return new Rectangle(UiMargin+i*123,H-FooterHeight+10,117,FooterHeight-15);}
  int Hit(Point p){for(int i=0;i<24;i++)if(Cell(i).Contains(p))return i;return -1;}
  string Value(string kind){
  switch(kind){
@@ -76,7 +76,9 @@ partial class Orbit {
  for(int i=0;i<24;i++){
  var t=tiles[bank*24+i];var r=Cell(i);int index=Array.IndexOf(actions,t.kind);
  Box(r.X,r.Y,r.Width,r.Height,pressed==i||editing?gold:line);
- Box(r.X+1,r.Y+1,r.Width-2,r.Height-2,pressed==i?C("294350"):panel);
+ Box(r.X+1,r.Y+1,r.Width-2,r.Height-2,pressed==i?C("222839"):panel);
+ int trim=Math.Min(48,r.Width/3);
+ if(index>=0)Box(r.X+(r.Width-trim)/2,r.Y,trim,2,gold);
  var inner=r;inner.Inflate(-5,-4);
  int fs=Math.Min(19,Math.Max(12,r.Height/6));
  var title=new Rectangle(inner.X,inner.Bottom-fs-10,inner.Width,fs+7);
@@ -92,8 +94,10 @@ partial class Orbit {
  }
  Center(index<0?"Add button":t.label,title,fs,index<0?dim:ink);
  }
- for(int j=0;j<3;j++)ButtonAt(14+j*120,H-52,114,profiles[j],bank==j);
- T(DateTime.Now<until&&note!=""?note:editing?"Tap to edit   /   Drag to swap":"Right-click to edit",W-16,H-41,14,dim,false,true);
+ for(int j=0;j<3;j++)DrawButton(PageButton(j),profiles[j].ToUpperInvariant(),bank==j);
+ int footLeft=PageButton(2).Right+12;
+ UiText(DateTime.Now<until&&note!=""?note:editing?"TAP TO EDIT  /  DRAG TO SWAP":"ESC  /  DASHBOARD",
+     new Rectangle(footLeft,H-FooterHeight+8,W-UiMargin-footLeft,FooterHeight-11),13,dim,true,true);
  }
  [DllImport("user32.dll")]static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
  void Key(byte k,bool up){keybd_event(k,0,(uint)((up?2:0)+(k>=0xAD&&k<=0xB3?1:0)),UIntPtr.Zero);}

@@ -1,0 +1,71 @@
+name: Windows build and beta
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Windows x64
+        shell: cmd
+        run: build.cmd
+      - name: Render Orbit pages using sample data
+        shell: cmd
+        run: tests\VisualSmoke.cmd previews
+      - name: Package public executable
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/Orbit.exe, README.md, BETA-TEST.md -DestinationPath Orbit-Community-win-x64.zip
+          Add-Content $env:GITHUB_STEP_SUMMARY "Windows x64 build and sample-data renders passed."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orbit-Community-win-x64
+          path: Orbit-Community-win-x64.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orbit-Community-page-previews
+          path: previews/*.png
+          if-no-files-found: error
+
+  publish-beta:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BETA_TAG: v0.2.0-beta.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Orbit-Community-win-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: Orbit-Community-page-previews
+          path: previews
+      - name: Publish the beta at the checked commit
+        shell: bash
+        run: |
+          version="$(sed -nE 's/^\[assembly: AssemblyVersion\("([0-9]+\.[0-9]+\.[0-9]+)\.0"\)\]$/\1/p' src/Orbit.cs)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="$BETA_TAG"
+          if [[ "$tag" != "v${version}-beta.1" ]]; then
+            echo "No beta publication is configured for $version."
+            exit 0
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag already exists; leaving the published files unchanged."
+            exit 0
+          fi
+          gh release create "$tag" Orbit-Community-win-x64.zip previews/dashboard.png previews/deck.png \
+            --target "$GITHUB_SHA" --title "Orbit Community $tag" --prerelease --latest=false --notes-file BETA-TEST.md
