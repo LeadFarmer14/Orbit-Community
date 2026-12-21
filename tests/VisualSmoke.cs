@@ -46,9 +46,13 @@ partial class Orbit {
 
     static void SaveVisual(Orbit form,string output,string name){
         using(var bitmap=new Bitmap(form.ClientSize.Width,form.ClientSize.Height)){
-            form.DrawToBitmap(bitmap,new Rectangle(Point.Empty,form.ClientSize));
+            using(var graphics=Graphics.FromImage(bitmap)){
+                graphics.Clear(form.BackColor);
+                form.OnPaint(new PaintEventArgs(graphics,new Rectangle(Point.Empty,form.ClientSize)));
+            }
+            Color expectedAccent=form.gold;
             if(bitmap.GetPixel(0,0).ToArgb()!=form.BackColor.ToArgb()||
-                bitmap.GetPixel(form.deck?form.Cell(0).X+form.Cell(0).Width/2:form.UiMargin+4,form.HeaderBottom).ToArgb()!=form.gold.ToArgb())
+                bitmap.GetPixel(form.deck?form.Cell(0).X+form.Cell(0).Width/2:form.UiMargin+4,form.HeaderBottom).ToArgb()!=expectedAccent.ToArgb())
                 throw new InvalidOperationException("The screenshot did not render the expected Orbit canvas: "+name);
             bitmap.Save(Path.Combine(output,name),ImageFormat.Png);
         }
