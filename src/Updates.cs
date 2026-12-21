@@ -13,14 +13,18 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
+[assembly: AssemblyInformationalVersion("0.2.1-beta.1")]
+
 partial class Orbit {
     const string OrbitRepo = "https://github.com/LeadFarmer14/Orbit-Community/releases/";
     const string OrbitApi = "https://api.github.com/repos/LeadFarmer14/Orbit-Community/releases/latest";
+    const string OrbitBetaApi = "https://api.github.com/repos/LeadFarmer14/Orbit-Community/releases?per_page=20";
     const string OrbitZip = "Orbit-Community-win-x64.zip";
     const string UpdatePrefix = ".orbit-update-";
     const string HelperExe = "Orbit.UpdateHelper.exe";
     const int MaxArchive = 64*1024*1024;
     static readonly Version orbitVersion=typeof(Orbit).Assembly.GetName().Version;
+    static readonly OrbitBuild installedOrbitBuild=GetInstalledOrbitBuild();
     bool checkOrbitUpdates=true,orbitCheckRunning,orbitInstalling;
     DateTime nextOrbitCheck=DateTime.MinValue;
     OrbitRelease orbitUpdate;
@@ -34,6 +38,7 @@ partial class Orbit {
     }
     [DataContract] sealed class ReleaseAsset {
         [DataMember(Name="name")] public string Name {get;set;}
+        [DataMember(Name="state")] public string State {get;set;}
         [DataMember(Name="size")] public long Size {get;set;}
         [DataMember(Name="digest")] public string Digest {get;set;}
         [DataMember(Name="browser_download_url")] public string Url {get;set;}
@@ -41,23 +46,52 @@ partial class Orbit {
     sealed class OrbitRelease {
         public string Tag,Digest;
         public long Size;
-        public Version Version;
+        public OrbitBuild Build;
         public Uri Page {get{return new Uri(OrbitRepo+"tag/"+Tag);}}
         public Uri File {get{return new Uri(OrbitRepo+"download/"+Tag+"/"+OrbitZip);}}
     }
 
-    static OrbitRelease ParseOrbitRelease(ReleaseReply reply,Version installed){
-        if(reply==null||reply.Draft||reply.Prerelease||string.IsNullOrEmpty(reply.Tag)||
-            !Regex.IsMatch(reply.Tag,@"\Av?[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?\z"))return null;
-        Version ver;
-        if(!Version.TryParse(reply.Tag.TrimStart('v'),out ver))return null;
-        ver=new Version(ver.Major,ver.Minor,ver.Build,Math.Max(0,ver.Revision));
-        if(ver.CompareTo(installed)<=0)return null;
-        var release=new OrbitRelease{Tag=reply.Tag,Version=ver};
+    // A stable build stays on stable releases. Only a binary explicitly built
+    // with a beta informational version can see beta release candidates.
+    sealed class OrbitBuild : IComparable<OrbitBuild> {
+        public Version Version;
+        public int Beta;
+        public int CompareTo(OrbitBuild other){
+            int core=Version.CompareTo(other.Version);
+            return core!=0?core:(Beta==0?int.MaxValue:Beta).CompareTo(other.Beta==0?int.MaxValue:other.Beta);
+        }
+    }
+
+    static OrbitBuild ReadOrbitBuild(string tag){
+        if(string.IsNullOrEmpty(tag)||tag.Length>64)return null;
+        var m=Regex.Match(tag,@"\Av?([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?)(?:-beta\.([1-9][0-9]*))?\z");
+        Version version;
+        int beta=0;
+        if(!m.Success||!Version.TryParse(m.Groups[1].Value,out version)||
+            (m.Groups[2].Success&&(!int.TryParse(m.Groups[2].Value,out beta)||beta==int.MaxValue)))return null;
+        return new OrbitBuild{
+            Version=new Version(version.Major,version.Minor,version.Build,Math.Max(0,version.Revision)),
+            Beta=beta
+        };
+    }
+
+    static OrbitBuild GetInstalledOrbitBuild(){
+        var attr=(AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(typeof(Orbit).Assembly,
+            typeof(AssemblyInformationalVersionAttribute));
+        var build=ReadOrbitBuild(attr==null?null:attr.InformationalVersion);
+        return build!=null&&build.Version.Equals(orbitVersion)?build:new OrbitBuild{Version=orbitVersion};
+    }
+
+    static OrbitRelease ParseOrbitRelease(ReleaseReply reply,OrbitBuild installed){
+        if(reply==null||reply.Draft)return null;
+        var build=ReadOrbitBuild(reply.Tag);
+        if(build==null||reply.Prerelease!=(build.Beta!=0)||(installed.Beta==0&&build.Beta!=0)||
+            build.CompareTo(installed)<=0)return null;
+        var release=new OrbitRelease{Tag=reply.Tag,Build=build};
         var assets=(reply.Assets??new ReleaseAsset[0]).Where(a=>a!=null&&a.Name==OrbitZip).Take(2).ToArray();
         if(assets.Length==1){
             var asset=assets[0];
-            if(asset.Size>0&&asset.Size<=MaxArchive&&asset.Digest!=null&&
+            if(asset.State=="uploaded"&&asset.Size>0&&asset.Size<=MaxArchive&&asset.Digest!=null&&
                 Regex.IsMatch(asset.Digest,@"\Asha256:[0-9a-fA-F]{64}\z")&&
                 string.Equals(asset.Url,release.File.AbsoluteUri,StringComparison.Ordinal)){
                 release.Size=asset.Size;
@@ -65,6 +99,17 @@ partial class Orbit {
             }
         }
         return release;
+    }
+
+    static OrbitRelease SelectOrbitRelease(ReleaseReply[] list,OrbitBuild installed){
+        if(list==null)return null;
+        OrbitRelease selected=null;
+        foreach(var reply in list.Take(20)){
+            var release=ParseOrbitRelease(reply,installed);
+            if(release==null||release.Digest==null)continue;
+            if(selected==null||release.Build.CompareTo(selected.Build)>0)selected=release;
+        }
+        return selected;
     }
 
     static HttpWebRequest OrbitRequest(Uri uri,int timeout){
@@ -89,15 +134,18 @@ partial class Orbit {
     }
 
     static OrbitRelease FetchOrbitRelease(){
-        var req=OrbitRequest(new Uri(OrbitApi),6000);
+        bool beta=installedOrbitBuild.Beta!=0;
+        var req=OrbitRequest(new Uri(beta?OrbitBetaApi:OrbitApi),6000);
         req.Accept="application/vnd.github+json";
         using(var response=(HttpWebResponse)req.GetResponse())
         using(var source=response.GetResponseStream())
         using(var bytes=new MemoryStream()){
             if(response.StatusCode!=HttpStatusCode.OK)throw new IOException("GitHub did not return release information.");
-            CopyLimited(source,bytes,256*1024);bytes.Position=0;
-            var serializer=new DataContractJsonSerializer(typeof(ReleaseReply));
-            return ParseOrbitRelease((ReleaseReply)serializer.ReadObject(bytes),orbitVersion);
+            CopyLimited(source,bytes,beta?1024*1024:256*1024);bytes.Position=0;
+            var serializer=new DataContractJsonSerializer(beta?typeof(ReleaseReply[]):typeof(ReleaseReply));
+            var reply=serializer.ReadObject(bytes);
+            return beta?SelectOrbitRelease((ReleaseReply[])reply,installedOrbitBuild):
+                ParseOrbitRelease((ReleaseReply)reply,installedOrbitBuild);
         }
     }
 
@@ -171,10 +219,20 @@ partial class Orbit {
                 if(CopyLimited(from,to,candidates[0].Length)!=candidates[0].Length)
                     throw new IOException("Orbit.exe could not be fully extracted.");
         }
-        var candidate=AssemblyName.GetAssemblyName(staged);
-        if(!string.Equals(candidate.Name,"Orbit",StringComparison.OrdinalIgnoreCase)||!release.Version.Equals(candidate.Version))
+        if(!OrbitExecutableMatches(staged,release.Build))
             throw new IOException("The executable version did not match the release.");
         return FileSha256(staged);
+    }
+
+    static bool OrbitExecutableMatches(string path,OrbitBuild expected){
+        var candidate=AssemblyName.GetAssemblyName(path);
+        if(!string.Equals(candidate.Name,"Orbit",StringComparison.OrdinalIgnoreCase)||
+            !expected.Version.Equals(candidate.Version))return false;
+        // The compiler writes AssemblyInformationalVersion into ProductVersion.
+        // Use metadata from this exact staging file without loading/locking the executable.
+        string product=FileVersionInfo.GetVersionInfo(path).ProductVersion;
+        var actual=ReadOrbitBuild(product);
+        return actual==null?expected.Beta==0&&string.IsNullOrEmpty(product):actual.CompareTo(expected)==0;
     }
 
     static bool ElevatedOrbit(){
@@ -249,11 +307,25 @@ partial class Orbit {
             !Regex.IsMatch(name??"",UpdatePrefix+@"[0-9a-f]{32}\z")||!(name??"").StartsWith(UpdatePrefix,StringComparison.Ordinal)||
             !int.TryParse(args[1],out pid)||pid<=0||!Regex.IsMatch(args[2],@"\A[0-9a-fA-F]{64}\z")||
             !int.TryParse(args[3],out display)||display<0||(args[4]!="0"&&args[4]!="1")||
-            !int.TryParse(args[5],out page)||page< -1||page>2||ElevatedOrbit())return true;
+            !int.TryParse(args[5],out page)||page< -1||page>=DeckPageLimit||ElevatedOrbit())return true;
         string target=Path.Combine(Directory.GetParent(folder).FullName,"Orbit.exe");
-        string staged=Path.Combine(folder,"next.exe"),backup=Path.Combine(folder,"previous.exe");
-        string reopen=(display>0?"--display "+display+" ":"")+(args[4]=="1"?"--fullscreen ":"")+
+        string reopen=OrbitReopenArgs(display,args[4]=="1",page);
+        string failure=ApplyOrbitUpdate(folder,target,pid,args[2],reopen,
+            "--orbit-clean-update "+name.Substring(UpdatePrefix.Length));
+        if(failure!=null)MessageBox.Show(failure,"Orbit update");
+        return true;
+    }
+
+    static string OrbitReopenArgs(int display,bool fullScreen,int page){
+        return (display>0?"--display "+display+" ":"")+(fullScreen?"--fullscreen ":"")+
             (page>=0?"--orbit-resume-deck "+page+" ":"");
+    }
+
+    // The production helper validates its own path, arguments and privilege
+    // before entering this operation. CI exercises the same file/process path
+    // in an isolated temporary directory without weakening those checks.
+    static string ApplyOrbitUpdate(string folder,string target,int pid,string hash,string reopen,string cleanup){
+        string staged=Path.Combine(folder,"next.exe"),backup=Path.Combine(folder,"previous.exe");
         bool canRestart=false,replaced=false;
         try{
             Process old=null;
@@ -262,10 +334,10 @@ partial class Orbit {
                 if(!old.WaitForExit(20000))throw new IOException("Orbit did not close, so no files were replaced.");
             }
             canRestart=true;
-            if(!MatchDigest(staged,args[2]))throw new IOException("The staged executable changed before installation.");
+            if(!MatchDigest(staged,hash))throw new IOException("The staged executable changed before installation.");
             File.Replace(staged,target,backup);
             replaced=true;
-            using(var app=StartUpdatedOrbit(target,reopen+"--orbit-clean-update "+name.Substring(UpdatePrefix.Length))){
+            using(var app=StartUpdatedOrbit(target,reopen+cleanup)){
                 if(app.WaitForExit(2500))throw new IOException("The updated build closed immediately.");
             }
         }catch(Exception ex){
@@ -275,9 +347,9 @@ partial class Orbit {
                 if(canRestart&&recovered)using(var app=StartUpdatedOrbit(target,reopen)){}
             }catch{recovered=false;}
             string detail=!recovered&&File.Exists(backup)?"\n\nThe previous executable is still in: "+backup:"";
-            MessageBox.Show("Orbit could not install the update. "+ex.Message+detail,"Orbit update");
+            return "Orbit could not install the update. "+ex.Message+detail;
         }
-        return true;
+        return null;
     }
 
     static Process StartUpdatedOrbit(string target,string args){

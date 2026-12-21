@@ -18,8 +18,8 @@ Read [README.md](README.md), then check the current Git commit and latest releas
 - Build and test on Windows x64. Start with a fresh profile.
 - Check a standard window and a wide secondary screen.
 - Confirm dashboard values update with Windows data sources. Test with GPU telemetry disabled and without PresentMon.
-- Change and rearrange Deck buttons, then restart and check the saved layout.
-- Test the Spooner Systems Deck action with no package, one detected copy, multiple copies, and a manually selected copy. Move the selected package, then check the missing-file prompt and recovery through Edit. Confirm launch from an extraction path with spaces on Windows x64.
+- Add and rename Deck pages, change and rearrange buttons, then restart and check the saved layout. Verify migration preserves named and populated legacy pages, and verify footer overflow at the minimum window size.
+- Test the Spooner Systems Deck action with no package, one detected copy, multiple copies, and a manually selected copy. Move the selected package, then check the missing-file prompt and recovery through Edit. Confirm launch from an extraction path with spaces on Windows x64. Tap the Orbit-owned Return button; confirm the companion remains running, the control goes away, and Orbit resumes on its selected display. Test both ordinary and full-screen setups.
 - For update tests, use a disposable writable copy with an older version, and check the badge, failed download, read-only directory, restart in full screen and on Deck, and preservation of local settings. Use the official stable release asset `Orbit-Community-win-x64.zip` with `Orbit.exe` at the ZIP root. Match `AssemblyVersion` to the release tag and confirm GitHub provides the asset digest.
 - Review all staged files and release archive entries. Keep local preferences, personalized layouts, screenshots, paths, private project references, logs, and third-party binaries out of public artifacts.
 

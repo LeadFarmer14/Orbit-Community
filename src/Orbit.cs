@@ -8,7 +8,7 @@ using System.Diagnostics;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Orbit Community")]
-[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyVersion("0.2.1.0")]
 
 partial class Orbit {
     volatile string[] drives = FixedDrives().Take(2).ToArray();
@@ -58,7 +58,7 @@ partial class Orbit {
             if(File.Exists(settingsFile)){
                 var lines=File.ReadAllLines(settingsFile);
                 if(lines.Length>=6){
-                    for(int i=0;i<3;i++)if(lines[i].Length>0&&lines[i].Length<=12)profiles[i]=lines[i];
+                    for(int i=0;i<3;i++)if(lines[i].Length>0&&lines[i].Length<=12)legacyProfiles[i]=lines[i];
                     theme=Math.Max(0,Math.Min(accents.Length-1,int.Parse(lines[3])));
                     routerPing=lines[4]=="True";
                     interval=lines[5]=="2000"?2000:1000;
@@ -135,33 +135,27 @@ partial class Orbit {
 
     void Settings(){
         using(var dialog=new Form{Text="Orbit preferences",BackColor=panel,ForeColor=ink,
-            ClientSize=new Size(550,500),StartPosition=FormStartPosition.CenterParent,
+            ClientSize=new Size(550,390),StartPosition=FormStartPosition.CenterParent,
             AutoScroll=true,MinimizeBox=false,MaximizeBox=false,Font=new Font("Segoe UI",11)}){
             var controls=dialog.Controls;
-            var names=new TextBox[3];
-            for(int i=0;i<3;i++){
-                controls.Add(new Label{Text="Deck page "+(i+1),Left=20,Top=24+i*42,Width=160});
-                names[i]=new TextBox{Left=193,Top=20+i*42,Width=330,Text=profiles[i],MaxLength=12};
-                controls.Add(names[i]);
-            }
-            var display=new ComboBox{Left=193,Top=149,Width=330,DropDownStyle=ComboBoxStyle.DropDownList};
+            var display=new ComboBox{Left=193,Top=34,Width=330,DropDownStyle=ComboBoxStyle.DropDownList};
             var screens=Screen.AllScreens;
             foreach(var sc in screens)display.Items.Add(sc.DeviceName+"   "+sc.Bounds.Width+" × "+sc.Bounds.Height);
             display.SelectedIndex=Math.Max(0,Array.FindIndex(screens,s=>s.DeviceName==Screen.FromControl(this).DeviceName));
-            controls.Add(new Label{Text="Display",Left=20,Top=153});
+            controls.Add(new Label{Text="Display",Left=20,Top=38});
             controls.Add(display);
-            var color=new ComboBox{Left=193,Top=189,Width=330,DropDownStyle=ComboBoxStyle.DropDownList};
+            var color=new ComboBox{Left=193,Top=74,Width=330,DropDownStyle=ComboBoxStyle.DropDownList};
             color.Items.AddRange(new[]{"Mint","Sky","Amber","Lilac","Gold"});
             color.SelectedIndex=theme;
-            controls.Add(new Label{Text="Accent",Left=20,Top=193});
+            controls.Add(new Label{Text="Accent",Left=20,Top=78});
             controls.Add(color);
-            var ping=new CheckBox{Text="Ping the local router",Checked=routerPing,Left=20,Top=235,Width=255};
+            var ping=new CheckBox{Text="Ping the local router",Checked=routerPing,Left=20,Top=120,Width=255};
             var slow=new CheckBox{Text="Sample every 2 seconds",Checked=interval==2000,Left=280,Top=235,Width=255};
-            var fill=new CheckBox{Text="Full screen (F11)",Left=20,Top=273,Width=480,Checked=full};
-            var updates=new CheckBox{Text="Check GitHub for Orbit updates",Left=20,Top=306,Width=500,Checked=checkOrbitUpdates};
+            var fill=new CheckBox{Text="Full screen (F11)",Left=20,Top=158,Width=480,Checked=full};
+            var updates=new CheckBox{Text="Check GitHub for Orbit updates",Left=20,Top=191,Width=500,Checked=checkOrbitUpdates};
             controls.AddRange(new Control[]{ping,slow,fill,updates});
             string tool=frameTool;
-            var fps=new Button{Text=tool==""?"Choose PresentMon for this session…":"Stop FPS monitoring",BackColor=line,Left=20,Top=353,Width=505,Height=44};
+            var fps=new Button{Text=tool==""?"Choose PresentMon for this session…":"Stop FPS monitoring",BackColor=line,Left=20,Top=238,Width=505,Height=44};
             fps.Click+=(s,e)=>{
                 if(tool!=""){tool="";fps.Text="Choose PresentMon for this session…";return;}
                 using(var pick=new OpenFileDialog{Title="Choose a trusted PresentMon CLI executable",Filter="PresentMon|PresentMon*.exe"}){
@@ -169,15 +163,14 @@ partial class Orbit {
                 }
             };
             controls.Add(fps);
-            var sources=new Button{Left=20,Top=425,Width=150,Height=44,Text="Data sources",BackColor=line};
+            var sources=new Button{Left=20,Top=310,Width=150,Height=44,Text="Data sources",BackColor=line};
             sources.Click+=(s,e)=>Sources(dialog);
             controls.Add(sources);
-            var ok=new Button{Left=365,Top=425,Width=160,Height=44,Text="Apply",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
-            var cancel=new Button{Left=185,Top=425,Width=160,Height=44,Text="Cancel",BackColor=line,DialogResult=DialogResult.Cancel};
+            var ok=new Button{Left=365,Top=310,Width=160,Height=44,Text="Apply",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
+            var cancel=new Button{Left=185,Top=310,Width=160,Height=44,Text="Cancel",BackColor=line,DialogResult=DialogResult.Cancel};
             controls.AddRange(new Control[]{ok,cancel});dialog.CancelButton=cancel;
             dialog.Height=Math.Min(dialog.Height,Screen.FromControl(this).WorkingArea.Height);
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-            for(int i=0;i<3;i++)if(names[i].Text.Trim()!="")profiles[i]=names[i].Text.Trim();
             routerPing=ping.Checked;interval=slow.Checked?2000:1000;theme=color.SelectedIndex;gold=accents[theme];
             if(checkOrbitUpdates!=updates.Checked){
                 checkOrbitUpdates=updates.Checked;orbitUpdate=null;nextOrbitCheck=DateTime.MinValue;
@@ -185,7 +178,7 @@ partial class Orbit {
             }
             try{
                 Directory.CreateDirectory(Path.GetDirectoryName(settingsFile));
-                File.WriteAllLines(settingsFile,profiles.Concat(new[]{theme.ToString(),routerPing.ToString(),interval.ToString(),screens[display.SelectedIndex].DeviceName,fill.Checked.ToString(),checkOrbitUpdates.ToString()}));
+                File.WriteAllLines(settingsFile,legacyProfiles.Concat(new[]{theme.ToString(),routerPing.ToString(),interval.ToString(),screens[display.SelectedIndex].DeviceName,fill.Checked.ToString(),checkOrbitUpdates.ToString()}));
             }catch(Exception ex){MessageBox.Show(ex.Message,"Preferences could not be saved");}
             frameTool=tool;
             RefreshWork();
