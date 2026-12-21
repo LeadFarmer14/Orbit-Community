@@ -8,6 +8,8 @@ Orbit Community is a portable Windows dashboard and touchscreen Deck. It is an i
 2. On **64-bit Windows with .NET Framework 4.8 or newer**, extract the ZIP to a local folder you can write to, such as a new folder in Documents. Open **Orbit.exe** from the extracted folder, not from inside the ZIP. The beta is unsigned; check that the ZIP came from the repository linked above before running it.
 3. Use **Settings** to choose a display, accent, and data sources. **F11** toggles full screen. Use **Deck → +** to add a button; use **Edit** to rearrange buttons.
 
+**Need .NET Framework?** Windows 11 already includes .NET Framework 4.8 or newer. If Windows tells you the runtime is missing, download and install the **Runtime** (not the Developer Pack) from [Microsoft’s .NET Framework 4.8 download page](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48), then open `Orbit.exe` again. The portable ZIP does not include or install .NET.
+
 For an optional companion, download [Spooner Systems from CitizenSpooner](https://systems.citizenspooner.com/) separately. Orbit can detect common extraction locations or let you browse to the executable. It opens Spooner Systems separately and does not collect its telemetry.
 
 ## What to test
