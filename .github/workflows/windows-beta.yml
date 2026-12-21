@@ -54,6 +54,7 @@ jobs:
           name: Orbit-Community-page-previews
           path: previews
       - name: Publish the beta at the checked commit
+        id: release
         shell: bash
         run: |
           version="$(sed -nE 's/^\[assembly: AssemblyVersion\("([0-9]+\.[0-9]+\.[0-9]+)\.0"\)\]$/\1/p' src/Orbit.cs)"
@@ -69,3 +70,20 @@ jobs:
           fi
           gh release create "$tag" Orbit-Community-win-x64.zip previews/dashboard.png previews/deck.png \
             --target "$GITHUB_SHA" --title "Orbit Community $tag" --prerelease --latest=false --notes-file BETA-TEST.md
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      # A publication made with GITHUB_TOKEN does not start a separate release-event workflow.
+      - name: Announce the newly published beta
+        if: steps.release.outputs.tag != ''
+        continue-on-error: true
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          DISCORD_RELEASE_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DISCORD_RELEASE_WEBHOOK" ]]; then
+            echo "No Discord release channel is configured."
+            exit 0
+          fi
+          gh release view --json name,tagName,body,url,isPrerelease,assets,isDraft -- "$RELEASE_TAG" \
+            | python3 scripts/discord-release.py
