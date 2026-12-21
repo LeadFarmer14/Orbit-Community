@@ -1,0 +1,111 @@
+using System;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
+using System.Threading;
+
+static class OrbitUpdateSmoke {
+    [STAThread] static int Main(string[] args){
+        if(args.Length>=3&&args[0]=="--update-smoke-fixture"){
+            var process=Process.GetCurrentProcess();
+            using(process)File.WriteAllLines(args[1],new[]{process.Id.ToString(CultureInfo.InvariantCulture),string.Join(" ",args)});
+            Thread.Sleep(int.Parse(args[2],CultureInfo.InvariantCulture));
+            return 0;
+        }
+        try{return Orbit.RunUpdateSmoke(args);}
+        catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
+    }
+}
+
+partial class Orbit {
+    static void RequireUpdateSmoke(bool okay,string detail){
+        if(!okay)throw new InvalidOperationException(detail);
+    }
+
+    static ReleaseReply SmokeRelease(string tag,bool beta,bool downloadable=true){
+        return new ReleaseReply{Tag=tag,Prerelease=beta,Assets=new[]{
+            new ReleaseAsset{Name=OrbitZip,State="uploaded",Size=16384,
+                Digest=downloadable?"sha256:"+new string('c',64):null,
+                Url=OrbitRepo+"download/"+tag+"/"+OrbitZip}
+        }};
+    }
+
+    internal static int RunUpdateSmoke(string[] args){
+        var installedBeta=ReadOrbitBuild("v0.2.1-beta.1");
+        var installedStable=ReadOrbitBuild("v0.2.1");
+        var list=new[]{
+            SmokeRelease("v0.2.1-beta.2",true),
+            SmokeRelease("v0.3.9-beta.1",true,false),
+            SmokeRelease("v0.2.1",false),
+            SmokeRelease("v0.2.2-beta.10",true),
+            SmokeRelease("v0.2.2-beta.3",true),
+            SmokeRelease("v0.2.0",false)
+        };
+        var badUrl=SmokeRelease("v0.3.1-beta.1",true);
+        badUrl.Assets[0].Url="https://www.example.com/"+OrbitZip;
+        var draft=SmokeRelease("v0.3.2-beta.1",true);draft.Draft=true;
+        var notUploaded=SmokeRelease("v0.3.5-beta.1",true);notUploaded.Assets[0].State="new";
+        var wrongChannel=SmokeRelease("v0.4.0-beta.1",false);
+        var selected=SelectOrbitRelease(new[]{draft,badUrl,notUploaded,wrongChannel,list[1],list[4],list[2],list[0],list[3]},installedBeta);
+        RequireUpdateSmoke(selected!=null&&selected.Tag=="v0.2.2-beta.10","Beta ranking or verified asset filtering failed.");
+        selected=SelectOrbitRelease(new[]{list[0],list[2]},installedBeta);
+        RequireUpdateSmoke(selected!=null&&selected.Tag=="v0.2.1","Stable did not supersede a same-version beta.");
+        RequireUpdateSmoke(SelectOrbitRelease(list,installedStable)==null,"A stable installation opted into beta or downgraded.");
+        RequireUpdateSmoke(SelectOrbitRelease(new[]{list[0]},installedBeta).Tag=="v0.2.1-beta.2","Same-version beta revision was ignored.");
+        RequireUpdateSmoke(ParseOrbitRelease(list[5],installedBeta)==null,"A downgrade was offered.");
+        RequireUpdateSmoke(ParseOrbitRelease(SmokeRelease("v0.2.2-beta.0",true),installedBeta)==null,"An invalid beta tag was offered.");
+        RequireUpdateSmoke(OrbitReopenArgs(2,true,DeckPageLimit-1)=="--display 2 --fullscreen --orbit-resume-deck "+(DeckPageLimit-1)+" ",
+            "Updater lost the expanded Deck page or display arguments.");
+
+        string binary=Path.GetFullPath(args.Length>0?args[0]:@"dist\Orbit.exe");
+        RequireUpdateSmoke(OrbitExecutableMatches(binary,installedOrbitBuild),"Built Orbit executable does not carry its expected assembly and release metadata.");
+        if(installedOrbitBuild.Beta!=0){
+            RequireUpdateSmoke(!OrbitExecutableMatches(binary,new OrbitBuild{Version=orbitVersion,Beta=installedOrbitBuild.Beta+1}),
+                "A mismatched beta executable passed the version check.");
+            RequireUpdateSmoke(!OrbitExecutableMatches(binary,new OrbitBuild{Version=orbitVersion}),
+                "A beta executable passed as a stable release.");
+        }
+        SmokeReplaceAndReopen();
+        Console.WriteLine("Orbit updater: channel ranking, executable metadata, and Windows replace/reopen passed.");
+        return 0;
+    }
+
+    static void SmokeReplaceAndReopen(){
+        string folder=Path.Combine(Path.GetTempPath(),"Orbit-update-test-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        string working=Path.Combine(folder,"test-stage");
+        Directory.CreateDirectory(working);
+        string oldMarker=Path.Combine(folder,"old.txt"),newMarker=Path.Combine(folder,"new.txt");
+        string target=Path.Combine(folder,"Orbit.exe"),staged=Path.Combine(working,"next.exe");
+        Process old=null,newApp=null;
+        try{
+            string fixture=Assembly.GetExecutingAssembly().Location;
+            File.Copy(fixture,target);
+            File.Copy(fixture,staged);
+            using(var bytes=new FileStream(staged,FileMode.Append,FileAccess.Write,FileShare.None))bytes.WriteByte(0x5A);
+            string before=FileSha256(target),after=FileSha256(staged);
+            RequireUpdateSmoke(before!=after,"The old and new fixture executables must have distinct hashes.");
+
+            old=StartUpdatedOrbit(target,"--update-smoke-fixture \""+oldMarker+"\" 3000");
+            var clock=Stopwatch.StartNew();
+            while(!File.Exists(oldMarker)&&!old.HasExited&&clock.ElapsedMilliseconds<5000)Thread.Sleep(25);
+            RequireUpdateSmoke(File.Exists(oldMarker)&&!old.HasExited,"The old executable was not running before update.");
+            string reopen="--update-smoke-fixture \""+newMarker+"\" 4500 "+OrbitReopenArgs(2,true,DeckPageLimit-1);
+            string failure=ApplyOrbitUpdate(working,target,old.Id,after,reopen,"--orbit-clean-update fixture");
+            RequireUpdateSmoke(failure==null,failure??"The fixture update failed.");
+            RequireUpdateSmoke(old.HasExited,"The helper replaced the app before the old process exited.");
+            RequireUpdateSmoke(MatchDigest(target,after)&&MatchDigest(Path.Combine(working,"previous.exe"),before),
+                "Windows did not replace the installed executable and preserve the backup.");
+            RequireUpdateSmoke(File.Exists(newMarker),"The updated process did not report a live restart.");
+            string[] receipt=File.ReadAllLines(newMarker);
+            RequireUpdateSmoke(receipt.Length==2&&receipt[1].Contains("--display 2 --fullscreen --orbit-resume-deck "+(DeckPageLimit-1))&&
+                receipt[1].Contains("--orbit-clean-update fixture"),"The reopened process did not receive its display, Deck and cleanup arguments.");
+            try{newApp=Process.GetProcessById(int.Parse(receipt[0],CultureInfo.InvariantCulture));}catch(ArgumentException){}
+        }finally{
+            if(old!=null)using(old){if(!old.WaitForExit(5000))old.Kill();}
+            if(newApp!=null)using(newApp){if(!newApp.WaitForExit(5000))newApp.Kill();}
+            try{Directory.Delete(folder,true);}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+    }
+}
