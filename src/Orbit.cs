@@ -14,6 +14,8 @@ partial class Orbit {
     volatile string[] drives = FixedDrives().Take(2).ToArray();
     string savedDisplay = "";
     string frameTool = "";
+    Icon orbitIcon;
+    Rectangle paintClip;
     volatile bool routerPing;
     volatile int interval = 1000;
     bool full;
@@ -42,7 +44,8 @@ partial class Orbit {
 
     public Orbit(){
         Text="Orbit Community";
-        Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        orbitIcon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        Icon=orbitIcon;
         StartPosition=FormStartPosition.CenterScreen;
         var area=Screen.PrimaryScreen.WorkingArea;
         MinimumSize=new Size(740,480);
@@ -73,11 +76,14 @@ partial class Orbit {
                 if(editing)editing=false;
                 else if(deck)deck=false;
                 else if(full)ToggleFull();
+                RefreshWork();
                 Invalidate();
             }
         };
+        Resize+=(s,e)=>RefreshWork();
+        VisibleChanged+=(s,e)=>RefreshWork();
         clock.Interval=1000;
-        clock.Tick+=(s,e)=>{if(monitor!=null)UpdateFrames();CheckForOrbitUpdate();TryApplyOrbitUpdate();Invalidate();};
+        clock.Tick+=(s,e)=>SamplingTick();
         Shown+=(s,e)=>{
             var screen = Screen.AllScreens.FirstOrDefault(sc=>sc.DeviceName==savedDisplay);
             var args = Environment.GetCommandLineArgs();
@@ -94,12 +100,11 @@ partial class Orbit {
             if(pageOption>=0&&pageOption+1<args.Length&&int.TryParse(args[pageOption+1],out resumeBank)&&resumeBank>=0&&resumeBank<profiles.Length){deck=true;bank=resumeBank;}
             CheckForOrbitUpdate();
             QueueOrbitUpdateCleanup(args);
+            runtimeStarted=true;
+            RefreshWork();
+            new Thread(Sample){IsBackground=true,Name="Orbit metrics"}.Start();
             clock.Start();
-            new Thread(Sample){IsBackground=true}.Start();
-            new Thread(Check){IsBackground=true}.Start();
-            new Thread(ReadEngines){IsBackground=true}.Start();
         };
-        FormClosed+=(s,e)=>{StopFrames();foreach(var font in fonts.Values)font.Dispose();};
     }
 
     void MoveToDisplay(Screen screen){
@@ -182,10 +187,8 @@ partial class Orbit {
                 Directory.CreateDirectory(Path.GetDirectoryName(settingsFile));
                 File.WriteAllLines(settingsFile,profiles.Concat(new[]{theme.ToString(),routerPing.ToString(),interval.ToString(),screens[display.SelectedIndex].DeviceName,fill.Checked.ToString(),checkOrbitUpdates.ToString()}));
             }catch(Exception ex){MessageBox.Show(ex.Message,"Preferences could not be saved");}
-            if(tool!=frameTool){
-                StopFrames();monitor=null;frameTool=tool;fpsText="— FPS";
-                if(tool!="")StartFrames();
-            }
+            frameTool=tool;
+            RefreshWork();
             var chosen=screens[display.SelectedIndex];
             if(full)ToggleFull();
             if(Screen.FromControl(this).DeviceName!=chosen.DeviceName)MoveToDisplay(chosen);
@@ -200,8 +203,13 @@ partial class Orbit {
     protected override void OnPaint(PaintEventArgs e){
         base.OnPaint(e);
         g=e.Graphics;
-        g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        DrawOrbitHeader();
-        if(deck)DrawDeck();else DrawDashboard();
+        paintClip=e.ClipRectangle;
+        try{
+            g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            if(paintClip.Top<HeaderBottom)DrawOrbitHeader();
+            if(paintClip.Bottom>HeaderBottom){
+                if(deck)DrawDeck();else DrawDashboard();
+            }
+        }finally{g=null;}
     }
 }

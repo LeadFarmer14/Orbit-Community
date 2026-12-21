@@ -37,93 +37,259 @@ partial class Orbit : Form {
  public double cpu=-1,gpu=-1,ram=-1,total,vr=-1,vt,heat=-1,power=-1,down=-1,up=-1,ping=-1;
  public string net="Connecting",health="Checking drives",gpuSource="GPU";
  public string[] driveNames=new string[0];
- public double[] free={-1,-1},size={0,0}; public DateTime stamp;
+ public double[] free={-1,-1},size={0,0};
  }
- Data d=new Data(); List<Data> history=new List<Data>();
- IntPtr dev; long idle0,total0,rx,tx; double last;
- volatile bool nvidiaReady;
- Stopwatch watch=Stopwatch.StartNew();
- string adapter="";
- volatile string health="Checking drives";
- System.Windows.Forms.Timer clock=new System.Windows.Forms.Timer();
- [DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();
- [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
- string fpsText="— FPS";
- volatile uint target;
- Process monitor;
- string session="OrbitCommunityFPS"+Process.GetCurrentProcess().Id;
- class Frame {public double t;public string chain;public uint id;}
- List<Frame> frames=new List<Frame>();
- ProcessStartInfo MonitorInfo(string args){return new ProcessStartInfo(frameTool,"--session_name "+session+" "+args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true};}
- void StartFrames(){
- if(string.IsNullOrEmpty(frameTool)||!File.Exists(frameTool))return;
- try{
- monitor=new Process{StartInfo=MonitorInfo("--output_stdout --no_console_stats")};
- monitor.OutputDataReceived+=(sender,e)=>{
- if(e.Data==null||target==0)return;
- var row=e.Data.Split(',');uint id;double t;
- if(row.Length<11||!uint.TryParse(row[1],out id)||id!=target||!double.TryParse(row[8],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out t))return;
- lock(frames){frames.Add(new Frame{t=t,id=id,chain=row[2]});if(frames.Count>6000)frames.RemoveRange(0,3000);}
- };
- monitor.Start();monitor.BeginOutputReadLine();monitor.BeginErrorReadLine();
- }catch{monitor=null;}}
- void StopFrames(){
- try{if(monitor!=null&&!monitor.HasExited){using(var stop=Process.Start(MonitorInfo("--terminate_existing_session")))stop.WaitForExit(1500);if(!monitor.WaitForExit(1000))monitor.Kill();}}catch{}}
- void UpdateFrames(){
- uint id=0;
- try{GetWindowThreadProcessId(GetForegroundWindow(),out id);
- using(var p=Process.GetProcessById((int)id)){
- if(id==Process.GetCurrentProcess().Id||new[]{"explorer","dwm","ApplicationFrameHost","ShellExperienceHost","SearchHost"}.Contains(p.ProcessName,StringComparer.OrdinalIgnoreCase))id=0;}
- }catch{id=0;}
- fpsText="— FPS";
- lock(frames){
- if(target!=id){target=id;frames.Clear();return;}
- if(frames.Count==0)return;
- var best=frames.Where(v=>v.id==id).GroupBy(v=>v.chain).OrderByDescending(x=>x.Count()).FirstOrDefault();
- frames.Clear();if(best==null)return;
- double end=best.Max(f=>f.t);var recent=best.Where(f=>f.t>=end-1000).ToArray();
- double span=end-recent.Min(f=>f.t);
- if(span>150&&recent.Length>=3)fpsText=Math.Round((recent.Length-1)*1000/span)+" FPS";
- }}
- void Check(){
- while(true){
- try{using(var q=new ManagementObjectSearcher(@"root\Microsoft\Windows\Storage","SELECT HealthStatus FROM MSFT_PhysicalDisk")){
- var v=q.Get().Cast<ManagementObject>().Select(x=>Convert.ToInt32(x["HealthStatus"])).ToArray();
- health=v.Length==0?"Health unavailable":v.All(x=>x==0)?v.Length+" drives healthy":"Check drive health";}}catch{health="Health unavailable";}
-Thread.Sleep(60000);}}
+ Data d=new Data(); readonly List<Data> history=new List<Data>(60);
+ readonly System.Windows.Forms.Timer clock=new System.Windows.Forms.Timer();
+ readonly AutoResetEvent sampleWake=new AutoResetEvent(false);
+ volatile bool closing;
+ bool runtimeStarted;
+ bool resourcesDisposed;
+ [Flags] enum Reading {None=0,Cpu=1,Memory=2,Gpu=4,Temperature=8,GpuDetails=16,Network=32,FirstDrive=64,SecondDrive=128,Health=256,Fps=512}
+ const Reading Drives=Reading.FirstDrive|Reading.SecondDrive;
+ const Reading Dashboard=Reading.Cpu|Reading.Memory|Reading.Gpu|Reading.Temperature|Reading.GpuDetails|Reading.Network|Drives|Reading.Health|Reading.Fps;
+ static Reading WidgetReading(string kind){
+  switch(kind){
+   case "CPU load":return Reading.Cpu;
+   case "GPU load":return Reading.Gpu;
+   case "GPU temperature":return Reading.Temperature;
+   case "Memory used":return Reading.Memory;
+   case "Live FPS":return Reading.Fps;
+   case "First drive free":return Reading.FirstDrive;
+   case "Second drive free":return Reading.SecondDrive;
+   case "Download speed":case "Upload speed":return Reading.Network;
+   default:return Reading.None;
+  }
+ }
+ Reading NeededReadings(bool visible){
+  if(!visible)return Reading.None;
+  if(!deck)return Dashboard;
+  Reading needed=Reading.None;
+  for(int i=0;i<24;i++)needed|=WidgetReading(tiles[bank*24+i].kind);
+  return needed;
+ }
+ bool RenderingVisible {get{return Visible&&WindowState!=FormWindowState.Minimized;}}
+ sealed class ReadPlan {
+  internal readonly Reading Mask;
+  internal readonly string Adapter;
+  internal readonly bool Ping;
+  internal readonly int Gpu,Interval;
+  internal readonly string[] Disks;
+  internal ReadPlan(Reading mask,string adapter,bool ping,int gpu,int interval,string[] disks){
+   Mask=mask;Adapter=adapter;Ping=ping;Gpu=gpu;Interval=interval;Disks=disks;
+  }
+ }
+ sealed class SampleResult {
+  internal readonly ReadPlan Plan;
+  internal readonly Data Data;
+  internal SampleResult(ReadPlan plan,Data data){Plan=plan;Data=data;}
+ }
+ volatile ReadPlan readPlan;
+ SampleResult pendingSample;
+ static bool Has(Reading mask,Reading bits){return (mask&bits)!=0;}
+ void RefreshWork(){
+  if(!runtimeStarted||closing)return;
+  bool shown=RenderingVisible;
+  Reading needed=NeededReadings(shown);
+  SetFrameDemand(Has(needed,Reading.Fps)?frameTool:"");
+  Reading mask=needed&~Reading.Fps;
+  if(gpuMode==3)mask&=~(Reading.Gpu|Reading.Temperature|Reading.GpuDetails);
+  else if(gpuMode==1)mask&=~(Reading.Temperature|Reading.GpuDetails);
+  if(drives.Length==0)mask&=~(Drives|Reading.Health);
+  else if(drives.Length<2)mask&=~Reading.SecondDrive;
+  var old=readPlan;
+  if(old==null||old.Mask!=mask||old.Adapter!=networkId||old.Ping!=routerPing||old.Gpu!=gpuMode||old.Interval!=interval||old.Disks!=drives){
+   if(old!=null&&((old.Mask&~mask)!=Reading.None||old.Gpu!=gpuMode))d=new Data();
+   readPlan=new ReadPlan(mask,networkId,routerPing,gpuMode,interval,drives);
+   sampleWake.Set();
+  }
+  clock.Interval=shown?1000:5000;
+ }
+ void SamplingTick(){
+  RefreshWork();
+  if(RenderingVisible){
+   var latest=Interlocked.Exchange(ref pendingSample,null);
+   var plan=readPlan;
+   var previous=d;
+   bool sampled=latest!=null&&latest.Plan==plan;
+   if(sampled){
+    d=latest.Data;
+    if(!deck){history.Add(d);if(history.Count>60)history.RemoveAt(0);}
+   }
+   string oldFps=fpsText;
+   if(frameRunning)UpdateFrames();else fpsText="— FPS";
+   bool fpsChanged=fpsText!=oldFps;
+   if(W>=1240)Invalidate(HeaderClockBounds());
+   if(!deck){
+    if(sampled)Invalidate(new Rectangle(0,HeaderBottom,W,Math.Max(0,H-HeaderBottom-FooterHeight)));
+    if(fpsChanged)Invalidate(new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight));
+   }else{
+    for(int i=0;i<24;i++){
+     string kind=tiles[bank*24+i].kind;
+     Reading reading=WidgetReading(kind);
+     if(kind=="Clock"||(reading==Reading.Fps?fpsChanged:sampled&&Value(kind,previous)!=Value(kind,d)))Invalidate(Cell(i));
+    }
+    if(note.Length>0&&DateTime.Now>=until){
+     note="";
+     Invalidate(new Rectangle(0,H-FooterHeight,W,FooterHeight));
+    }
+   }
+  }
+  CheckForOrbitUpdate();TryApplyOrbitUpdate();
+ }
+ [DllImport("nvml.dll")] static extern int nvmlShutdown();
  void Sample(){
- try{if(nvmlInit_v2()==0)nvidiaReady=nvmlDeviceGetHandleByIndex_v2(0,out dev)==0;}catch(DllNotFoundException){}catch(EntryPointNotFoundException){}
- while(true){
- double now=watch.Elapsed.TotalSeconds,elapsed=now-last;
- Data n=new Data();n.health=health;
- long i,k,u;if(GetSystemTimes(out i,out k,out u)){long t=k+u;if(total0>0&&t>total0)n.cpu=Math.Max(0,100.0*(t-total0-i+idle0)/(t-total0));idle0=i;total0=t;}
- var mem=new MemoryStatus{length=(uint)Marshal.SizeOf(typeof(MemoryStatus))};
- if(GlobalMemoryStatusEx(ref mem)){n.total=mem.totalPhysical/GB;n.ram=(mem.totalPhysical-mem.availablePhysical)/GB;}
- int source=gpuMode;
- if(nvidiaReady&&(source==0||source==2))try{ulong rates;uint temp,mw;ulong[] v=new ulong[3];
- n.gpuSource="GPU • NVIDIA";
- if(nvmlDeviceGetUtilizationRates(dev,out rates)==0)n.gpu=(uint)rates;
- if(nvmlDeviceGetTemperature(dev,0,out temp)==0)n.heat=temp;
- if(nvmlDeviceGetPowerUsage(dev,out mw)==0)n.power=mw/1000.0;
- if(nvmlDeviceGetMemoryInfo(dev,v)==0){n.vr=v[2]/GB;n.vt=v[0]/GB;}}catch{}
- if(source==1||(source==0&&n.gpu<0)){n.gpu=engine;n.gpuSource="GPU • WINDOWS";n.heat=n.power=n.vr=-1;}
- n.driveNames=drives;
- for(int j=0;j<n.driveNames.Length;j++)try{DriveInfo drive=new DriveInfo(n.driveNames[j]);n.free[j]=drive.AvailableFreeSpace/GB;n.size[j]=drive.TotalSize/GB;}catch{}
- try{
- string network=networkId;
- var nic=NetworkInterface.GetAllNetworkInterfaces().Where(x=>x.OperationalStatus==OperationalStatus.Up&&
-     (network!=""?x.Id==network:x.GetIPProperties().GatewayAddresses.Any(y=>y.Address.AddressFamily==AddressFamily.InterNetwork)))
-     .OrderByDescending(x=>x.Speed).FirstOrDefault();
- if(nic!=null){var stats=nic.GetIPStatistics();n.net=nic.Name;if(adapter==nic.Id&&elapsed>0){n.down=(stats.BytesReceived-rx)*8e-6/elapsed;n.up=(stats.BytesSent-tx)*8e-6/elapsed;}
- rx=stats.BytesReceived;tx=stats.BytesSent;adapter=nic.Id;
- if(routerPing){
-     var gateway=nic.GetIPProperties().GatewayAddresses.FirstOrDefault(y=>y.Address.AddressFamily==AddressFamily.InterNetwork);
-     if(gateway!=null)using(var p=new Ping()){var reply=p.Send(gateway.Address,300);if(reply.Status==IPStatus.Success)n.ping=reply.RoundtripTime;}
+  bool nvmlInitialized=false,nvmlTried=false;
+  IntPtr device=IntPtr.Zero;
+  var vram=new ulong[3];
+  var watch=Stopwatch.StartNew();
+  long idle=0,total=0,rx=0,tx=0,networkAt=0,nextAdapter=0,nextDisk=0,nextHealth=0,nextPing=0,nextEngine=0;
+  bool haveCpu=false,haveNetwork=false;
+  string previousAdapter="",health="Checking drives";
+  int engine=-1;
+  double ping=-1;
+  var free=new[]{-1.0,-1.0};var size=new double[2];
+  NetworkInterface nic=null;
+  ReadPlan previous=null;
+  try{
+   while(!closing){
+    var plan=readPlan;
+    if(plan==null||plan.Mask==Reading.None){
+     haveCpu=haveNetwork=false;nic=null;nextAdapter=nextPing=0;
+     previous=plan;
+     sampleWake.WaitOne();
+     continue;
+    }
+    long now=watch.ElapsedMilliseconds;
+    Reading mask=plan.Mask;
+    if(previous==null||previous.Adapter!=plan.Adapter||!Has(previous.Mask,Reading.Network)){
+     nic=null;nextAdapter=nextPing=0;haveNetwork=false;ping=-1;previousAdapter="";
+    }
+    if(previous==null||previous.Disks!=plan.Disks||((mask&Drives)&~previous.Mask)!=Reading.None)nextDisk=0;
+    if(previous==null||previous.Gpu!=plan.Gpu){nextEngine=0;engine=-1;}
+    if(!Has(mask,Reading.Cpu))haveCpu=false;
+    if(!Has(mask,Reading.Network))haveNetwork=false;
+    if(previous==null||previous.Ping!=plan.Ping)nextPing=0;
+    previous=plan;
+    var n=new Data();
+    if(Has(mask,Reading.Cpu)){
+     long i,k,u;
+     if(GetSystemTimes(out i,out k,out u)){
+      long t=k+u;
+      if(haveCpu&&t>total)n.cpu=Math.Max(0,Math.Min(100,100.0*(t-total-i+idle)/(t-total)));
+      idle=i;total=t;haveCpu=true;
+     }
+    }
+    if(Has(mask,Reading.Memory)){
+     var mem=new MemoryStatus{length=(uint)Marshal.SizeOf(typeof(MemoryStatus))};
+     if(GlobalMemoryStatusEx(ref mem)){n.total=mem.totalPhysical/GB;n.ram=(mem.totalPhysical-mem.availablePhysical)/GB;}
+    }
+    if(Has(mask,Reading.Gpu|Reading.Temperature|Reading.GpuDetails)){
+     if(!nvmlTried&&(plan.Gpu==0||plan.Gpu==2)){
+      nvmlTried=true;
+      try{nvmlInitialized=nvmlInit_v2()==0;if(nvmlInitialized&&nvmlDeviceGetHandleByIndex_v2(0,out device)!=0)device=IntPtr.Zero;}
+      catch(DllNotFoundException){}catch(EntryPointNotFoundException){}catch(BadImageFormatException){}
+     }
+     if(device!=IntPtr.Zero&&(plan.Gpu==0||plan.Gpu==2)){
+      n.gpuSource="GPU • NVIDIA";
+      try{
+       ulong rates;uint temp,mw;
+       if(Has(mask,Reading.Gpu)&&nvmlDeviceGetUtilizationRates(device,out rates)==0)n.gpu=(uint)rates;
+       if(Has(mask,Reading.Temperature)&&nvmlDeviceGetTemperature(device,0,out temp)==0)n.heat=temp;
+       if(Has(mask,Reading.GpuDetails)){
+        if(nvmlDeviceGetPowerUsage(device,out mw)==0)n.power=mw/1000.0;
+        if(nvmlDeviceGetMemoryInfo(device,vram)==0){n.vr=vram[2]/GB;n.vt=vram[0]/GB;}
+       }
+      }catch(EntryPointNotFoundException){}
+     }
+     if(Has(mask,Reading.Gpu)&&n.gpu<0&&(plan.Gpu==0||plan.Gpu==1)){
+      if(now>=nextEngine&&!closing&&readPlan==plan){engine=ReadEngine();nextEngine=watch.ElapsedMilliseconds+(engine<0?30000:5000);}
+      n.gpu=engine;n.gpuSource="GPU • WINDOWS";
+     }
+    }
+    if(closing||readPlan!=plan)continue;
+    if(Has(mask,Drives)){
+     if(now>=nextDisk){
+      nextDisk=now+15000;
+      for(int j=0;j<2;j++){
+       free[j]=-1;size[j]=0;
+       var bit=j==0?Reading.FirstDrive:Reading.SecondDrive;
+       if(j>=plan.Disks.Length||!Has(mask,bit))continue;
+       try{var drive=new DriveInfo(plan.Disks[j]);free[j]=drive.AvailableFreeSpace/GB;size[j]=drive.TotalSize/GB;}catch(IOException){}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
+      }
+     }
+     n.driveNames=plan.Disks;Array.Copy(free,n.free,2);Array.Copy(size,n.size,2);
+    }
+    if(Has(mask,Reading.Health)){
+     if(now>=nextHealth){health=ReadHealth();nextHealth=watch.ElapsedMilliseconds+60000;}
+     n.health=health;
+    }
+    if(closing||readPlan!=plan)continue;
+    if(Has(mask,Reading.Network)){
+     try{
+      if(now>=nextAdapter){
+       var selected=NetworkInterface.GetAllNetworkInterfaces().Where(x=>x.OperationalStatus==OperationalStatus.Up&&
+        (plan.Adapter!=""?x.Id==plan.Adapter:x.GetIPProperties().GatewayAddresses.Any(y=>y.Address.AddressFamily==AddressFamily.InterNetwork)))
+        .OrderByDescending(x=>x.Speed).FirstOrDefault();
+       string id=selected==null?"":selected.Id;
+       if(id!=previousAdapter){haveNetwork=false;nextPing=0;ping=-1;previousAdapter=id;}
+       nic=selected;nextAdapter=now+15000;
+      }
+      if(nic!=null){
+       var stats=nic.GetIPStatistics();
+       long at=watch.ElapsedMilliseconds;
+       n.net=nic.Name;
+       if(haveNetwork&&at>networkAt&&stats.BytesReceived>=rx&&stats.BytesSent>=tx){
+        n.down=(stats.BytesReceived-rx)*.008/(at-networkAt);n.up=(stats.BytesSent-tx)*.008/(at-networkAt);
+       }
+       rx=stats.BytesReceived;tx=stats.BytesSent;networkAt=at;haveNetwork=true;
+       if(plan.Ping){
+        if(now>=nextPing){
+         nextPing=now+5000;ping=-1;
+         var gateway=nic.GetIPProperties().GatewayAddresses.FirstOrDefault(y=>y.Address.AddressFamily==AddressFamily.InterNetwork);
+         if(gateway!=null)using(var p=new Ping()){var reply=p.Send(gateway.Address,300);if(reply.Status==IPStatus.Success)ping=reply.RoundtripTime;}
+        }
+        n.ping=ping;
+       }
+      }else n.net="Offline";
+     }catch(NetworkInformationException){n.net="Unavailable";nic=null;haveNetwork=false;nextAdapter=now+15000;}
+      catch(PingException){ping=-1;}
+      catch(InvalidOperationException){n.net="Unavailable";nic=null;haveNetwork=false;nextAdapter=now+15000;}
+    }
+    if(!closing&&readPlan==plan)Interlocked.Exchange(ref pendingSample,new SampleResult(plan,n));
+    sampleWake.WaitOne((int)Math.Max(50,plan.Interval-(watch.ElapsedMilliseconds-now)));
+   }
+  }finally{
+   if(nvmlInitialized)try{nvmlShutdown();}catch(EntryPointNotFoundException){}
+   sampleWake.Dispose();
+  }
  }
- }else{n.net="Offline";adapter="";}}catch{n.net="Unavailable";adapter="";}
- last=now;n.stamp=DateTime.Now;
- try{BeginInvoke((Action)(()=>{d=n;history.Add(n);if(history.Count>60)history.RemoveAt(0);}));}catch{return;}
- Thread.Sleep(Math.Max(50,interval-(int)((watch.Elapsed.TotalSeconds-now)*1000)));}}
+ static string ReadHealth(){
+  try{
+   int count=0;bool healthy=true;
+   using(var q=new ManagementObjectSearcher(@"root\Microsoft\Windows\Storage","SELECT HealthStatus FROM MSFT_PhysicalDisk"))
+   using(var rows=q.Get()){
+    foreach(ManagementObject disk in rows)using(disk){count++;healthy&=Convert.ToInt32(disk["HealthStatus"])==0;}
+   }
+   return count==0?"Health unavailable":healthy?count+" drives healthy":"Check drive health";
+  }catch{return "Health unavailable";}
+ }
+ void ReleaseRuntime(){
+  if(resourcesDisposed)return;
+  resourcesDisposed=true;closing=true;
+  clock.Dispose();
+  if(runtimeStarted){try{sampleWake.Set();}catch(ObjectDisposedException){}}
+  else sampleWake.Dispose();
+  frameDemand=new FrameDemand("");
+  lock(frameLifecycle){StopFrames();}
+  foreach(var font in fonts.Values)font.Dispose();
+  foreach(var image in images.Values)if(image!=null)image.Dispose();
+  if(orbitIcon!=null)orbitIcon.Dispose();
+ }
+ protected override void Dispose(bool disposing){
+  if(disposing)ReleaseRuntime();
+  base.Dispose(disposing);
+ }
  void Box(int x,int y,int w,int h,Color c){using(var b=new SolidBrush(c))g.FillRectangle(b,x,y,w,h);}
  void T(string text,int x,int y,int sz,Color c,bool bold=false,bool right=false,bool center=false){
  string key=sz+"_"+bold;if(!fonts.ContainsKey(key))fonts[key]=new Font("Segoe UI",sz,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);

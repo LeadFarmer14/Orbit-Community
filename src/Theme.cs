@@ -66,6 +66,8 @@ partial class Orbit {
         }
     }
 
+    Rectangle HeaderClockBounds(){return new Rectangle(UpdateButton().Left-212,12,202,43);}
+
     void DrawOrbitHeader(){
         int margin=UiMargin;
         int brandWidth=W>=1440?330:W>=1000?175:100;
@@ -79,9 +81,8 @@ partial class Orbit {
         DrawButton(HeaderButton(3),"SETTINGS",false);
         if(deck)DrawButton(HeaderButton(4),editing?"DONE":"EDIT",editing);
         if(W>=1240){
-            int end=UpdateButton().Left-10;
             UiText(DateTime.Now.ToString("ddd MMM dd    HH:mm:ss").ToUpperInvariant(),
-                new Rectangle(end-202,12,202,43),W>=1440?17:15,ink,true,true);
+                HeaderClockBounds(),W>=1440?17:15,ink,true,true);
         }
         DrawUpdateWrench();
         if(full){Center("−",FullControl(false),18,dim);Center("×",FullControl(true),19,dim);}
@@ -96,6 +97,7 @@ partial class Orbit {
         }else if(HeaderButton(2).Contains(point))RunOrbitDialog(OpenSpoonerFromHeader);
         else if(HeaderButton(3).Contains(point))RunOrbitDialog(Settings);
         else if(deck&&HeaderButton(4).Contains(point))editing=!editing;
+        RefreshWork();
         Invalidate();
     }
 
@@ -131,6 +133,7 @@ partial class Orbit {
     }
 
     void DrawReading(Rectangle r,string title,string value,string aside,string footerLabel,string footerValue,Func<Data,double> read){
+        if(!paintClip.IntersectsWith(r))return;
         PanelFrame(r);
         int p=W>=1440?22:13;
         int font=Math.Min(W>=1440?64:52,Math.Min(r.Width/5,r.Height/3));
@@ -161,6 +164,7 @@ partial class Orbit {
     }
 
     void NetworkCard(Rectangle r){
+        if(!paintClip.IntersectsWith(r))return;
         PanelFrame(r);
         int p=W>=1440?22:13,w=(r.Width-2*p)/3;
         UiText("NETWORK",new Rectangle(r.X+p,r.Y+7,r.Width/2,27),15,gold,true);
@@ -178,6 +182,7 @@ partial class Orbit {
     }
 
     void StorageCard(Rectangle r){
+        if(!paintClip.IntersectsWith(r))return;
         PanelFrame(r);
         int p=W>=1440?22:13;
         UiText("STORAGE",new Rectangle(r.X+p,r.Y+7,r.Width/2,27),15,gold,true);
@@ -214,7 +219,8 @@ partial class Orbit {
         var net=new Rectangle(margin,y,half,lower);
         NetworkCard(net);
         StorageCard(new Rectangle(net.Right+gap,y,width-half-gap,lower));
-        Center(monitor==null?"— FPS":fpsText,new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight),W>=1440?24:19,gold);
+        if(paintClip.Bottom<=H-FooterHeight)return;
+        Center(fpsText,new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight),W>=1440?24:19,gold);
         UiText(full?"ESC  /  EXIT FULL SCREEN":"F11  /  FULL SCREEN",
             new Rectangle(W/2+135,H-FooterHeight,Math.Max(0,W/2-135-margin),FooterHeight),13,dim,true,true);
     }

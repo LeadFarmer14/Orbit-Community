@@ -34,6 +34,8 @@ Select **Settings → Data sources** to change the GPU source, drives, and adapt
 
 Choose a trusted PresentMon CLI if you want FPS. Orbit estimates foreground presentation FPS from the busiest swap chain. Processes running at a different privilege may require additional Windows permissions for frame capture.
 
+Orbit pauses metric collection when minimized. A button-only Deck does not poll system metrics; live widgets request only the sources they need. A Dashboard on a second display stays live while another app has focus. The Windows GPU fallback polls every five seconds while needed and retries less often when unavailable. Drive capacity refreshes every 15 seconds when displayed. Optional PresentMon capture pauses when there is no visible FPS reading.
+
 ## Deck
 
 The Deck has three pages of 24 buttons. Tap **+** to add a button or **Edit** to change and rearrange existing ones. Rename pages in Settings. Buttons can control media, launch apps, open files and folders, open websites, send keyboard shortcuts, run local scripts, and display live stats. Choose scripts you trust. Windows applies your current permissions and execution policy. For other companion apps, add an **Open file or app** button pointing to the installed executable.

@@ -14,6 +14,7 @@ partial class Orbit {
         Application.SetCompatibleTextRenderingDefault(false);
         string output=args.Length>0?args[0]:"preview";
         Directory.CreateDirectory(output);
+        CheckRuntimeWork();
         using(var form=new Orbit()){
             form.FormBorderStyle=FormBorderStyle.None;
             form.ClientSize=new Size(1920,550);
@@ -41,6 +42,49 @@ partial class Orbit {
             SaveVisual(form,output,"dashboard-compact.png");
             form.deck=true;
             SaveVisual(form,output,"deck-compact.png");
+        }
+    }
+
+    static void Require(bool condition,string message){
+        if(!condition)throw new InvalidOperationException(message);
+    }
+    static void CheckRuntimeWork(){
+        using(var form=new Orbit()){
+            form.deck=true;form.bank=0;form.checkOrbitUpdates=false;form.gpuMode=3;
+            for(int i=0;i<form.tiles.Length;i++)form.tiles[i]=new Tile();
+            form.tiles[0]=new Tile("Open file or app","Launcher");
+            Require(form.NeededReadings(true)==Reading.None,"A launcher-only Deck requested telemetry.");
+            form.tiles[24]=new Tile("CPU load","CPU");
+            form.tiles[25]=new Tile("Clock","Time");
+            form.tiles[26]=new Tile("Live FPS","FPS");
+            form.Show();
+            try{
+                Application.DoEvents();
+                Require(form.readPlan!=null&&form.readPlan.Mask==Reading.None,"The collector did not start idle.");
+                form.bank=1;form.RefreshWork();
+                Require(form.NeededReadings(true)==(Reading.Cpu|Reading.Fps),"Deck requested unrelated telemetry.");
+                Require(form.readPlan.Mask==Reading.Cpu&&form.frameDemand.Tool=="","Unconfigured capture was not opt-in.");
+                var timeout=System.Diagnostics.Stopwatch.StartNew();
+                while(form.d.cpu<0&&timeout.ElapsedMilliseconds<8000){
+                    Application.DoEvents();
+                    System.Threading.Thread.Sleep(20);
+                }
+                Require(form.d.cpu>=0,"The active Deck CPU widget did not receive a real Windows sample.");
+                form.WindowState=FormWindowState.Minimized;
+                form.RefreshWork();
+                Require(form.readPlan.Mask==Reading.None,"Minimizing did not pause the collector.");
+                form.WindowState=FormWindowState.Normal;
+                form.bank=1;form.RefreshWork();
+                Require(form.readPlan.Mask==Reading.Cpu,"Restoring did not resume the widget.");
+                form.bank=0;form.RefreshWork();
+                Require(form.readPlan.Mask==Reading.None,"Changing to a launcher page did not pause the collector.");
+                var retained=new Bitmap(8,8);
+                form.tiles[0].icon="active-icon.png";
+                form.images["active-icon.png"]=retained;
+                form.images["old-icon.png"]=new Bitmap(8,8);
+                form.PruneImages();
+                Require(form.images.Count==1&&form.images["active-icon.png"]==retained,"Unused Deck icons were not evicted.");
+            }finally{form.Close();}
         }
     }
 
