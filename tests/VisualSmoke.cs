@@ -21,6 +21,7 @@ partial class Orbit {
         CheckDeckPages();
         CheckDeckAppearance();
         CheckEmptyDeckTiles();
+        CheckDeckDrag();
         CheckHardwareIdentity();
         CheckSpoonerDetection();
         using(var form=new Orbit()){
@@ -252,6 +253,45 @@ partial class Orbit {
                     Require(affordance,"Edit mode did not render the add affordance.");
                 }
             }
+        }
+    }
+
+    static void CheckDeckDrag(){
+        using(var form=new Orbit()){
+            form.ClientSize=new Size(1280,720);
+            form.deck=true;form.bank=0;form.profiles=new[]{"Home"};form.tiles=EmptyPage();
+            var first=new Tile("Website","Example","https://example.com","synthetic.gif"){
+                alignment=TileAlignment.Center,subtitle="Second line",fontSize=20,
+                textColor=Color.PaleTurquoise.ToArgb(),animateGif=false};
+            var other=new Tile("Clock","Timer");
+            form.tiles[0]=first;form.tiles[1]=other;
+            var path=Path.Combine(Path.GetTempPath(),"OrbitDragSmoke-"+Guid.NewGuid().ToString("N"));
+            form.config=Path.Combine(path,"deck-pages-v3.txt");
+            Action<int,int> drag=(start,end)=>{
+                var from=form.Cell(start);var to=form.Cell(end);
+                int x=from.Left+from.Width/2,y=from.Top+from.Height/2;
+                int tx=to.Left+to.Width/2,ty=to.Top+to.Height/2;
+                form.OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,x,y,0));
+                form.OnMouseMove(new MouseEventArgs(MouseButtons.Left,0,tx,ty,0));
+                if(form.editing)Require(form.dragOver==end,"Edit drag did not highlight its destination.");
+                form.OnMouseUp(new MouseEventArgs(MouseButtons.Left,1,tx,ty,0));
+            };
+            try{
+                drag(0,1);
+                Require(form.tiles[0]==first&&form.tiles[1]==other&&!File.Exists(form.config),
+                    "Normal-mode dragging modified the Deck.");
+                form.editing=true;drag(0,1);
+                Require(form.tiles[1]==first&&form.tiles[0]==other,
+                    "Edit-mode drag did not swap complete occupied tiles.");
+                drag(1,2);
+                Require(form.tiles[2]==first&&form.tiles[1].kind=="",
+                    "Edit-mode drag did not move the complete tile to the empty slot.");
+                var saved=File.ReadAllLines(form.config);
+                Require(saved[0]==DeckMagic,"Reordering was not saved in the current format.");
+                form.ReadDeckPages(saved);
+                Require(form.tiles[2].Encode()==first.Encode()&&form.tiles[0].Encode()==other.Encode(),
+                    "Reordering lost the action, target, artwork, or appearance values on disk.");
+            }finally{if(Directory.Exists(path))Directory.Delete(path,true);}
         }
     }
 

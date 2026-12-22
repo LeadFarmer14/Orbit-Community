@@ -54,23 +54,64 @@ partial class Orbit {
   MessageBox.Show("Could not load the original button layout. It has been preserved separately.");
  }
 
- MouseDown+=(s,e)=>{
- if(deck){
-   int hit=Hit(e.Location);
-   pressed=hit>=0&&(CanEditTile(e.Button)||tiles[bank*DeckPageSize+hit].kind!="")?hit:-1;
+ MouseDown+=(s,e)=>DeckPointerDown(e);
+ MouseMove+=(s,e)=>DeckPointerMove(e);
+ MouseUp+=(s,e)=>DeckPointerUp(e);
  }
- Invalidate();};
- MouseUp+=(s,e)=>{
- int start=pressed;pressed=-1;Invalidate();
- int x=e.X,y=e.Y;
- if(y<HeaderBottom){HandleHeaderClick(e.Location);return;}
- if(!deck)return;
- if(HandleDeckFooter(e.Location))return;
- int end=Hit(e.Location);if(end<0||start<0)return;
- int n=bank*DeckPageSize+start,m=bank*DeckPageSize+end;
- if(n!=m){if(editing){var temp=tiles[n];tiles[n]=tiles[m];tiles[m]=temp;SaveDeck();}return;}
- if(CanEditTile(e.Button))RunOrbitDialog(()=>EditTile(n));else if(tiles[n].kind!="")Execute(tiles[n]);
- };
+ bool tilePointer,dragMoved;
+ int dragOver=-1;
+ Point downPoint;
+ bool BeyondDragThreshold(Point point){
+ var drag=SystemInformation.DragSize;
+ return Math.Abs(point.X-downPoint.X)*2>drag.Width||Math.Abs(point.Y-downPoint.Y)*2>drag.Height;
+ }
+ void InvalidateSlot(int slot){if(deck&&slot>=0)Invalidate(Cell(slot));}
+ void DeckPointerDown(MouseEventArgs e){
+ downPoint=e.Location;dragMoved=false;
+ int hit=deck?Hit(e.Location):-1;
+ tilePointer=hit>=0;
+ int previous=pressed;dragOver=-1;
+ pressed=tilePointer&&(CanEditTile(e.Button)||tiles[bank*DeckPageSize+hit].kind!="")?hit:-1;
+ InvalidateSlot(previous);InvalidateSlot(pressed);
+ }
+ void DeckPointerMove(MouseEventArgs e){
+ if(!tilePointer||pressed<0||e.Button==MouseButtons.None)return;
+ dragMoved|=BeyondDragThreshold(e.Location);
+ if(!editing||!dragMoved||e.Button!=MouseButtons.Left)return;
+ int target=Hit(e.Location);
+ if(target==pressed)target=-1;
+ if(target==dragOver)return;
+ int previous=dragOver;dragOver=target;
+ InvalidateSlot(previous);InvalidateSlot(dragOver);
+ }
+ void DeckPointerUp(MouseEventArgs e){
+ int start=pressed,previous=dragOver;pressed=-1;dragOver=-1;
+ bool fromTile=tilePointer,moved=dragMoved||BeyondDragThreshold(e.Location);
+ tilePointer=false;dragMoved=false;
+ InvalidateSlot(start);InvalidateSlot(previous);
+ if(fromTile){
+   if(!deck||start<0)return;
+   int end=Hit(e.Location);if(end<0)return;
+   int n=bank*DeckPageSize+start,m=bank*DeckPageSize+end;
+   if(n!=m){
+     if(editing&&e.Button==MouseButtons.Left)SwapDeckTiles(n,m);
+     return;
+   }
+   if(moved)return;
+   if(CanEditTile(e.Button))RunOrbitDialog(()=>EditTile(n));
+   else if(e.Button==MouseButtons.Left&&tiles[n].kind!="")Execute(tiles[n]);
+   return;
+ }
+ if(e.Y<HeaderBottom&&downPoint.Y<HeaderBottom){HandleHeaderClick(e.Location);return;}
+ if(deck&&downPoint.Y>=H-FooterHeight)HandleDeckFooter(e.Location);
+ }
+ void SwapDeckTiles(int from,int to){
+ var original=tiles[from];var destination=tiles[to];
+ if(original.kind.Length==0&&destination.kind.Length==0)return;
+ tiles[from]=destination;tiles[to]=original;
+ if(!SaveDeck("Button moved")){
+   tiles[from]=original;tiles[to]=destination;InvalidateDeckMedia();RefreshWork();Invalidate();
+ }
  }
  protected override void WndProc(ref Message m){
  if(m.Msg==0x21&&deck&&!editing){m.Result=(IntPtr)3;return;}base.WndProc(ref m);}
@@ -159,7 +200,7 @@ partial class Orbit {
  for(int i=0;i<DeckPageSize;i++){
  var r=Cell(i);if(!paintClip.IntersectsWith(r))continue;
  var t=tiles[bank*DeckPageSize+i];int index=Array.IndexOf(actions,t.kind);
- Box(r.X,r.Y,r.Width,r.Height,pressed==i?gold:editing?Color.FromArgb(125,gold):line);
+ Box(r.X,r.Y,r.Width,r.Height,(pressed==i||dragOver==i)?gold:editing?Color.FromArgb(125,gold):line);
  Box(r.X+1,r.Y+1,r.Width-2,r.Height-2,pressed==i?C("222839"):panel);
  if(index<0&&!editing)continue;
  var bounds=MeasureTile(r,t,index<0);

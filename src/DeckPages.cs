@@ -169,7 +169,7 @@ partial class Orbit {
         }
         if(profiles.Length<DeckPageLimit)DrawButton(f.Add,"+",false);
         if(editing)DrawButton(f.Rename,"RENAME",false);
-        string hint=DateTime.Now<until&&note!=""?note:editing?"TAP / DRAG TO EDIT":"ESC / DASHBOARD";
+        string hint=DateTime.Now<until&&note!=""?note:editing?"DRAG TO REORDER":"ESC / DASHBOARD";
         UiText(hint,f.Hint,13,dim,true,true);
     }
 }
