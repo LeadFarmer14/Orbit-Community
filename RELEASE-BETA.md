@@ -1,9 +1,9 @@
 # Orbit Community v0.3.0-beta.1
 
 ## Discord summary
-- Choose a running game for FPS, or follow the foreground app.
-- Download the verified PresentMon CLI directly from FPS setup.
-- See N/A when FPS is unavailable, with guidance on what to check.
+- Set up FPS in Orbit and follow the foreground app or choose a running game.
+- See your CPU, supported GPU, and drive models right on the Dashboard.
+- Update from the previous beta with the wrench; older builds may need one manual download.
 
 ## Upgrade
 On v0.2.1-beta.5, choose **Settings → Check now** or use the gold wrench when it appears. This transition keeps a numbered beta tag so older beta updaters can see it. Future betas can use an unnumbered `-beta` tag. If you are coming from an older build that cannot see beta updates, download this ZIP manually once.

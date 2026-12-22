@@ -30,7 +30,9 @@ Orbit checks this repository's official GitHub releases at startup and every six
 | Storage | Windows fixed volumes and Storage Management health status | Choose up to two fixed drives |
 | FPS | Optional [PresentMon CLI](https://github.com/GameTechDev/PresentMon/releases) | Enable FPS setup and choose foreground or selected apps |
 
-Select **Settings → Data sources** to change the GPU source, drives, and adapter. The Windows GPU figure is the busiest individual 3D engine across adapters. The NVIDIA source reads the first NVIDIA device. GPU temperature and power depend on NVIDIA driver support. When GPU utilization is unavailable the dashboard uses that tile for available memory. Unavailable widget and sensor readings show a dash.
+Select **Settings → Data sources** to change the GPU source, drives, and adapter. The Windows GPU figure is the busiest individual 3D engine across adapters. The NVIDIA source reads the first NVIDIA device. GPU temperature and power depend on NVIDIA driver support. Unavailable widget and sensor readings show a dash.
+
+The Dashboard can show the CPU model and core/thread counts reported by Windows WMI. With NVIDIA selected, it can show the model and sensors of the same device that supplies GPU utilization. The Windows 3D reading stays generically labeled because the sampled engine can move between adapters. A drive model appears only when Windows can map the selected volume to one direct, basic disk; RAID, Storage Spaces, virtual disks, ambiguous mappings, and missing metadata keep the drive-letter label. These details are cached locally in memory, not sent anywhere.
 
 ### FPS setup
 1. Open **Settings → FPS setup**. Choose **Download official CLI** to fetch and verify Intel PresentMon 2.6.1 x64, or use **Find** / **Browse** to approve a copy you already have. The GitHub button is a manual download fallback. Orbit does not install a service or run the provider just because you download it.

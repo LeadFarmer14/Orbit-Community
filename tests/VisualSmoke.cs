@@ -19,6 +19,7 @@ partial class Orbit {
         Directory.CreateDirectory(output);
         CheckRuntimeWork();
         CheckDeckPages();
+        CheckHardwareIdentity();
         CheckSpoonerDetection();
         using(var form=new Orbit()){
             form.FormBorderStyle=FormBorderStyle.None;
@@ -217,6 +218,41 @@ partial class Orbit {
             var control=SpoonerReturnBounds(area,new Size(245,52));
             Require(area.Contains(control)&&control.Bottom==area.Bottom,"Spooner return control did not sit flush inside the chosen display.");
         }
+    }
+
+    static void CheckHardwareIdentity(){
+        var sockets=new[]{new CpuIdentity(" Sample(R) Compute    8-Core Processor @ 4.00GHz ",8,16),
+            new CpuIdentity("Sample Compute 8-Core Processor",8,16)};
+        var cpu=ResolveCpu(sockets);
+        Require(cpu.Model=="Sample Compute"&&cpu.Cores==16&&cpu.Threads==32,"CPU model/topology did not normalize.");
+        var generic=ResolveCpu(new[]{sockets[0],new CpuIdentity("Different model",8,0)});
+        Require(generic.Model==""&&generic.Threads==0&&ResolveCpu(new CpuIdentity[0]).Model=="",
+            "Unknown or mixed CPU identity was presented as a single model.");
+
+        var roots=new[]{"C:\\","D:\\","E:\\","F:\\","G:\\"};
+        var partition=new PartitionIdentity{Letter="c",Number=0,GptType=basicDataGpt.ToString(),Online=true};
+        var disk=new DiskIdentity{Number=0,Style=2,Bus=17,Model="Example  NVMe Disk Device",Online=true};
+        var parts=new[]{partition,
+            new PartitionIdentity{Letter="D",Number=1,MbrType=7,Online=true},
+            new PartitionIdentity{Letter="D",Number=0,GptType=basicDataGpt.ToString(),Online=true},
+            new PartitionIdentity{Letter="E",Number=2,GptType=basicDataGpt.ToString(),Online=true},
+            new PartitionIdentity{Letter="F",Number=0,GptType="AF9B60A0-1431-4F62-BC68-3311714A69AD",Online=true},
+            new PartitionIdentity{Letter="G",Number=9,GptType=basicDataGpt.ToString(),Online=true}};
+        var disks=new[]{disk,new DiskIdentity{Number=1,Style=1,Bus=11,Model="Second",Online=true},
+            new DiskIdentity{Number=2,Style=2,Bus=8,Model="RAID disk",Online=true}};
+        var models=ResolveDisks(roots,parts,disks);
+        Require(models.Count==1&&models["C"]=="Example"&&DriveCaption(roots[0],models["C"])=="C:   Example",
+            "Drive model was not matched to a unique direct disk.");
+        Require(DriveCaption(roots[1],"")=="D:"&&ResolveDisks(roots,new PartitionIdentity[0],disks).Count==0,
+            "Ambiguous or missing volume did not fall back to a bare drive label.");
+        Require(ResolveDisks(roots,new[]{partition},new[]{disk,disk}).Count==0,
+            "Duplicate disk numbers must not be considered a match.");
+        disk.Bus=16;
+        Require(ResolveDisks(roots,parts,disks).Count==0,"Storage Spaces must fall back to drive labels.");
+        var nvidia=new Data{gpuSource="GPU • NVIDIA",gpuModel="Example GPU"};
+        var windows=new Data{gpuSource="GPU • WINDOWS",gpuModel="Do not use"};
+        Require(GpuHeading(nvidia).Contains("Example GPU")&&GpuHeading(windows)=="GPU  /  WINDOWS",
+            "GPU name did not stay scoped to the actual telemetry provider.");
     }
 
     static void CheckSpoonerDetection(){
