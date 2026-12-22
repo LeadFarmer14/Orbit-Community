@@ -182,12 +182,12 @@ partial class Orbit {
    }
  }else{
    result.Title=new Rectangle(inside.X,inside.Y+(inside.Height-band)/2,inside.Width,band);
-   if(second)result.Second=new Rectangle(inside.X,inside.Bottom-band,inside.Width,band);
-   int top=result.Title.Top-inside.Top;
-   int lowerBound=second?result.Second.Top:inside.Bottom;
-   int bottom=Math.Max(0,lowerBound-result.Title.Bottom);
-   result.Art=top>=bottom?new Rectangle(inside.X,inside.Top,inside.Width,top):
-       new Rectangle(inside.X,result.Title.Bottom,inside.Width,bottom);
+   // Use the same art frame as Bottom. Paint the centered text over it without taking space.
+   result.Art.Height-=band;
+   if(second){
+    result.Second=new Rectangle(inside.X,inside.Bottom-band,inside.Width,band);
+    result.Art.Y+=band;result.Art.Height-=band;
+   }
  }
  return result;
  }
@@ -219,6 +219,10 @@ partial class Orbit {
    }
  }
  Color labelColor=index<0?dim:t.textColor.HasValue?Color.FromArgb(t.textColor.Value):ink;
+ if(index>=0&&t.alignment==TileAlignment.Center){
+   var shadow=bounds.Title;shadow.Offset(1,1);
+   Center(t.label,shadow,bounds.Size,Color.FromArgb(12,15,22));
+ }
  Center(index<0?"Add button":t.label,bounds.Title,bounds.Size,labelColor);
  if(!bounds.Second.IsEmpty)Center(t.subtitle,bounds.Second,bounds.Size,labelColor);
  }

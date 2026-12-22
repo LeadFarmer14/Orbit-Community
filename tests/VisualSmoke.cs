@@ -319,13 +319,24 @@ partial class Orbit {
                     Require(!cells[i].IntersectsWith(cells[j]),"Deck touch targets overlap.");
                 var layout=MeasureTile(cells[0],restored,false);
                 Require(layout.Title.Bottom<=layout.Art.Top&&layout.Second.Top>=layout.Art.Bottom,"Edge labels overlap artwork.");
-                restored.alignment=TileAlignment.Center;
-                var centered=MeasureTile(cells[0],restored,false);
-                Require(!centered.Second.IsEmpty&&!centered.Art.IntersectsWith(centered.Title)&&
-                    centered.Second.Top>=centered.Title.Bottom&&!centered.Art.IntersectsWith(centered.Second)&&
-                    Math.Abs((centered.Title.Top+centered.Title.Bottom)-(cells[0].Top+cells[0].Bottom))<=1,
-                    "Centered label or independent bottom label overlapped artwork.");
-                restored.alignment=TileAlignment.Top;
+                string subtitle=restored.subtitle;
+                foreach(string optional in new[]{"",subtitle}){
+                    restored.subtitle=optional;
+                    restored.alignment=TileAlignment.Bottom;
+                    var bottom=MeasureTile(cells[0],restored,false);
+                    restored.alignment=TileAlignment.Center;
+                    var centered=MeasureTile(cells[0],restored,false);
+                    Require(centered.Art==bottom.Art&&
+                        ContainImage(centered.Art,new Size(60,30))==ContainImage(bottom.Art,new Size(60,30)),
+                        "Center placement changed the icon's geometry compared to Bottom.");
+                    Require(centered.Art.IntersectsWith(centered.Title)&&
+                        Math.Abs((centered.Title.Top+centered.Title.Bottom)-(cells[0].Top+cells[0].Bottom))<=1,
+                        "Centered text must overlay the unchanged icon.");
+                    Require(optional==""?centered.Second.IsEmpty:
+                        centered.Second.Top>=centered.Title.Bottom&&!centered.Art.IntersectsWith(centered.Second),
+                        "The independent bottom label must remain clear of the artwork.");
+                }
+                restored.subtitle=subtitle;restored.alignment=TileAlignment.Top;
                 var fit=ContainImage(layout.Art,new Size(60,30));
                 Require(layout.Art.Contains(fit)&&Math.Abs(fit.Width-2*fit.Height)<=1,"Artwork was stretched.");
             }
