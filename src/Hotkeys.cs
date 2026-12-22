@@ -164,12 +164,13 @@ partial class Orbit {
         return false;
     }
 
-    bool RemoveDeletedPageHotkey(string target){
+    bool PruneDeletedPageHotkeys(){
         // Editing suspends all registrations. Also clear any queued IDs before
         // leaving edit mode, so an old message cannot address a different page.
+        var removed=hotkeyBindings.Keys.Where(key=>!KnownHotkeyTarget(key)).ToArray();
+        if(removed.Length==0)return true;
         SuspendOrbitHotkeys();
-        orbitHotkeyConflicts.Remove(target);
-        if(!hotkeyBindings.Remove(target))return true;
+        foreach(var target in removed){hotkeyBindings.Remove(target);orbitHotkeyConflicts.Remove(target);}
         try{
             Directory.CreateDirectory(Path.GetDirectoryName(OrbitHotkeyFile));
             string tmp=OrbitHotkeyFile+".tmp";
@@ -215,7 +216,7 @@ partial class Orbit {
         if(page<0&&target!="dashboard"&&target!="deck")return;
         if(spoonerReturn!=null)spoonerReturn.ReturnWithoutActivation();
         deck=target!="dashboard";
-        if(page>=0)bank=page;
+        if(page>=0&&page!=bank){bank=page;if(runtimeStarted)PersistDeckSelection();}
         note="";
         RestoreSelectedDisplay();
         RefreshWork();

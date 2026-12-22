@@ -70,6 +70,7 @@ partial class Orbit {
         LoadSources();
         LoadFpsSettings();
         InitDeck();
+        RestoreDeckSelection();
         InitializeOrbitHotkeys();
         InitializeVersionBadge();
         InitializeFullscreenShell();
