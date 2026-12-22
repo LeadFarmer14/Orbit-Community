@@ -8,11 +8,11 @@ using System.Windows.Forms;
 partial class Orbit {
     SpoonerReturnWindow spoonerReturn;
 
-    void ShowSpoonerReturn(Process started,bool reportLaunchFailure=false) {
+    void ShowSpoonerReturn(Process started,bool reportLaunchFailure=false,IntPtr existingWindow=default(IntPtr)) {
         SpoonerReturnWindow next=null;
         try {
             if(spoonerReturn!=null)spoonerReturn.Close();
-            next=new SpoonerReturnWindow(this,started,reportLaunchFailure);
+            next=new SpoonerReturnWindow(this,started,reportLaunchFailure,existingWindow);
             spoonerReturn=next;
             next.Disposed+=(s,e)=>{if(spoonerReturn==next)spoonerReturn=null;};
             if(next.WatchCompanion())return;
@@ -47,23 +47,28 @@ partial class Orbit {
         readonly WinEventProc callback;
         readonly Stopwatch sessionAge=Stopwatch.StartNew();
         readonly Timer startupTimer;
-        readonly IntPtr launchForeground;
+        readonly IntPtr launchForeground,explicitWindow;
+        IntPtr lastForeground;
         Process companion;
         IntPtr foregroundHook,locationHook,moveEndHook,visibilityHook,trackedWindow;
         bool permitPassive=true;
         bool hadWindow,closingControl;
 
-        public SpoonerReturnWindow(Orbit owner,Process started,bool reportLaunchFailure) {
+        public SpoonerReturnWindow(Orbit owner,Process started,bool reportLaunchFailure,IntPtr existingWindow) {
             orbit=owner;
             companion=started;
             companionPid=started.Id;
             this.reportLaunchFailure=reportLaunchFailure;
             callback=OnWindowEvent;
-            launchForeground=GetForegroundWindow();
+            launchForeground=lastForeground=GetForegroundWindow();
+            explicitWindow=existingWindow;
             startupTimer=new Timer{Interval=100};
             startupTimer.Tick+=(s,e)=>{
+                if(permitPassive&&explicitWindow!=IntPtr.Zero&&!Visible&&sessionAge.ElapsedMilliseconds<1800)
+                    ActivateCompanion(explicitWindow,companionPid);
                 SyncForeground();
-                if(trackedWindow!=IntPtr.Zero||sessionAge.ElapsedMilliseconds>=8000)startupTimer.Stop();
+                if(Visible||!permitPassive||(explicitWindow!=IntPtr.Zero?sessionAge.ElapsedMilliseconds>=1800:
+                    trackedWindow!=IntPtr.Zero||sessionAge.ElapsedMilliseconds>=8000))startupTimer.Stop();
             };
             Owner=owner;
             Text="Orbit Community companion controls";
@@ -94,7 +99,7 @@ partial class Orbit {
                 startupTimer.Stop();
                 var companionWindow=trackedWindow;
                 Hide();
-                if(OwnsWindow(companionWindow,companionPid))ShowWindowAsync(companionWindow,6);
+                if(OwnsWindow(companionWindow,companionPid))ShowWindowAsync(companionWindow,0);
                 if(!orbit.Visible)orbit.Show();
                 if(orbit.WindowState==FormWindowState.Minimized)orbit.WindowState=FormWindowState.Normal;
                 orbit.Activate();
@@ -136,7 +141,11 @@ partial class Orbit {
             companion.EnableRaisingEvents=true;
             companion.Exited+=OnCompanionExit;
             if(companion.HasExited)OnCompanionExit(companion,EventArgs.Empty);
-            else {SyncForeground();if(trackedWindow==IntPtr.Zero)startupTimer.Start();}
+            else {
+                if(explicitWindow!=IntPtr.Zero)ActivateCompanion(explicitWindow,companionPid);
+                SyncForeground();
+                if(!Visible&&(explicitWindow!=IntPtr.Zero||trackedWindow==IntPtr.Zero))startupTimer.Start();
+            }
             return true;
         }
 
@@ -147,7 +156,8 @@ partial class Orbit {
                     uint pid;
                     GetWindowThreadProcessId(hwnd,out pid);
                     if(pid==(uint)companionPid)permitPassive=true;
-                    else if(hwnd!=launchForeground||hadWindow)permitPassive=false;
+                    else if(hwnd!=lastForeground)permitPassive=false;
+                    lastForeground=hwnd;
                     SyncForeground();
                 }else if(hwnd!=IntPtr.Zero&&objectId==0&&childId==0&&
                     (hwnd==trackedWindow||kind==ShowEvent||trackedWindow==IntPtr.Zero))
@@ -163,6 +173,7 @@ partial class Orbit {
             GetWindowThreadProcessId(hwnd,out pid);
 
             var candidate=pid==(uint)companionPid&&IsMainSize(hwnd,false)?hwnd:
+                OwnsWindow(explicitWindow,companionPid)&&IsMainSize(explicitWindow,false)?explicitWindow:
                 OwnsWindow(trackedWindow,companionPid)&&IsMainSize(trackedWindow,false)?trackedWindow:FindCompanionWindow(companionPid,false);
             trackedWindow=candidate;
             if(candidate!=IntPtr.Zero)hadWindow=true;
@@ -172,14 +183,12 @@ partial class Orbit {
                 // in the foreground. Allow the explicit launch's tool window only
                 // while it visibly sits above Orbit and covers its display.
                 if(!permitPassive||hwnd!=launchForeground||!IsNonActivating(candidate)||
-                    !orbit.Visible||orbit.WindowState==FormWindowState.Minimized||
-                    !AboveOrbit(candidate,orbit.Handle)){
+                    !orbit.Visible||orbit.WindowState==FormWindowState.Minimized){
                     if(Visible)Hide();
                     return;
                 }
-                NativeRect covered;
-                if(!Frame(candidate,out covered)||!covered.ToRectangle().IntersectsWith(orbit.Bounds)||
-                    Screen.FromHandle(candidate).DeviceName!=Screen.FromControl(orbit).DeviceName){
+                bool sameDisplay=Screen.FromHandle(candidate).DeviceName==Screen.FromControl(orbit).DeviceName;
+                if(sameDisplay&&!AboveOrbit(candidate,orbit.Handle)){
                     if(Visible)Hide();
                     return;
                 }
@@ -233,9 +242,14 @@ partial class Orbit {
         public static bool ActivateCompanion(IntPtr window,int processId) {
             if(!OwnsWindow(window,processId))return false;
             bool passive=IsNonActivating(window);
-            if(IsIconic(window))ShowWindowAsync(window,passive?4:9);
-            if(passive)SetWindowPos(window,IntPtr.Zero,0,0,0,0,0x0013);
-            else SetForegroundWindow(window);
+            ShowWindowAsync(window,IsIconic(window)?9:8);
+            if(passive){
+                var wasTopMost=(GetWindowLong(window,-20)&8)!=0;
+                uint flags=0x4053; // ASYNCWINDOWPOS | SHOWWINDOW | NOACTIVATE | NOMOVE | NOSIZE
+                SetWindowPos(window,new IntPtr(-1),0,0,0,0,flags);
+                if(!wasTopMost&&OwnsWindow(window,processId))
+                    SetWindowPos(window,new IntPtr(-2),0,0,0,0,flags);
+            }else SetForegroundWindow(window);
             return true;
         }
         static bool OwnsWindow(IntPtr hwnd,int processId){
@@ -254,7 +268,7 @@ partial class Orbit {
             return seen;
         }
         static bool IsMainSize(IntPtr hwnd,bool allowMinimized){
-            if(hwnd==IntPtr.Zero||!IsWindowVisible(hwnd)||(!allowMinimized&&IsIconic(hwnd)))return false;
+            if(hwnd==IntPtr.Zero||(!IsWindowVisible(hwnd)&&(!allowMinimized||!IsNonActivating(hwnd)))||(!allowMinimized&&IsIconic(hwnd)))return false;
             var rect=WindowCandidateBounds(hwnd);
             int cloaked;
             if(!IsIconic(hwnd)&&DwmGetWindowAttribute(hwnd,14,out cloaked,sizeof(int))==0&&cloaked!=0)return false;
