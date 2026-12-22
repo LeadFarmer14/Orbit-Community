@@ -24,7 +24,7 @@ partial class Orbit {
         readonly Panel live,swatch;
         readonly int setupWidth,looksWidth;
         DeckChoice action;
-        string icon;
+        string icon,recordedShortcut="";
         int? tint;
         bool changing,autoLabel,recording,closed;
 
@@ -165,7 +165,7 @@ partial class Orbit {
             list.SelectedIndexChanged+=(s,e)=>{
                 var choice=list.SelectedItem as DeckChoice;
                 if(changing||choice==null||choice==action)return;
-                if(action!=null)remembered[action.Id]=source.Text;
+                if(action!=null)remembered[action.Id]=action.Input==DeckInput.Shortcut?recordedShortcut:source.Text;
                 action=choice;recording=false;
                 if(autoLabel)SetLabel(choice.Title);
                 SyncFields(imageRow);
@@ -270,7 +270,8 @@ partial class Orbit {
             var input=action==null?DeckInput.None:action.Input;
             string saved="";
             if(action!=null)remembered.TryGetValue(action.Id,out saved);
-            source.Text=saved??"";
+            recordedShortcut=input==DeckInput.Shortcut?saved??"":"";
+            source.Text=input==DeckInput.Shortcut?EditorShortcutDisplay(recordedShortcut):saved??"";
             changing=was;
             bool needsSource=input!=DeckInput.None&&input!=DeckInput.Preset;
             sourceLabel.Visible=source.Visible=needsSource;
@@ -320,7 +321,7 @@ partial class Orbit {
         void SaveButton(){
             recording=false;
             string target,error;
-            if(!ValidateEditorInput(action,source.Text,out target,out error)){
+            if(!ValidateEditorInput(action,action!=null&&action.Input==DeckInput.Shortcut?recordedShortcut:source.Text,out target,out error)){
                 Report(error);
                 if(source.Visible)source.Focus();
                 return;
@@ -395,7 +396,8 @@ partial class Orbit {
                 string keys=((keyData&Keys.Control)!=0?"ControlKey+":"")+((keyData&Keys.Alt)!=0?"Menu+":"")+
                     ((keyData&Keys.Shift)!=0?"ShiftKey+":"")+key;
                 if(!ValidRecordedShortcut(keys)){Report("That key combination cannot be saved.");return true;}
-                source.Text=keys;recording=false;Report("Recorded. Select Save button to apply it.");return true;
+                recordedShortcut=keys;source.Text=EditorShortcutDisplay(keys);
+                recording=false;Report("Recorded. Select Save button to apply it.");return true;
             }
             if(keyData==Keys.Enter&&search.Focused&&list.Items.Count>0){
                 list.SelectedIndex=0;list.Focus();return true;

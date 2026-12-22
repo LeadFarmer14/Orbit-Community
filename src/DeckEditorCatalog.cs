@@ -77,6 +77,12 @@ partial class Orbit {
             words.All(word=>(c.Title+" "+c.Kind+" "+c.Group+" "+c.Detail).IndexOf(word,StringComparison.OrdinalIgnoreCase)>=0)).ToArray();
     }
 
+    static string EditorShortcutDisplay(string raw){
+        return string.Join(" + ",(raw??"").Split('+').Select(key=>
+            key=="ControlKey"?"Ctrl":key=="Menu"?"Alt":key=="ShiftKey"?"Shift":
+            key.Length==2&&key[0]=='D'&&char.IsDigit(key[1])?key.Substring(1):key));
+    }
+
     static bool ValidRecordedShortcut(string value){
         var keys=value.Split('+');
         if(keys.Length>4||keys.Length==0)return false;
