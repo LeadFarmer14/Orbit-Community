@@ -111,6 +111,26 @@ partial class Orbit {
         QCRequire(matching>3,"Nondefault label color was not visible in the real preview.");
         return requested;
     }
+    static void QcCancelBrowse(DeckButtonEditor editor){
+        string before=QcControl<TextBox>(editor,"DeckSource").Text;
+        bool canceled=false;
+        using(var timer=new System.Windows.Forms.Timer{Interval=35}){
+            var elapsed=Stopwatch.StartNew();
+            timer.Tick+=(s,e)=>{
+                QcEnumThreadWindows(QcGetCurrentThreadId(),(window,arg)=>{
+                    var name=new StringBuilder(64);QcGetClassName(window,name,name.Capacity);
+                    if(name.ToString()!="#32770")return true;
+                    IntPtr button=QcGetDlgItem(window,2);
+                    if(button!=IntPtr.Zero){canceled=QcPostMessage(window,0x0111,new IntPtr(2),button);return false;}
+                    if(elapsed.ElapsedMilliseconds>2500){QcPostMessage(window,0x0010,IntPtr.Zero,IntPtr.Zero);return false;}
+                    return true;
+                },IntPtr.Zero);
+            };
+            timer.Start();try{QcControl<Button>(editor,"DeckBrowse").PerformClick();}finally{timer.Stop();}
+        }
+        QCRequire(canceled&&editor.Visible&&editor.Result==null&&QcControl<TextBox>(editor,"DeckSource").Text==before,
+            "Native Browse cancellation changed the setup or saved a button.");
+    }
     static void QcRecord(DeckButtonEditor editor,Keys keys){
         QcControl<Button>(editor,"DeckRecordShortcut").PerformClick();
         var method=typeof(DeckButtonEditor).GetMethod("ProcessCmdKey",BindingFlags.Instance|BindingFlags.NonPublic);
@@ -194,6 +214,7 @@ partial class Orbit {
                         bool needsSource=input!="None"&&input!="Preset"&&input!="Page";
                         QCRequire(source.Visible==needsSource,"Wrong setup field for "+choice.Title);
                         if(needsSource){
+                            if(choice.Id=="app")QcCancelBrowse(editor);
                             save.PerformClick();
                             QCRequire(editor.Result==null&&editor.Visible&&owner.tiles[index].Encode()==before&&feedback.Text.Length>0,
                                 "Incomplete button saved or no guidance for "+choice.Title);
