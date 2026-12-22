@@ -301,11 +301,13 @@ partial class Orbit {
         UiText("STORAGE",new Rectangle(r.X+p,r.Y+7,r.Width/2,27),15,gold,true);
         UiText(d.health,new Rectangle(r.X+r.Width/2,r.Y+7,r.Width/2-p,27),14,dim,false,true);
         if(d.driveNames.Length==0)UiText("No drive data",new Rectangle(r.X+p,r.Y+35,r.Width-2*p,27),14,dim);
-        int width=r.Width-2*p,step=Math.Min(48,(r.Height-42)/2);
+        var hardware=hardwareIdentity;
+        int width=r.Width-2*p,step=Math.Min(48,(r.Height-42)/2),labelWidth=width*2/3;
         for(int i=0;i<d.driveNames.Length;i++){
             int y=r.Y+36+i*step;
-            UiText(d.driveNames[i],new Rectangle(r.X+p,y,width/2,24),15,ink,true);
-            UiText(N(d.free[i]," GB free"),new Rectangle(r.X+p+width/2,y,width-width/2,24),14,dim,false,true);
+            string root=d.driveNames[i],model=hardware!=null&&ReferenceEquals(hardware.Selection,d.driveNames)?hardware.DriveModel(root):"";
+            UiText(DriveCaption(root,model),new Rectangle(r.X+p,y,labelWidth-5,24),15,ink,true);
+            UiText(N(d.free[i]," GB free"),new Rectangle(r.X+p+labelWidth,y,width-labelWidth,24),14,dim,false,true);
             Box(r.X+p,y+25,width,4,line);
             if(d.size[i]>0&&d.free[i]>=0)
                 Box(r.X+p,y+25,(int)(width*Math.Max(0,Math.Min(1,1-d.free[i]/d.size[i]))),4,gold);
@@ -319,11 +321,15 @@ partial class Orbit {
         var cpu=new Rectangle(margin,HeaderBottom,card,h);
         var gpu=new Rectangle(cpu.Right+gap,HeaderBottom,card,h);
         var mem=new Rectangle(gpu.Right+gap,HeaderBottom,W-margin-gpu.Right-gap,h);
-        DrawReading(cpu,"CPU",N(d.cpu,"%"),Environment.ProcessorCount+" logical processors",
+        var identity=hardwareIdentity;
+        var processor=identity==null?genericCpu:identity.Cpu;
+        DrawReading(cpu,processor.Model==""?"CPU":"CPU  /  "+processor.Model,N(d.cpu,"%"),processor.Topology(),
             "System load",W>=1080?history.Count+" samples":"",v=>v.cpu);
-        if(d.gpu>=0)
-            DrawReading(gpu,d.gpuSource.Replace(" • ","  /  "),N(d.gpu,"%"),d.heat>=0||d.power>=0?N(d.heat," °C")+"   "+N(d.power," W"):"",
-                "VRAM",d.vt>0&&d.vr>=0?N(d.vr,"",1)+" / "+N(d.vt," GB",1):"—",v=>v.gpu);
+        if(d.gpu>=0){
+            bool sameDevice=d.gpuSource=="GPU • NVIDIA";
+            DrawReading(gpu,GpuHeading(d),N(d.gpu,"%"),sameDevice&&(d.heat>=0||d.power>=0)?N(d.heat," °C")+"   "+N(d.power," W"):"",
+                "VRAM",sameDevice&&d.vt>0&&d.vr>=0?N(d.vr,"",1)+" / "+N(d.vt," GB",1):"—",v=>v.gpu);
+        }
         else DrawReading(gpu,"GPU","—","","GPU activity","Unavailable",v=>v.gpu);
         DrawReading(mem,"MEMORY",N(d.ram," GB",1),N(d.total>0?d.total:-1," GB usable",1),
             "Available",N(d.ram>=0&&d.total>0?d.total-d.ram:-1," GB",1),
@@ -333,7 +339,8 @@ partial class Orbit {
         NetworkCard(net);
         StorageCard(new Rectangle(net.Right+gap,y,width-half-gap,lower));
         if(paintClip.Bottom<=H-FooterHeight)return;
-        Center(fpsText,new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight),W>=1440?24:19,gold);
+        Center(fpsText,new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight-17),W>=1440?24:19,gold);
+        Center(FpsCaption(),new Rectangle(W/2-130,H-23,260,19),11,dim);
         UiText(full?"ESC  /  EXIT FULL SCREEN":"F11  /  FULL SCREEN",
             new Rectangle(W/2+135,H-FooterHeight,Math.Max(0,W/2-135-margin),FooterHeight),13,dim,true,true);
     }

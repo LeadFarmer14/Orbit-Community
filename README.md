@@ -28,11 +28,18 @@ Orbit checks this repository's official GitHub releases at startup and every six
 | Network traffic | Windows network interface byte totals | Automatic selection or a specific adapter |
 | Router latency | ICMP to the chosen adapter’s IPv4 gateway | Off by default |
 | Storage | Windows fixed volumes and Storage Management health status | Choose up to two fixed drives |
-| FPS | Optional [PresentMon CLI](https://github.com/GameTechDev/PresentMon/releases) | Select an executable in Settings for the current session |
+| FPS | Optional [PresentMon CLI](https://github.com/GameTechDev/PresentMon/releases) | Enable FPS setup and choose foreground or selected apps |
 
-Select **Settings → Data sources** to change the GPU source, drives, and adapter. The Windows GPU figure is the busiest individual 3D engine across adapters. The NVIDIA source reads the first NVIDIA device. GPU temperature and power depend on NVIDIA driver support. When GPU utilization is unavailable the dashboard uses that tile for available memory. Unavailable widget and sensor readings show a dash.
+Select **Settings → Data sources** to change the GPU source, drives, and adapter. The Windows GPU figure is the busiest individual 3D engine across adapters. The NVIDIA source reads the first NVIDIA device. GPU temperature and power depend on NVIDIA driver support. Unavailable widget and sensor readings show a dash.
 
-Choose a trusted PresentMon CLI if you want FPS. Orbit estimates foreground presentation FPS from the busiest swap chain. Processes running at a different privilege may require additional Windows permissions for frame capture.
+The Dashboard can show the CPU model and core/thread counts reported by Windows WMI. With NVIDIA selected, it can show the model and sensors of the same device that supplies GPU utilization. The Windows 3D reading stays generically labeled because the sampled engine can move between adapters. A drive model appears only when Windows can map the selected volume to one direct, basic disk; RAID, Storage Spaces, virtual disks, ambiguous mappings, and missing metadata keep the drive-letter label. These details are cached locally in memory, not sent anywhere.
+
+### FPS setup
+1. Open **Settings → FPS setup**. Choose **Download official CLI** to fetch and verify Intel PresentMon 2.6.1 x64, or use **Find** / **Browse** to approve a copy you already have. The GitHub button is a manual download fallback. Orbit does not install a service or run the provider just because you download it.
+2. Open your game, then choose **Only apps I select** and check it (use **Refresh running apps** if needed). Or choose **App I’m using (foreground)** to follow the active eligible window.
+3. Turn on FPS and save. The Dashboard shows the reading; to show it on the Deck, add a **Live FPS** tile. Choices persist on this PC. Orbit remembers only executable names, not window titles or game paths.
+
+FPS is an estimate from the busiest presenting swap chain, not a measurement of final displayed frames. **N/A** means there is no current reading. The Dashboard and the FPS setup screen distinguish waiting, starting, no frames and provider errors. Some protected or higher-privilege games may not be measurable by an unelevated capture; Orbit never requests elevation. Orbit captures one PID at a time and does not collect input, GPU timings or display timing through PresentMon.
 
 Orbit pauses metric collection when minimized. A button-only Deck does not poll system metrics; live widgets request only the sources they need. A Dashboard on a second display stays live while another app has focus. The Windows GPU fallback polls every five seconds while needed and retries less often when unavailable. Drive capacity refreshes every 15 seconds when displayed. Optional PresentMon capture pauses when there is no visible FPS reading.
 

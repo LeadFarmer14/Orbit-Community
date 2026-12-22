@@ -48,7 +48,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      BETA_TAG: v0.2.1-beta.5
+      BETA_TAG: v0.3.0-beta.1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -65,7 +65,8 @@ jobs:
           version="$(sed -nE 's/^\[assembly: AssemblyVersion\("([0-9]+\.[0-9]+\.[0-9]+)\.0"\)\]$/\1/p' src/Orbit.cs)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           tag="$BETA_TAG"
-          if [[ "$tag" != "v${version}"-beta.* ]]; then
+          suffix="${tag#v${version}-beta}"
+          if [[ "$tag" != "v${version}-beta"* || ! "$suffix" =~ ^(\.[1-9][0-9]*)?$ ]]; then
             echo "No beta publication is configured for $version."
             exit 0
           fi
@@ -84,7 +85,7 @@ jobs:
         run: |
           set -euo pipefail
           latest="$(gh release view "$BETA_TAG" --json url --jq .url)"
-          for previous in v0.2.0-beta.1 v0.2.1-beta.1 v0.2.1-beta.2 v0.2.1-beta.3 v0.2.1-beta.4; do
+          for previous in v0.2.0-beta.1 v0.2.1-beta.1 v0.2.1-beta.2 v0.2.1-beta.3 v0.2.1-beta.4 v0.2.1-beta.5; do
             [[ "$previous" != "$BETA_TAG" ]] || continue
             notes="$(mktemp)"
             gh release view "$previous" --json body --jq .body > "$notes"
@@ -113,7 +114,7 @@ jobs:
       - name: Check notification and stage the official ZIP using the original public updater
         shell: powershell
         env:
-          ORBIT_SOURCE_BETA: ${{ github.event_name == 'pull_request' && 'v0.2.1-beta.3' || 'v0.2.1-beta.4' }}
-          ORBIT_DESTINATION_BETA: ${{ github.event_name == 'pull_request' && 'v0.2.1-beta.4' || 'v0.2.1-beta.5' }}
+          ORBIT_SOURCE_BETA: ${{ github.event_name == 'pull_request' && 'v0.2.1-beta.4' || 'v0.2.1-beta.5' }}
+          ORBIT_DESTINATION_BETA: ${{ github.event_name == 'pull_request' && 'v0.2.1-beta.5' || 'v0.3.0-beta.1' }}
           GITHUB_TOKEN: ${{ github.token }}
         run: tests/UpdatePublishedBeta.ps1

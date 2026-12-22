@@ -8,12 +8,11 @@ using System.Diagnostics;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Orbit Community")]
-[assembly: AssemblyVersion("0.2.1.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
 
 partial class Orbit {
     volatile string[] drives = FixedDrives().Take(2).ToArray();
     string savedDisplay = "";
-    string frameTool = "";
     Icon orbitIcon;
     Rectangle paintClip;
     volatile bool routerPing;
@@ -69,6 +68,7 @@ partial class Orbit {
         } catch(Exception ex){MessageBox.Show(ex.Message,"Preferences unavailable");}
         gold=accents[theme];
         LoadSources();
+        LoadFpsSettings();
         InitDeck();
         KeyDown+=(s,e)=>{
             if(e.KeyCode==Keys.F11)ToggleFull();
@@ -155,7 +155,7 @@ partial class Orbit {
             var updates=new CheckBox{Text="Check GitHub for Orbit updates",Left=20,Top=191,Width=350,Checked=checkOrbitUpdates};
             var checkNow=new Button{Text="Check now",BackColor=line,Left=390,Top=183,Width=135,Height=32};
             var checkStatus=new Label{Text="Installed build: "+orbitVersion.ToString(3)+
-                (installedOrbitBuild.Beta==0?"":"-beta."+installedOrbitBuild.Beta),
+                installedOrbitBuild.ChannelSuffix,
                 ForeColor=dim,Left=20,Top=215,Width=505,Height=20};
             checkNow.Click+=(s,e)=>{
                 checkStatus.Text="Checking GitHub…";
@@ -166,14 +166,8 @@ partial class Orbit {
                 });
             };
             controls.AddRange(new Control[]{ping,slow,fill,updates,checkNow,checkStatus});
-            string tool=frameTool;
-            var fps=new Button{Text=tool==""?"Choose PresentMon for this session…":"Stop FPS monitoring",BackColor=line,Left=20,Top=238,Width=505,Height=44};
-            fps.Click+=(s,e)=>{
-                if(tool!=""){tool="";fps.Text="Choose PresentMon for this session…";return;}
-                using(var pick=new OpenFileDialog{Title="Choose a trusted PresentMon CLI executable",Filter="PresentMon|PresentMon*.exe"}){
-                    if(pick.ShowDialog(dialog)==DialogResult.OK){tool=pick.FileName;fps.Text="Selected "+Path.GetFileName(tool)+" • click to clear";}
-                }
-            };
+            var fps=new Button{Text="FPS setup…",BackColor=line,Left=20,Top=238,Width=505,Height=44};
+            fps.Click+=(s,e)=>ConfigureFps(dialog);
             controls.Add(fps);
             var sources=new Button{Left=20,Top=310,Width=150,Height=44,Text="Data sources",BackColor=line};
             sources.Click+=(s,e)=>Sources(dialog);
@@ -192,7 +186,6 @@ partial class Orbit {
                 Directory.CreateDirectory(Path.GetDirectoryName(settingsFile));
                 File.WriteAllLines(settingsFile,legacyProfiles.Concat(new[]{theme.ToString(),routerPing.ToString(),interval.ToString(),screens[display.SelectedIndex].DeviceName,fill.Checked.ToString(),checkOrbitUpdates.ToString()}));
             }catch(Exception ex){MessageBox.Show(ex.Message,"Preferences could not be saved");}
-            frameTool=tool;
             RefreshWork();
             var chosen=screens[display.SelectedIndex];
             if(full)ToggleFull();

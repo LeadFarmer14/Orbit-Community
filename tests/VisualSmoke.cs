@@ -11,12 +11,15 @@ static class OrbitVisualSmoke {
 
 partial class Orbit {
     public static void RunVisualSmoke(string[] args){
+        CheckFpsSetup();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        CheckFpsDialog();
         string output=args.Length>0?args[0]:"preview";
         Directory.CreateDirectory(output);
         CheckRuntimeWork();
         CheckDeckPages();
+        CheckHardwareIdentity();
         CheckSpoonerDetection();
         using(var form=new Orbit()){
             form.FormBorderStyle=FormBorderStyle.None;
@@ -51,6 +54,100 @@ partial class Orbit {
     static void Require(bool condition,string message){
         if(!condition)throw new InvalidOperationException(message);
     }
+    static void CheckFpsSetup(){
+        var fresh=ParseFpsSettings(new[]{"legacy-setting"});
+        Require(!fresh.Enabled&&!fresh.Foreground&&fresh.Tool=="","Legacy config silently opted into FPS capture.");
+        string tool=Path.Combine(Path.GetPathRoot(Path.GetTempPath()),"OrbitSmoke","PresentMon-2.6.1-x64.exe");
+        var enabled=new FpsConfig{Enabled=true,Foreground=false,Tool=tool,Digest=new string('a',64),Apps=new[]{"Game.exe"}};
+        var persisted=ParseFpsSettings(WriteFpsSettings(enabled));
+        Require(persisted.Enabled&&!persisted.Foreground&&persisted.Tool==tool&&persisted.Apps.Length==1,"FPS choices did not persist.");
+        var noApproval=WriteFpsSettings(enabled);noApproval[4]="";
+        Require(!ParseFpsSettings(noApproval).Enabled,"Unapproved provider could auto-launch.");
+        Require(NormalizeFpsApps(new[]{@"..\Game.exe",@"\\host\Game.exe","GAME.exe","game.exe","not-an-exe"}).Length==1,
+            "App selection did not constrain executable basenames or remove duplicates.");
+        Require(!EligibleFrameName("explorer.exe")&&!EligibleFrameName("Orbit.exe")&&EligibleFrameName("Game.exe"),"System shell was eligible.");
+        var game=new FrameApp(123,"game.exe","Game",IntPtr.Zero);
+        var other=new FrameApp(234,"editor.exe","Editor",IntPtr.Zero);
+        Require(ChooseFrameApp(persisted,other,null,new[]{game,other})==game&&
+            ChooseFrameApp(persisted,other,game,new FrameApp[0])==game&&
+            ChooseFrameApp(persisted,other,null,new[]{other})==null,"Selected app target did not start, retain, or stop safely.");
+        persisted.Foreground=true;
+        Require(ChooseFrameApp(persisted,other,game,new[]{game})==other,"Foreground mode retained the wrong PID.");
+        int pid,chain,time;
+        Require(TryFrameHeader(CsvFrameFields("CPUStartQPCTime,Application,SwapChainAddress,ProcessID"),out pid,out chain,out time),
+            "Known PresentMon 2.x CSV schema was not accepted.");
+        var first=ReadFrameFields(CsvFrameFields("1000,\"Game, Test.exe\",foo,123"),pid,chain,time,123);
+        var second=ReadFrameFields(CsvFrameFields("1200,Game.exe,foo,123"),pid,chain,time,123);
+        var third=ReadFrameFields(CsvFrameFields("1400,Game.exe,foo,123"),pid,chain,time,123);
+        Require(first!=null&&second!=null&&third!=null&&FrameRate(new[]{first,second,third})==5,
+            "FPS was not calculated from millisecond timestamps.");
+        Require(ReadFrameFields(CsvFrameFields("1500,Other.exe,foo,456"),pid,chain,time,123)==null&&
+            ReadFrameFields(CsvFrameFields("NaN,Game.exe,foo,123"),pid,chain,time,123)==null,
+            "Unrelated or malformed frames were accepted.");
+        var official=new Uri("https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/"+PresentMonAsset);
+        Require(PresentMonRedirect(official,"https://release-assets.githubusercontent.com/example").Port==443,
+            "Official asset redirect was not permitted.");
+        foreach(string unsafeUrl in new[]{"https://example.com/presentmon.exe","http://release-assets.githubusercontent.com/not-https","https://release-assets.githubusercontent.com:8443/x"}){
+            bool rejected=false;
+            try{PresentMonRedirect(official,unsafeUrl);}catch(IOException){rejected=true;}
+            Require(rejected,"An unapproved download redirect was accepted.");
+        }
+        // Actual status lines from official 2.6.1 while PID-targeted capture succeeds without elevation.
+        Require(PresentMonDiagnostic("warning: PresentMon requires elevated privilege in order to query processes that are")==FrameDiagnostic.None&&
+            PresentMonDiagnostic("be listed as <unknown> and they can't be targeted by --process_name nor trigger")==FrameDiagnostic.None,
+            "A benign other-account warning blocked successful FPS capture.");
+        var optionError=PresentMonDiagnostic("error: unrecognized option '--not-real'.");
+        var permissionError=PresentMonDiagnostic("error: access is denied");
+        Require(optionError==FrameDiagnostic.UnsupportedOption&&permissionError==FrameDiagnostic.Permission&&
+            DescribeFrameResult("Game.exe",-1,"",optionError,true,false).Contains("required capture option")&&
+            DescribeFrameResult("Game.exe",-1,"",permissionError,true,false).Contains("Windows denied"),
+            "Actual provider errors lost their diagnostics.");
+        Require(DescribeFrameResult("Game.exe",FrameRate(new[]{first,second,third}),"",optionError,false,true)=="Capturing Game.exe"&&
+            DescribeFrameResult("Game.exe",60,"",permissionError,false,true)=="Capturing Game.exe",
+            "Valid frames did not take priority over a diagnostic.");
+        string args=CaptureArguments(123);
+        Require(args.Contains("--process_id 123")&&args.Contains("--no_track_gpu")&&args.Contains("--no_track_input")&&
+            args.Contains("--no_track_display")&&!args.Contains("--restart_as_admin"),"Capture arguments were not scoped to one PID.");
+    }
+
+    static void CheckFpsDialog(){
+        using(var owner=new Form())
+        using(var form=new Orbit())
+        using(var timer=new Timer{Interval=50}){
+            form.fpsConfig=new FpsConfig();
+            string error="FPS setup window was not exercised.";
+            timer.Tick+=(s,e)=>{
+                Form dialog=null;
+                foreach(Form option in Application.OpenForms)if(option.Text=="FPS setup"){dialog=option;break;}
+                if(dialog==null)return;
+                timer.Stop();
+                try{
+                    Button save=null;CheckBox enable=null;CheckedListBox list=null;
+                    bool download=false,find=false,browse=false;
+                    foreach(Control control in dialog.Controls){
+                        if(control.Text=="Download official CLI")download=true;
+                        if(control.Text=="Find")find=true;
+                        if(control.Text=="Browse")browse=true;
+                        if(control.Text=="Save FPS setup")save=control as Button;
+                        if(control is CheckBox)enable=(CheckBox)control;
+                        if(control is CheckedListBox)list=(CheckedListBox)control;
+                    }
+                    Require(download&&find&&browse&&save!=null&&enable!=null&&list!=null&&list.Enabled&&!enable.Checked,
+                        "Fresh FPS setup did not expose the novice workflow or default to opt-out.");
+                    enable.Checked=true;save.PerformClick();
+                    bool explains=false;
+                    foreach(Control control in dialog.Controls)if(control.Text=="Choose or find PresentMon first.")explains=true;
+                    Require(explains&&!form.fpsConfig.Enabled,"Invalid setup was saved instead of explaining the missing provider.");
+                    error=null;
+                }catch(Exception ex){error=ex.Message;}
+                finally{dialog.Close();}
+            };
+            timer.Start();
+            form.ConfigureFps(owner);
+            Require(error==null,error);
+        }
+    }
+
     static void CheckRuntimeWork(){
         using(var form=new Orbit()){
             form.deck=true;form.bank=0;form.checkOrbitUpdates=false;form.gpuMode=3;
@@ -121,6 +218,41 @@ partial class Orbit {
             var control=SpoonerReturnBounds(area,new Size(245,52));
             Require(area.Contains(control)&&control.Bottom==area.Bottom,"Spooner return control did not sit flush inside the chosen display.");
         }
+    }
+
+    static void CheckHardwareIdentity(){
+        var sockets=new[]{new CpuIdentity(" Sample(R) Compute    8-Core Processor @ 4.00GHz ",8,16),
+            new CpuIdentity("Sample Compute 8-Core Processor",8,16)};
+        var cpu=ResolveCpu(sockets);
+        Require(cpu.Model=="Sample Compute"&&cpu.Cores==16&&cpu.Threads==32,"CPU model/topology did not normalize.");
+        var generic=ResolveCpu(new[]{sockets[0],new CpuIdentity("Different model",8,0)});
+        Require(generic.Model==""&&generic.Threads==0&&ResolveCpu(new CpuIdentity[0]).Model=="",
+            "Unknown or mixed CPU identity was presented as a single model.");
+
+        var roots=new[]{"C:\\","D:\\","E:\\","F:\\","G:\\"};
+        var partition=new PartitionIdentity{Letter="c",Number=0,GptType=basicDataGpt.ToString(),Online=true};
+        var disk=new DiskIdentity{Number=0,Style=2,Bus=17,Model="Example  NVMe Disk Device",Online=true};
+        var parts=new[]{partition,
+            new PartitionIdentity{Letter="D",Number=1,MbrType=7,Online=true},
+            new PartitionIdentity{Letter="D",Number=0,GptType=basicDataGpt.ToString(),Online=true},
+            new PartitionIdentity{Letter="E",Number=2,GptType=basicDataGpt.ToString(),Online=true},
+            new PartitionIdentity{Letter="F",Number=0,GptType="AF9B60A0-1431-4F62-BC68-3311714A69AD",Online=true},
+            new PartitionIdentity{Letter="G",Number=9,GptType=basicDataGpt.ToString(),Online=true}};
+        var disks=new[]{disk,new DiskIdentity{Number=1,Style=1,Bus=11,Model="Second",Online=true},
+            new DiskIdentity{Number=2,Style=2,Bus=8,Model="RAID disk",Online=true}};
+        var models=ResolveDisks(roots,parts,disks);
+        Require(models.Count==1&&models["C"]=="Example"&&DriveCaption(roots[0],models["C"])=="C:   Example",
+            "Drive model was not matched to a unique direct disk.");
+        Require(DriveCaption(roots[1],"")=="D:"&&ResolveDisks(roots,new PartitionIdentity[0],disks).Count==0,
+            "Ambiguous or missing volume did not fall back to a bare drive label.");
+        Require(ResolveDisks(roots,new[]{partition},new[]{disk,disk}).Count==0,
+            "Duplicate disk numbers must not be considered a match.");
+        disk.Bus=16;
+        Require(ResolveDisks(roots,parts,disks).Count==0,"Storage Spaces must fall back to drive labels.");
+        var nvidia=new Data{gpuSource="GPU • NVIDIA",gpuModel="Example GPU"};
+        var windows=new Data{gpuSource="GPU • WINDOWS",gpuModel="Do not use"};
+        Require(GpuHeading(nvidia).Contains("Example GPU")&&GpuHeading(windows)=="GPU  /  WINDOWS",
+            "GPU name did not stay scoped to the actual telemetry provider.");
     }
 
     static void CheckSpoonerDetection(){
