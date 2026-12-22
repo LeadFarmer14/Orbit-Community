@@ -181,7 +181,7 @@ partial class Orbit {
             if(!ConfirmDeckTileOverwrite(index))return;
             if(ApplyButtonPreset(index,p,true,message=>hint.Text=message)){f.DialogResult=DialogResult.OK;}
         };
-        refresh();f.ActiveControl=list;f.Disposed+=(s,e)=>font.Dispose();return f;
+        refresh();f.ActiveControl=list;f.Disposed+=(s,e)=>font.Dispose();OrbitChrome.Apply(f,this,BackColor,ink,gold);return f;
     }
     void OpenDeckButtonPresets(int index){
         try{

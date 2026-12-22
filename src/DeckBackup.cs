@@ -255,6 +255,7 @@ partial class Orbit {
                 refresh();
             };
             close.DialogResult=DialogResult.OK;f.CancelButton=close;f.Controls.AddRange(new Control[]{list,title,edit,close});refresh();
+            OrbitChrome.Apply(f,owner,BackColor,ink,gold);
             f.ShowDialog(owner);
         }
     }
@@ -271,6 +272,7 @@ partial class Orbit {
             restore.Click+=(s,e)=>RestoreDeckBackup(f);reset.Click+=(s,e)=>ResetDeckBackup(f);relink.Click+=(s,e)=>ReviewDeckLinks(f);
             f.CancelButton=done;f.Controls.AddRange(new Control[]{title,save,restore,relink,reset,done});
             f.Height=Math.Min(f.Height,Screen.FromControl(owner).WorkingArea.Height);
+            OrbitChrome.Apply(f,owner,BackColor,ink,gold);
             f.ShowDialog(owner);
         }
     }

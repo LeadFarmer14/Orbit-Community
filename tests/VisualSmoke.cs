@@ -1252,7 +1252,9 @@ partial class Orbit {
                             ", visible "+save.Visible+"/"+cancel.Visible+".");
                         Require(!EditorControl<TextBox>(editor,"DeckSource").Visible&&
                             !EditorControl<Button>(editor,"DeckBrowse").Visible,"A simple media action showed a source field.");
-                        cancel.PerformClick();
+                        var chromeClose=EditorControl<Button>(editor,OrbitChrome.CloseName);
+                        Require(editor.FormBorderStyle==FormBorderStyle.None&&chromeClose.Visible&&chromeClose.AccessibilityObject.Name=="Close dialog", "Deck editor has no accessible custom close.");
+                        if(dpi==144f)chromeClose.PerformClick();else cancel.PerformClick();
                         Require(editor.Result==null&&old.Encode()==encoded,"Cancel changed a tile or its appearance.");
                     }
                 }

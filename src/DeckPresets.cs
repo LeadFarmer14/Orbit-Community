@@ -147,6 +147,7 @@ partial class Orbit {
             f.Controls.AddRange(new Control[]{label,input,cancel,save});f.AcceptButton=save;f.CancelButton=cancel;
             input.TextChanged+=(sender,args)=>save.Enabled=NormalizePresetName(input.Text)!=null;
             save.Enabled=NormalizePresetName(input.Text)!=null;f.ActiveControl=input;input.SelectAll();
+            OrbitChrome.Apply(f,parent as Form??this,BackColor,ink,gold);
             return f.ShowDialog(parent)==DialogResult.OK?NormalizePresetName(input.Text):null;
         }
     }
@@ -159,6 +160,7 @@ partial class Orbit {
             var cancel=new Button{Name="CancelPresetAction",Text="Cancel",Left=140,Top=120,Width=135,Height=40,DialogResult=DialogResult.Cancel,BackColor=gold,ForeColor=panel};
             var yes=new Button{Name="ConfirmPresetAction",Text=action,Left=287,Top=120,Width=135,Height=40,DialogResult=DialogResult.Yes,BackColor=line,ForeColor=ink};
             f.Controls.AddRange(new Control[]{label,cancel,yes});f.AcceptButton=cancel;f.CancelButton=cancel;f.ActiveControl=cancel;
+            OrbitChrome.Apply(f,parent as Form??this,BackColor,ink,gold);
             return f.ShowDialog(parent)==DialogResult.Yes;
         }
     }
@@ -231,6 +233,7 @@ partial class Orbit {
             };
             f.Controls.AddRange(new Control[]{intro,list,save,rename,remove,load,replace,status,done});f.AcceptButton=done;f.CancelButton=done;refresh(0,null);
             f.Height=Math.Min(f.Height,Screen.FromControl(this).WorkingArea.Height);
+            OrbitChrome.Apply(f,parent as Form??this,BackColor,ink,gold);
             f.ShowDialog(parent);
         }
     }

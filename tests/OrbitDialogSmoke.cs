@@ -11,7 +11,7 @@ partial class Orbit {
             try{
                 foreach(var choice in new[]{MessageBoxButtons.YesNo,MessageBoxButtons.OKCancel,MessageBoxButtons.OK}){
                     DialogResult safe=choice==MessageBoxButtons.YesNo?DialogResult.No:choice==MessageBoxButtons.OKCancel?DialogResult.Cancel:DialogResult.OK;
-                    foreach(string input in new[]{"Enter","Escape","Click","Close"}){
+                    foreach(string input in new[]{"Enter","Escape","Click","Close","Branded close"}){
                         DialogResult expected=input=="Click"&&choice==MessageBoxButtons.YesNo?DialogResult.Yes:
                             input=="Click"&&choice==MessageBoxButtons.OKCancel?DialogResult.OK:safe;
                         bool saw=false;Exception failure=null;
@@ -33,7 +33,11 @@ partial class Orbit {
                                     var b=(Button)d.Controls.Find("OrbitDialog"+expected,true).Single();
                                     Require(b.AccessibilityObject.Role==AccessibleRole.PushButton&&b.AccessibilityObject.Name==b.Text,
                                         "Branded action is not a real accessible button.");
-                                    if(input=="Click")b.PerformClick();
+                                    var close=(Button)d.Controls.Find(OrbitChrome.CloseName,true).Single();
+                                    Require(d.FormBorderStyle==FormBorderStyle.None&&close.Text=="×"&&close.AccessibilityObject.Name=="Close dialog"&&close.AccessibilityObject.Role==AccessibleRole.PushButton,
+                                        "Custom close did not expose a genuine accessible action.");
+                                    if(input=="Branded close")close.PerformClick();
+                                    else if(input=="Click")b.PerformClick();
                                     else if(input=="Close")d.Close();
                                     else{
                                         var key=Message.Create(defaultButton.Handle,0x0100,new IntPtr((int)(input=="Enter"?Keys.Enter:Keys.Escape)),IntPtr.Zero);
@@ -57,6 +61,9 @@ partial class Orbit {
                     d.FitDialog(work,work,dpi);
                     Require(work.Contains(d.Bounds),"Compact branded dialog extended past its display.");
                     var b=(Button)d.AcceptButton;
+                    var close=(Button)d.Controls.Find(OrbitChrome.CloseName,true).Single();
+                    Require(d.ClientRectangle.Contains(new Rectangle(close.Parent.Left+close.Left,close.Parent.Top+close.Top,close.Width,close.Height)),
+                        "Compact branded close clipped.");
                     Require(d.ClientRectangle.Contains(new Rectangle(b.Parent.Left+b.Left,b.Parent.Top+b.Top,b.Width,b.Height)),
                         "Compact branded dialog clipped its action.");
                 }

@@ -56,7 +56,7 @@ partial class Orbit {
             StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.FixedDialog;
             MaximizeBox=false;MinimizeBox=false;ShowInTaskbar=false;
             AutoScaleMode=AutoScaleMode.None;
-            var chrome=SizeFromClientSize(Size.Empty);
+            var chrome=new Size(0,OrbitChrome.TitleHeight(scale*96f));
             ClientSize=new Size(Math.Min(S(1110),Math.Max(280,working.Width-chrome.Width-24)),
                 Math.Min(S(618),Math.Max(220,working.Height-chrome.Height-24)));
             int edge=S(13),gap=S(10),head=S(57),foot=S(56);
@@ -228,6 +228,7 @@ partial class Orbit {
                 if(!string.IsNullOrEmpty(issue)){setupHint.Text=issue+". Choose a replacement if needed.";setupHint.Visible=true;}
                 if(action==null)search.Focus();else label.Focus();
             };
+            OrbitChrome.Apply(this,owner,owner.BackColor,owner.ink,owner.gold,scale*96f);
         }
 
         Panel Block(int x,int y,int w,int h){
@@ -437,6 +438,7 @@ partial class Orbit {
                 searchApps.TextChanged+=(s,e)=>refresh();refresh();
                 choices.DoubleClick+=(s,e)=>{if(choices.SelectedIndex>=0)ok.PerformClick();};
                 pick.Controls.AddRange(new Control[]{searchApps,choices,ok,stop});pick.AcceptButton=ok;pick.CancelButton=stop;
+                OrbitChrome.Apply(pick,this,owner.BackColor,owner.ink,owner.gold,scale*96f);
                 if(pick.ShowDialog(this)==DialogResult.OK&&choices.SelectedIndex>=0)SelectedPath(shown[choices.SelectedIndex]);
             }
         }

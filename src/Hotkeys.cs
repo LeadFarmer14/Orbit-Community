@@ -296,6 +296,7 @@ partial class Orbit {
                 if(!SaveOrbitHotkeys(draft,out error)){showHint(error);return;}
                 f.DialogResult=DialogResult.OK;f.Close();
             };
+            OrbitChrome.Apply(f,parent,BackColor,ink,gold);
             f.ShowDialog(parent);
         }
     }

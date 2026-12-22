@@ -218,6 +218,7 @@ partial class Orbit {
                 hint.Text=value!=null&&!ok.Enabled?"That page name is already in use.":"Page name (up to 12 characters)";
             };
             name.TextChanged+=(sender,args)=>validate();validate();
+            OrbitChrome.Apply(f,parent as Form??this,BackColor,ink,gold);
             if(f.ShowDialog(parent??this)!=DialogResult.OK||!ok.Enabled)return false;
             string label=NormalizePageName(name.Text);
             return add?AddDeckPage(label):RenameDeckPage(label);
@@ -248,6 +249,7 @@ partial class Orbit {
                 DialogResult=DialogResult.Cancel,BackColor=gold,ForeColor=panel};
             f.Controls.AddRange(new Control[]{prompt,remove,cancel});
             f.AcceptButton=cancel;f.CancelButton=cancel;f.ActiveControl=cancel;
+            OrbitChrome.Apply(f,parent as Form??this,BackColor,ink,gold);
             if(f.ShowDialog(parent??this)!=DialogResult.Yes)return false;
         }
         return RemoveDeckPage(id);
@@ -306,6 +308,7 @@ partial class Orbit {
             f.Controls.AddRange(new Control[]{intro,list,add,rename,duplicate,left,right,remove,presets,status,done});
             f.AcceptButton=done;f.CancelButton=done;refresh();
             f.Height=Math.Min(f.Height,Screen.FromControl(this).WorkingArea.Height);
+            OrbitChrome.Apply(f,this,BackColor,ink,gold);
             f.ShowDialog(this);
         }
     }
