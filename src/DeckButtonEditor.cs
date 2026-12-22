@@ -116,7 +116,7 @@ partial class Orbit {
             position=Add(looks,Choice("Label placement",new[]{"Bottom","Top","Center over icon"}),looksWidth,S(30));
             Add(looks,TextLabel("Second label (optional)",bold,owner.ink),looksWidth,S(22));
             second=Add(looks,Input("Second label (optional)",26),looksWidth,S(30));
-            autoSize=new CheckBox{Text="Automatic text size",Checked=old.fontSize==0,AccessibleName="Automatic text size"};
+            autoSize=new CheckBox{Text="Auto size",Checked=old.fontSize==0,AccessibleName="Automatic text size"};
             pixels=new NumericUpDown{Minimum=9,Maximum=40,Value=old.fontSize==0?16:old.fontSize,
                 Enabled=old.fontSize!=0,AccessibleName="Text size in pixels",Name="DeckFontSize",
                 BackColor=owner.BackColor,ForeColor=owner.ink};
@@ -196,7 +196,12 @@ partial class Orbit {
                     MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 Commit(new Tile());
             };
-            Shown+=(s,e)=>{SyncImage(imageRow);if(action==null)search.Focus();else label.Focus();};
+            Shown+=(s,e)=>{
+                SyncImage(imageRow);
+                string issue=owner.DeckLinkStatus(old);
+                if(!string.IsNullOrEmpty(issue)){setupHint.Text=issue+". Choose a replacement if needed.";setupHint.Visible=true;}
+                if(action==null)search.Focus();else label.Focus();
+            };
         }
 
         Panel Block(int x,int y,int w,int h){
@@ -425,7 +430,11 @@ partial class Orbit {
                     try{BeginInvoke((Action)(()=>{
                         lock(previewGate){
                             if(closed||!previewReady)return;
-                            if(previewRevision==revision){if(previewArt!=null)previewArt.Dispose();previewArt=pendingPreview;pendingPreview=null;previewReady=false;}
+                            if(previewRevision==revision){
+                                if(previewArt!=null)previewArt.Dispose();
+                                previewArt=pendingPreview;pendingPreview=null;previewReady=false;
+                                if(choice!=""&&previewArt==null)imageHint.Text="Can't open this image. Choose another or use the default.";
+                            }
                         }
                         live.Invalidate();
                     }));}catch(InvalidOperationException){}

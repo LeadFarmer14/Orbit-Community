@@ -72,6 +72,7 @@ partial class Orbit {
  }
  void InvalidateSlot(int slot){if(deck&&slot>=0)Invalidate(Cell(slot));}
  void DeckPointerDown(MouseEventArgs e){
+ ClearDeckKeyboardFocus();
  downPoint=e.Location;dragMoved=false;
  int hit=deck?Hit(e.Location):-1;
  tilePointer=hit>=0;
@@ -153,7 +154,8 @@ partial class Orbit {
      return;
    }
    if(moved)return;
-   if(CanEditTile(e.Button))RunOrbitDialog(()=>EditTile(n));
+   if(editing)OpenDeckTileMenu(start);
+   else if(CanEditTile(e.Button))RunOrbitDialog(()=>EditTile(n));
    else if(e.Button==MouseButtons.Left&&tiles[n].kind!="")Execute(tiles[n]);
    return;
  }
@@ -164,8 +166,7 @@ partial class Orbit {
     int offset=bank*DeckPageSize;
     var revised=(Tile[])tiles.Clone();
     for(int i=0;i<DeckPageSize;i++)revised[offset+Destination(i,from,to)]=tiles[offset+i];
-    var old=tiles;tiles=revised;
-    if(!SaveDeck("Button moved")){tiles=old;RefreshWork();Invalidate();}
+    CommitDeckTileChanges(revised,"Button moved");
  }
  protected override void WndProc(ref Message m){
  if(m.Msg==0x0312&&HandleOrbitHotkey(m.WParam.ToInt32()))return;
@@ -174,12 +175,17 @@ partial class Orbit {
  ObserveFullscreenShellMessage(m.Msg);}
  bool CanEditTile(MouseButtons button){return editing||button==MouseButtons.Right;}
  void PersistDeckLayout(){
- Directory.CreateDirectory(Path.GetDirectoryName(config));string tmp=config+".tmp";File.WriteAllLines(tmp,EncodeDeckPages());
- if(File.Exists(config))File.Replace(tmp,config,config+".bak");else File.Move(tmp,config);
+ Directory.CreateDirectory(Path.GetDirectoryName(config));string tmp=config+".tmp";
+ try{
+    File.WriteAllLines(tmp,EncodeDeckPages());
+    if(File.Exists(config))File.Replace(tmp,config,config+".bak");else File.Move(tmp,config);
+ }finally{
+    try{File.Delete(tmp);}catch(IOException){}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
+ }
  }
  bool SaveDeck(string message="Layout saved"){
  InvalidateDeckMedia();RefreshWork();
- try{PersistDeckLayout();Notify(message);return true;}
+ try{PersistDeckLayout();Notify(message);NotifyDeckAccessibilityChanged();return true;}
  catch(Exception ex){MessageBox.Show(this,ex.Message,"Could not save layout");return false;}}
  void Notify(string msg){note=msg;until=DateTime.Now.AddSeconds(3);Invalidate();}
 
@@ -279,11 +285,18 @@ partial class Orbit {
         g.Restore(state);
     }
     DrawDeckFooter();
+    DrawDeckKeyboardFocus();
  }
  void DrawDeckTile(int i,Rectangle r,bool lifted){
  var t=tiles[bank*DeckPageSize+i];int index=Array.IndexOf(actions,t.kind);
  Box(r.X,r.Y,r.Width,r.Height,(pressed==i||lifted)?gold:editing?Color.FromArgb(125,gold):line);
  Box(r.X+1,r.Y+1,r.Width-2,r.Height-2,pressed==i?C("222839"):panel);
+ if(index<0&&t.kind!=""){
+   var layout=MeasureTile(r,t,false);
+   Center("UNAVAILABLE",layout.Art,Math.Min(14,layout.Art.Height),gold);
+   Center(t.label==""?"Choose a new action":t.label,layout.Title,layout.Size,ink);
+   return;
+ }
  if(index<0&&!editing)return;
  bool widget=index>=11&&t.kind!=SpoonerAction;
  DrawDeckTileContent(t,r,index,index>=0&&!widget&&t.icon!=""?FindDeckArt(t):null,widget?Value(t.kind,d):"");
@@ -315,7 +328,9 @@ partial class Orbit {
  void Key(byte k,bool up){keybd_event(k,0,(uint)((up?2:0)+(k>=0xAD&&k<=0xB3?1:0)),UIntPtr.Zero);}
  void Execute(Tile t){
  try{if(t.kind==SpoonerAction){LaunchSpooner(t);return;}
- int i=Array.IndexOf(actions,t.kind);if(i<0||i>=11)return;
+ int i=Array.IndexOf(actions,t.kind);
+ if(i<0&&t.kind!="")throw new InvalidOperationException("This action is not supported. Choose a replacement in Edit.");
+ if(i<0||i>=11)return;
  if(i<6){byte k=new byte[]{179,177,176,173,174,175}[i];Key(k,false);Key(k,true);}
  else if(i==10){if(GetForegroundWindow()==Handle){Notify("Focus the target app first, then tap the shortcut");return;}
  var keys=t.target.Split('+').Select(x=>(byte)(Keys)Enum.Parse(typeof(Keys),x)).ToArray();
@@ -337,7 +352,12 @@ partial class Orbit {
  Process.Start(new ProcessStartInfo(t.target){UseShellExecute=true});
  }
  Notify(t.label);}
- catch(Exception ex){MessageBox.Show(this,ex.Message,"Button unavailable");}}
+ catch(Exception ex){
+ int slot=Array.IndexOf(tiles,t);
+ if(slot>=0&&MessageBox.Show(this,"This button could not run. Edit it to choose a new file, folder or action?\n\n"+ex.Message,"Button unavailable",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
+     RunOrbitDialog(()=>EditTile(slot));
+ else if(slot<0)MessageBox.Show(this,ex.Message,"Button unavailable");
+ }}
 
  void EditTile(int n){
     var original=tiles[n];
@@ -349,13 +369,8 @@ partial class Orbit {
  }
 
  string TryCommitEditorTile(int index,Tile replacement){
-    var original=tiles[index];
-    tiles[index]=replacement;
-    try{PersistDeckLayout();}
-    catch(IOException){tiles[index]=original;return "Could not write the Deck layout. Check disk space and retry.";}
-    catch(UnauthorizedAccessException){tiles[index]=original;return "The Deck folder isn't writable. Check access and retry.";}
-    catch(System.Security.SecurityException){tiles[index]=original;return "Windows blocked the save. Check folder access and retry.";}
-    InvalidateDeckMedia();RefreshWork();Notify(replacement.kind==""?"Button removed":"Button saved");
-    return null;
+    string error=null;
+    return CommitDeckTileReplacement(index,replacement,replacement.kind==""?"Button removed":"Button saved",
+        message=>error=message)?null:(error??"This tile could not be saved. The original button was kept.");
  }
 }

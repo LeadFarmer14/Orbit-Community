@@ -6,7 +6,7 @@ Orbit Community is a portable Windows dashboard and touchscreen Deck. It is an i
 
 1. On the [official beta release](https://github.com/LeadFarmer14/Orbit-Community/releases/tag/v0.5.2-beta), use **Manual Windows download** for **ORBIT-App-win-x64.zip**. If the manual asset is not listed, **Orbit-Community-win-x64.zip** still works. The automatically generated source archives do not contain the app.
 2. On **64-bit Windows with .NET Framework 4.8 or newer**, extract the ZIP to a local folder you can write to, such as Documents. Open **ORBIT App → Orbit.exe** (or `Orbit.exe` in the folder where you extracted the flat ZIP), not from inside the archive. The beta is unsigned; check that the ZIP came from the repository linked above before running it.
-3. Use the **settings gear** to choose a display, accent, and data sources. **F11** toggles full screen. On Deck, tap **Edit** to reveal **+ Add** on empty tiles and drag tiles to reorder. Use the footer **+** to add a page. Use **Edit → Rename** to rename a page.
+3. Use the **settings gear** to choose a display, accent, and data sources. **F11** toggles full screen. On Deck, tap **Edit** to reveal **+ Add** on empty tiles and drag tiles to reorder. Use the footer **+** to add a page. Use **Edit → Pages…** to add, rename, duplicate, reorder, or remove a page. Orbit asks for confirmation and always keeps at least one page.
 
 **Need .NET Framework?** Windows 11 already includes .NET Framework 4.8 or newer. If Windows tells you the runtime is missing, download and install the **Runtime** (not the Developer Pack) from [Microsoft’s .NET Framework 4.8 download page](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48), then open `Orbit.exe` again. The portable ZIP does not include or install .NET.
 
@@ -19,7 +19,7 @@ For an optional companion, download [Spooner Systems from CitizenSpooner](https:
 - Launch in a normal window and full screen. If you have a secondary display or a touchscreen, test that too.
 - In full screen, switch between a game and another app (also on separate monitors if available), then return from Spooner. Check that the taskbar does not unexpectedly cover Orbit's footer; press **F11**, minimize, restore, and close to confirm normal taskbar behavior returns. Never hide the taskbar globally to test.
 - Let the Dashboard run for a minute. Check CPU, memory, network, and storage and make sure unavailable readings look sensible. Turn GPU monitoring off once and try running without PresentMon.
-- Add and rename a Deck page, then rearrange a button. Close and reopen Orbit to confirm both are saved.
+- Add and rename a Deck page, then rearrange a button. Open **Edit → Pages…** to duplicate, move, rename, and remove pages; try both canceling and confirming removal; the last page must be kept, other pages and shared images must stay intact, and a removed page's shortcut must no longer open it. Close and reopen Orbit to confirm the layout and selected page are saved.
 - Open Spooner Systems and tap Orbit’s **Return to Orbit** button. Confirm Spooner stays open and Orbit comes forward. On a wide display, check that the strip has balanced spacing after the bottom indicator group and before the adjacent status text (around the two-fifths-width point); the placement adapts to the companion size and clamps in small windows. Spooner layouts can vary by version; report remaining overlap.
 - If coming from the original beta, install this beta manually once. In-app update prompts are for newer published builds, not ordinary Git commits.
 - If you use Spooner Systems, try detection and selecting a custom location. Orbit should still run when Spooner Systems is not installed.
@@ -38,3 +38,7 @@ Close Orbit and open a separately extracted stable release. User settings are st
 When automatic updates are enabled, Orbit checks at startup, and about every five minutes while visible. You can still use **Settings → Check now** to check sooner; GitHub rate limits apply either way.
 
 **Button editor:** On Deck, enter **Edit** and select a tile. Search actions or choose a category; setup only asks for what that action uses. The live preview shows the label, placement, color and image fit. GIF previews are still images; **Animate GIF on Deck** controls the actual button. **Cancel** leaves your tile alone. Removing a tile asks for confirmation.
+
+**Keyboard on Deck:** While ORBIT is focused, use Tab / Shift+Tab and the arrow keys to move among visible buttons and page controls, then Enter or Space to use one. A live widget is read-only. In Edit, press Enter or Space to open button options without running the tile. For a tile that sends keys to another app, focus that app first and use the touchscreen.
+
+**Backup and repair:** Settings → Deck backup and recovery saves a local layout, not copies of apps, images or provider files. A backup may contain sensitive links; keep it private. Restore and Reset ask for confirmation and a recovery copy. Check links / relink helps repair unavailable tiles after a move.
