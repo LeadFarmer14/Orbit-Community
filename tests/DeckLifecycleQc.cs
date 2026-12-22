@@ -161,11 +161,26 @@ partial class Orbit {
                         label.Text="QC "+choice.Id;
                         QcControl<ComboBox>(editor,"DeckLabelPosition").SelectedIndex=2;
                         QcControl<TextBox>(editor,"DeckSecondLabel").Text="TEST";
-                        QCRequire(QcControl<Panel>(editor,"DeckLivePreview").Visible,"Live preview missing for "+choice.Title);
+                        var preview=QcControl<Panel>(editor,"DeckLivePreview");
+                        QCRequire(preview.Visible,"Live preview missing for "+choice.Title);
+                        if(choice.Id=="play"){
+                            // Real drag/drop handler with a synthetic local GIF.
+                            var dropped=new DataObject(DataFormats.FileDrop,new[]{image});
+                            var drag=new DragEventArgs(dropped,0,0,0,DragDropEffects.Copy,DragDropEffects.Copy);
+                            typeof(Control).GetMethod("OnDragDrop",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(preview,new object[]{drag});
+                            QcControl<CheckBox>(editor,"DeckShowLabels").Checked=false;
+                            var animate=QcControl<CheckBox>(editor,"DeckAnimateGif");
+                            QCRequire(animate.Visible,"GIF animation setting did not appear after dropping an image.");
+                            animate.Checked=false;
+                            PumpQc(200);
+                            using(var render=new Bitmap(preview.Width,preview.Height))preview.DrawToBitmap(render,new Rectangle(Point.Empty,preview.Size));
+                        }
                         save.PerformClick();
                         QCRequire(editor.Result!=null&&owner.tiles[index].kind==choice.Kind&&owner.tiles[index].target==expected&&
                             owner.tiles[index].label=="QC "+choice.Id&&owner.tiles[index].alignment==TileAlignment.Center&&owner.tiles[index].subtitle=="TEST",
                             "Guided editor did not commit intended action/style: "+choice.Title+" / "+feedback.Text);
+                        if(choice.Id=="play")QCRequire(owner.tiles[index].icon==image&&!owner.tiles[index].animateGif&&owner.tiles[index].hideLabels,
+                            "Local GIF, still preference or icon-only setting failed to persist.");
                     }
                     var committed=owner.tiles[index].Encode();
                     using(var editor=new DeckButtonEditor(owner,owner.tiles[index],owner.profiles[owner.bank],index%DeckPageSize+1,
@@ -240,6 +255,8 @@ partial class Orbit {
                     QCRequire(owner.qcNativeError=="","Actual fixture process failed: "+owner.qcNativeError);
                     Console.WriteLine("ACTIVATE: "+choice.Title+" (native sink intercepted except disposable app/script and internal navigation/widgets)");
                 }
+                var markerWait=Stopwatch.StartNew();
+                while((!File.Exists(Path.Combine(folder,"app-marker.txt"))||!File.Exists(Path.Combine(folder,"script-marker.txt")))&&markerWait.ElapsedMilliseconds<10000)PumpQc(50);
                 PumpQc(250);
                 QCRequire(File.ReadAllLines(Path.Combine(folder,"app-marker.txt")).Length==1&&
                     File.ReadAllLines(Path.Combine(folder,"script-marker.txt")).Length==1,
