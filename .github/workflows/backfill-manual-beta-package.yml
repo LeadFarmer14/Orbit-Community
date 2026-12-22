@@ -1,5 +1,6 @@
 name: Add the ORBIT App folder ZIP to beta 0.3.0-beta.1
 on:
+  # A main push carries the same pinned checks as an expressly publishing manual run.
   push:
     branches: [main]
     paths:
