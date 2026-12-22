@@ -36,7 +36,9 @@ partial class Orbit {
     static Rectangle SpoonerReturnBounds(Rectangle area,Size desired) {
         int width=Math.Min(Math.Max(1,desired.Width),Math.Max(1,area.Width));
         int height=Math.Min(Math.Max(1,desired.Height),Math.Max(1,area.Height));
-        int gap=Math.Max(4,Math.Min(16,(int)Math.Round(8.0*desired.Width/184)));
+        // Balance breathing room between the indicator and adjacent status group
+        // on the reference layout: 32 DIPs from the nominal indicator anchor.
+        int gap=Math.Max(16,Math.Min(64,(int)Math.Round(32.0*desired.Width/184)));
         int offset=(int)Math.Round(Math.Max(0,area.Width)*SpoonerIndicatorEnd)+gap;
         int left=area.Left+Math.Max(0,Math.Min(area.Width-width,offset));
         return new Rectangle(left,area.Bottom-height,width,height);

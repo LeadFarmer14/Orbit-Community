@@ -706,19 +706,23 @@ partial class Orbit {
                 form.SettingsButton().Right<form.HeaderClockBounds().Left,"Deck Edit must precede the gear and clock.");
             var area=new Rectangle(-1920,-160,1000,300);
             var control=SpoonerReturnBounds(area,new Size(245,52));
-            Require(control.Left==area.Left+396,"Scaled indicator anchor failed.");
+            Require(control.Left==area.Left+428,"Scaled indicator anchor failed.");
             var standard=SpoonerReturnBounds(area,new Size(184,34));
-            Require(standard.Left==area.Left+393,"Indicator anchor failed at nominal scale.");
+            Require(standard.Left==area.Left+417,"Balanced indicator anchor failed at nominal scale.");
             var wide=new Rectangle(120,1000,2560,720);
             var wideReturn=SpoonerReturnBounds(wide,new Size(184,34));
-            Require(wideReturn.Left==wide.Left+994&&wideReturn.Bottom==wide.Bottom&&wide.Contains(wideReturn),
-                "Wide companion return did not clear the indicator end by a small gap.");
+            Require(wideReturn.Left==wide.Left+1018&&wideReturn.Bottom==wide.Bottom&&wide.Contains(wideReturn),
+                "Wide companion return did not clear the nominal indicator anchor.");
+            // Independent synthetic marker positions for the reference spacing.
+            int sampleIndicatorEnd=wide.Left+991,sampleStatusStart=wide.Left+1229;
+            Require(wideReturn.Left-sampleIndicatorEnd==27&&sampleStatusStart-wideReturn.Right==27,
+                "Return did not balance the spacing between the synthetic indicator and status group.");
             var compact=new Rectangle(-800,0,800,480);
             var compactReturn=SpoonerReturnBounds(compact,new Size(184,34));
-            Require(compactReturn.Left==compact.Left+316&&compactReturn.Bottom==compact.Bottom&&compact.Contains(compactReturn),
+            Require(compactReturn.Left==compact.Left+340&&compactReturn.Bottom==compact.Bottom&&compact.Contains(compactReturn),
                 "Compact companion return did not retain relative indicator anchor.");
             var highDpi=SpoonerReturnBounds(wide,new Size(368,68));
-            Require(highDpi.Left==wide.Left+1002&&highDpi.Size==new Size(368,68)&&wide.Contains(highDpi),
+            Require(highDpi.Left==wide.Left+1050&&highDpi.Size==new Size(368,68)&&wide.Contains(highDpi),
                 "High-DPI return strip lost its touch size or anchor gap.");
             var narrow=new Rectangle(-300,0,190,60);
             var fallback=SpoonerReturnBounds(narrow,new Size(184,34));
@@ -1116,7 +1120,11 @@ partial class Orbit {
                 TextRenderer.DrawText(g,"Reference markers only — not a Spooner screenshot",labelFont,
                     new Rectangle(18,34,companion.Width-36,20),Color.Silver,
                     TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
-                int markerEnd=(int)Math.Round(companion.Width*SpoonerIndicatorEnd);
+                // Generic reference geometry includes both neighboring groups.
+                // Markers are synthetic, not observed companion data or controls.
+                double exampleScale=controls.Width/184.0;
+                int markerEnd=(int)Math.Round(companion.Width*SpoonerIndicatorEnd)+(int)Math.Round(5*exampleScale);
+                int statusStart=markerEnd+controls.Width+(int)Math.Round(54*exampleScale);
                 int rowY=footer.Height-position.Height;
                 int indicatorWidth=Math.Min(64,Math.Max(36,markerEnd/4));
                 for(int i=0;i<3;i++){
@@ -1124,6 +1132,13 @@ partial class Orbit {
                     g.DrawRectangle(border,block);
                     TextRenderer.DrawText(g,i==2?"MISL":"• •",labelFont,block,Color.Silver,
                         TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+                }
+                // The generic status marker helps visualize the balanced gap.
+                if(statusStart<companion.Width){
+                    var status=new Rectangle(statusStart,rowY,Math.Min(132,companion.Width-statusStart)-1,position.Height-1);
+                    g.DrawRectangle(border,status);
+                    TextRenderer.DrawText(g,"STATUS / MODE",labelFont,status,Color.Silver,
+                        TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
                 }
                 // Footer crop preserves the actual full-width x-coordinate.
                 g.DrawImageUnscaled(controls,position.Left,rowY);
