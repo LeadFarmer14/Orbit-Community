@@ -118,7 +118,7 @@ partial class Orbit : Form {
   SyncOrbitHotkeys();
   bool shown=RenderingVisible;
   RefreshGraphTimer();
-  RefreshDeckMedia(shown&&deck);
+  RefreshDeckMedia(DeckMediaShown());
   if(shown&&!deck)QueueHardwareDiscovery();
   Reading needed=NeededReadings(shown);
   UpdateFrameVisibility(Has(needed,Reading.Fps));

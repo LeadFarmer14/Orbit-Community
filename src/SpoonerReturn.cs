@@ -14,7 +14,7 @@ partial class Orbit {
             if(spoonerReturn!=null)spoonerReturn.Close();
             next=new SpoonerReturnWindow(this,started,reportLaunchFailure,existingWindow,passive);
             spoonerReturn=next;
-            next.Disposed+=(s,e)=>{if(spoonerReturn==next)spoonerReturn=null;};
+            next.Disposed+=(s,e)=>{if(spoonerReturn==next){spoonerReturn=null;RefreshWork();}};
             if(next.WatchCompanion())return;
             next.Dispose();
         } catch(Win32Exception) {
@@ -266,7 +266,13 @@ partial class Orbit {
             // A different foreground app or transient cover (such as Alt+Tab's
             // picker) does not end the companion session or restore Orbit to Alt+Tab.
             taskSwitch.SetPresented(OwnsTaskSwitchPresentation(ownerVisible,companionVisible,sameDisplay));
-            if(!companionVisible){presented=false;if(Visible)Hide();return;}
+            if(!companionVisible){
+                bool hadPresentation=presented;
+                presented=false;
+                if(Visible)Hide();
+                if(hadPresentation)orbit.RefreshWork();
+                return;
+            }
             var next=SpoonerReturnBounds(bounds,preferred);
             // Keyboard focus can belong to a game on an entirely different monitor.
             if(!ownerVisible||
@@ -276,7 +282,7 @@ partial class Orbit {
             }
             if(next!=Bounds)Bounds=next;
             if(!Visible)Show();
-            presented=true;
+            if(!presented){presented=true;orbit.RefreshWork();}
         }
 
         void OnCompanionExit(object sender,EventArgs e) {

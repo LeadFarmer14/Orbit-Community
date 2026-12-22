@@ -66,7 +66,7 @@ partial class Orbit {
     }
 
     Rectangle HeaderClockBounds(){
-        int width=W>=1440?258:W>=1120?214:92;
+        int width=W>=1440?272:W>=1120?226:92;
         int right=UpdateButton().Left-11;
         return new Rectangle(right-width,HeaderTop,width,HeaderHeight);
     }
@@ -173,6 +173,21 @@ partial class Orbit {
         }
     }
 
+    int HeaderDateSize {get{return W>=1440?23:W>=1120?18:12;}}
+    int HeaderTimeSize {get{return W>=1440?23:18;}}
+    Rectangle HeaderTimePart(){
+        var r=HeaderClockBounds();
+        if(W>=1120){
+            int width=W>=1440?112:89;
+            return new Rectangle(r.Right-width,r.Top,width,r.Height);
+        }
+        return new Rectangle(r.X,r.Top+18,r.Width,23);
+    }
+    Rectangle HeaderDatePart(){
+        var r=HeaderClockBounds();
+        if(W>=1120)return new Rectangle(r.Left,r.Top,HeaderTimePart().Left-r.Left-21,r.Height);
+        return new Rectangle(r.X,r.Y+2,r.Width,16);
+    }
     void DrawHeaderClock(){
         var r=HeaderClockBounds();
         if(!paintClip.IntersectsWith(r))return;
@@ -180,20 +195,10 @@ partial class Orbit {
         var culture=System.Globalization.CultureInfo.InvariantCulture;
         string date=now.ToString("ddd MMM dd",culture).ToUpperInvariant();
         string time=now.ToString("HH:mm:ss",culture);
-        if(W>=1120){
-            int size=W>=1440?19:16;
-            int timeWidth=W>=1440?100:88;
-            var timeRect=new Rectangle(r.Right-timeWidth,r.Top,timeWidth,r.Height);
-            var dateRect=new Rectangle(r.Left,r.Top,r.Width-timeWidth-21,r.Height);
-            HeaderText(date,dateRect,size,ink,true,TextFormatFlags.Right);
-            Box(timeRect.Left-11,r.Top+13,1,r.Height-26,line);
-            HeaderText(time,timeRect,size,ink,true,TextFormatFlags.Right);
-        }else{
-            var top=new Rectangle(r.X,r.Y+2,r.Width,17);
-            var bottom=new Rectangle(r.X,r.Y+18,r.Width,23);
-            HeaderText(date,top,11,dim,true,TextFormatFlags.Right);
-            HeaderText(time,bottom,17,ink,true,TextFormatFlags.Right);
-        }
+        var timeRect=HeaderTimePart();
+        HeaderText(date,HeaderDatePart(),HeaderDateSize,W>=1120?ink:dim,true,TextFormatFlags.Right);
+        if(W>=1120)Box(timeRect.Left-11,r.Top+13,1,r.Height-26,line);
+        HeaderText(time,timeRect,HeaderTimeSize,ink,true,TextFormatFlags.Right);
     }
 
     void DrawOrbitHeader(){

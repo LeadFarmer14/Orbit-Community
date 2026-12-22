@@ -37,6 +37,8 @@ partial class Orbit {
         CheckOrbitHotkeys();
         CheckDashboardCorners();
         CheckDashboardFpsFooter();
+        CheckDeckArtworkBudget();
+        CheckHeaderClockSizing();
         using(var form=new Orbit()){
             form.FormBorderStyle=FormBorderStyle.None;
             form.ClientSize=new Size(1920,550);
@@ -263,7 +265,15 @@ partial class Orbit {
 
     static void CheckDeckGif(Orbit form){
         string temp=Path.Combine(Path.GetTempPath(),"OrbitGifSmoke-"+Guid.NewGuid().ToString("N")+".gif");
+        string png=Path.ChangeExtension(temp,".png");
+        Action<Color> savePng=color=>{
+            using(var bitmap=new Bitmap(96,96))
+            using(var graphics=Graphics.FromImage(bitmap)){
+                graphics.Clear(color);bitmap.Save(png,ImageFormat.Png);
+            }
+        };
         try{
+            savePng(Color.LimeGreen);
             File.WriteAllBytes(temp,new byte[]{0x47,0x49,0x46,0x38,0x39,0x61,0x01,0x00,0x01,0x00,0x80,0x00,0x00,0xff,0x00,0x00,0x00,0x00,0xff,0x21,0xff,0x0b,0x4e,0x45,0x54,0x53,0x43,0x41,0x50,0x45,0x32,0x2e,0x30,0x03,0x01,0x00,0x00,0x00,0x21,0xf9,0x04,0x04,0x04,0x00,0x00,0x00,0x2c,0x00,0x00,0x00,0x00,0x01,0x00,0x01,0x00,0x00,0x02,0x02,0x44,0x01,0x00,0x21,0xf9,0x04,0x04,0x06,0x00,0x00,0x00,0x2c,0x00,0x00,0x00,0x00,0x01,0x00,0x01,0x00,0x00,0x02,0x02,0x4c,0x01,0x00,0x3b});
             using(var probe=ReadDeckArt(temp,DeckArtBudget)){
                 Require(probe!=null&&probe.IsMoving&&probe.Delays.Length==2,"A two-frame GIF did not decode.");
@@ -275,9 +285,10 @@ partial class Orbit {
             using(var still=ReadDeckArt(temp,6))
                 Require(still!=null&&!still.IsMoving,"GIFs above the budget must use the first frame when it fits.");
             form.tiles[0]=new Tile("Website","Example","https://example.com",temp);
+            form.tiles[1]=new Tile("Website","Static artwork","https://example.com",png);
             form.InvalidateDeckMedia();form.RefreshWork();
             var wait=System.Diagnostics.Stopwatch.StartNew();
-            while(form.FindDeckArt(form.tiles[0])==null&&wait.ElapsedMilliseconds<7500){
+            while((form.FindDeckArt(form.tiles[0])==null||form.FindDeckArt(form.tiles[1])==null)&&wait.ElapsedMilliseconds<7500){
                 Application.DoEvents();System.Threading.Thread.Sleep(20);form.RefreshWork();
             }
             Require(form.deckAnimationTimer!=null&&form.deckAnimationTimer.Enabled,
@@ -286,13 +297,93 @@ partial class Orbit {
                 Require(!form.deckAnimationTimer.Enabled,"An open dialog did not pause the GIF timer.");
             });
             Require(form.deckAnimationTimer.Enabled,"Closing the dialog did not resume its GIF.");
+            Require(form.FindDeckArt(form.tiles[1])!=null,"The static Deck artwork did not load.");
+            Func<int,Color> firstPixel=slot=>{
+                using(var sample=new Bitmap(form.ClientSize.Width,form.ClientSize.Height))
+                using(var graphics=Graphics.FromImage(sample)){
+                    form.OnPaint(new PaintEventArgs(graphics,form.ClientRectangle));
+                    var art=MeasureTile(form.Cell(slot),form.tiles[slot],false).Art;
+                    return sample.GetPixel(art.Left+art.Width/2,art.Top+art.Height/2);
+                }
+            };
+            Color warmGif=firstPixel(0),warmPng=firstPixel(1);
+            Require(warmGif.ToArgb()!=form.panel.ToArgb()&&warmPng.G>warmPng.R+45,"Reference frame missed synthetic artwork.");
+            var gifObject=form.FindDeckArt(form.tiles[0]);
+            var pngObject=form.FindDeckArt(form.tiles[1]);
+            for(int pass=0;pass<4;pass++){
+                form.HandleHeaderClick(form.HeaderButton(0).Location);
+                Require(!form.deck&&form.deckAnimationTimer!=null&&!form.deckAnimationTimer.Enabled,
+                    "Dashboard did not suspend GIF animation.");
+                form.HandleHeaderClick(form.HeaderButton(1).Location);
+                // Deliberately no DoEvents or wait: test the first Deck paint.
+                Require(form.deck&&form.FindDeckArt(form.tiles[0])==gifObject&&form.FindDeckArt(form.tiles[1])==pngObject&&
+                    firstPixel(0).ToArgb()==warmGif.ToArgb()&&firstPixel(1).ToArgb()==warmPng.ToArgb(),
+                    "Warm Deck return flashed a placeholder instead of the last GIF frame or PNG.");
+            }
+            form.ShowDeckPage(1);form.ShowDeckPage(0);
+            Require(firstPixel(1).ToArgb()==warmPng.ToArgb(),"Changing Deck pages discarded a warm cache entry.");
             form.WindowState=FormWindowState.Minimized;form.RefreshWork();
-            Require(!form.deckAnimationTimer.Enabled&&form.visibleMedia==null,
-                "Minimizing did not stop animation and release the active artwork.");
+            Require(!form.deckAnimationTimer.Enabled&&form.FindDeckArt(form.tiles[0])==gifObject,
+                "Minimizing did not stop animation while retaining warm artwork.");
             form.WindowState=FormWindowState.Normal;form.deck=false;form.RefreshWork();
-            Require(!form.deckAnimationTimer.Enabled&&form.visibleMedia==null,
-                "Dashboard must not retain Deck animation.");
-        }finally{File.Delete(temp);}
+            savePng(Color.OrangeRed);
+            File.SetLastWriteTimeUtc(png,DateTime.UtcNow.AddMinutes(2));
+            form.HandleHeaderClick(form.HeaderButton(1).Location);
+            wait.Restart();
+            while((form.FindDeckArt(form.tiles[1])==pngObject||form.FindDeckArt(form.tiles[1])==null)&&wait.ElapsedMilliseconds<7500){
+                Application.DoEvents();System.Threading.Thread.Sleep(20);form.RefreshWork();
+            }
+            var newPng=firstPixel(1);
+            Require(newPng.R>newPng.G+45,"An updated artwork file did not replace the warm bitmap.");
+            form.HandleHeaderClick(form.HeaderButton(0).Location);
+            File.Delete(png);
+            form.HandleHeaderClick(form.HeaderButton(1).Location);
+            wait.Restart();
+            while(form.FindDeckArt(form.tiles[1])!=null&&wait.ElapsedMilliseconds<7500){
+                Application.DoEvents();System.Threading.Thread.Sleep(20);form.RefreshWork();
+            }
+            Require(form.FindDeckArt(form.tiles[1])==null,"Deleted artwork stayed cached instead of falling back.");
+        }finally{File.Delete(temp);File.Delete(png);}
+    }
+
+    static void CheckDeckArtworkBudget(){
+        using(var form=new Orbit()){
+            int half=DeckArtBudget/2;
+            const string active=@"SC:\active.png",cold=@"SC:\cold.png",fresh=@"SC:\fresh.png";
+            using(var placeholder=new Bitmap(1,1)){
+                form.deckArtCache.Add(active,new DeckArt{Image=new Bitmap(placeholder),Cost=half,LastUse=2});
+                form.deckArtCache.Add(cold,new DeckArt{Image=new Bitmap(placeholder),Cost=half,LastUse=1});
+            }
+            form.deckArtCost=DeckArtBudget;form.deckArtActive.Add(active);form.deckArtActive.Add(fresh);
+            form.RequestDeckArt(new[]{active,fresh});
+            Require(form.deckArtCache.ContainsKey(active)&&!form.deckArtCache.ContainsKey(cold)&&
+                form.deckArtCost+form.requestedMedia.Budget<=DeckArtBudget,
+                "Deck cache evicted the active tile or exceeded its decoded/pending budget.");
+            form.DisposeDeckMedia();
+            Require(form.deckArtCache.Count==0&&form.deckArtCost==0,"Closing did not release cached Deck bitmaps.");
+        }
+    }
+
+    static void CheckHeaderClockSizing(){
+        using(var form=new Orbit()){
+            foreach(int width in new[]{740,800,1000,1120,1440,2560}){
+                form.ClientSize=new Size(width,720);
+                var date=form.HeaderDatePart();var time=form.HeaderTimePart();
+                using(var df=new Font("Segoe UI",form.HeaderDateSize,FontStyle.Bold,GraphicsUnit.Pixel))
+                using(var tf=new Font("Segoe UI",form.HeaderTimeSize,FontStyle.Bold,GraphicsUnit.Pixel)){
+                    const TextFormatFlags flags=TextFormatFlags.NoPadding|TextFormatFlags.SingleLine;
+                    var bounds=new Size(int.MaxValue,100);
+                    Require(TextRenderer.MeasureText("WED SEP 30",df,bounds,flags).Width<=date.Width&&
+                        TextRenderer.MeasureText("23:59:59",tf,bounds,flags).Width<=time.Width&&
+                        !date.IntersectsWith(time)&&!time.IntersectsWith(form.UpdateButton())&&
+                        !date.IntersectsWith(form.SettingsButton()),
+                        "The bigger date/seconds clipped or overlapped neighboring controls at "+width+".");
+                }
+                form.deck=true;
+                Require(date==form.HeaderDatePart()&&time==form.HeaderTimePart(),"Switching pages moved the clock or date.");
+                form.deck=false;
+            }
+        }
     }
 
     static void CheckEmptyDeckTiles(){
@@ -418,8 +509,9 @@ partial class Orbit {
                 form.editing=true;
                 var third=new Tile("Website","Third","https://example.org","second.png");
                 form.tiles[2]=third;
-                var media=new DeckArtRequest(new[]{DeckArtKey(first),DeckArtKey(third)});
-                form.requestedMedia=media;form.visibleMedia=new DeckArtBatch(media);
+                var media=new Bitmap(1,1);
+                form.deckArtCache.Add(DeckArtKey(first),new DeckArt{Image=media,Cost=4});
+                form.deckArtCost=4;
                 var startPoint=form.Cell(0).Location;var endPoint=form.Cell(2).Location;
                 form.OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,startPoint.X,startPoint.Y,0));
                 form.OnMouseMove(new MouseEventArgs(MouseButtons.Left,0,endPoint.X,endPoint.Y,0));
@@ -429,8 +521,7 @@ partial class Orbit {
                 form.CancelDrag();
                 Require(!form.dragging&&!form.slideTimer.Enabled&&!File.Exists(form.config),"Cancel must discard preview.");
                 drag(0,2);
-                form.RefreshDeckMedia(true);
-                Require(form.requestedMedia==media&&form.visibleMedia!=null,"Reorder cleared icons.");
+                Require(form.FindDeckArt(first)==media,"Reorder cleared a cached icon.");
                 Require(form.tiles[0]==other&&form.tiles[1]==third&&form.tiles[2]==first,"Insertion failed.");
                 drag(2,0);
                 Require(form.tiles[0]==first&&form.tiles[1]==other&&form.tiles[2]==third,"Reverse insertion failed.");
