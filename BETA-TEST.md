@@ -4,8 +4,8 @@ Orbit Community is a portable Windows dashboard and touchscreen Deck. It is an i
 
 ## Install the beta
 
-1. Download [Orbit Community v0.3.0-beta.1 for Windows x64](https://github.com/LeadFarmer14/Orbit-Community/releases/download/v0.3.0-beta.1/ORBIT-App-win-x64.zip) from the [official beta release](https://github.com/LeadFarmer14/Orbit-Community/releases/tag/v0.3.0-beta.1). The automatically generated source archives do not contain the app.
-2. On **64-bit Windows with .NET Framework 4.8 or newer**, extract the ZIP to a local folder you can write to, such as Documents. Open **ORBIT App → Orbit.exe** from the extracted folder, not from inside the ZIP. The beta is unsigned; check that the ZIP came from the repository linked above before running it.
+1. On the [official beta release](https://github.com/LeadFarmer14/Orbit-Community/releases/tag/v0.3.0-beta.1), use **Manual Windows download** for **ORBIT-App-win-x64.zip**. If the manual asset is not listed, **Orbit-Community-win-x64.zip** still works. The automatically generated source archives do not contain the app.
+2. On **64-bit Windows with .NET Framework 4.8 or newer**, extract the ZIP to a local folder you can write to, such as Documents. Open **ORBIT App → Orbit.exe** (or `Orbit.exe` in the folder where you extracted the flat ZIP), not from inside the archive. The beta is unsigned; check that the ZIP came from the repository linked above before running it.
 3. Use the **settings gear** to choose a display, accent, and data sources. **F11** toggles full screen. Tap an empty tile to add a button or the footer **+** to add a page. Use **Edit → Rename** to rename a page.
 
 **Need .NET Framework?** Windows 11 already includes .NET Framework 4.8 or newer. If Windows tells you the runtime is missing, download and install the **Runtime** (not the Developer Pack) from [Microsoft’s .NET Framework 4.8 download page](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48), then open `Orbit.exe` again. The portable ZIP does not include or install .NET.
