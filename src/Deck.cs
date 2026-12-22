@@ -133,11 +133,13 @@ partial class Orbit {
     result.Art.Height-=band;
    }
  }else{
-   if(second){
-    result.Second=new Rectangle(inside.X,inside.Bottom-band,inside.Width,band);
-    result.Art.Height-=band;
-   }
-   result.Title=new Rectangle(inside.X,result.Art.Y+(result.Art.Height-band)/2,inside.Width,band);
+   result.Title=new Rectangle(inside.X,inside.Y+(inside.Height-band)/2,inside.Width,band);
+   if(second)result.Second=new Rectangle(inside.X,inside.Bottom-band,inside.Width,band);
+   int top=result.Title.Top-inside.Top;
+   int lowerBound=second?result.Second.Top:inside.Bottom;
+   int bottom=Math.Max(0,lowerBound-result.Title.Bottom);
+   result.Art=top>=bottom?new Rectangle(inside.X,inside.Top,inside.Width,top):
+       new Rectangle(inside.X,result.Title.Bottom,inside.Width,bottom);
  }
  return result;
  }
@@ -168,8 +170,6 @@ partial class Orbit {
    }
  }
  Color labelColor=index<0?dim:t.textColor.HasValue?Color.FromArgb(t.textColor.Value):ink;
- if(index>=0&&t.alignment==TileAlignment.Center)
-   Box(bounds.Title.X,bounds.Title.Y,bounds.Title.Width,bounds.Title.Height,Color.FromArgb(225,panel));
  Center(index<0?"Add button":t.label,bounds.Title,bounds.Size,labelColor);
  if(!bounds.Second.IsEmpty)Center(t.subtitle,bounds.Second,bounds.Size,labelColor);
  }
