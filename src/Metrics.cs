@@ -310,6 +310,7 @@ partial class Orbit : Form {
  void ReleaseRuntime(){
   if(resourcesDisposed)return;
   resourcesDisposed=true;closing=true;
+  fullscreenMark.Clear();
   clock.Dispose();
   if(runtimeStarted){try{sampleWake.Set();}catch(ObjectDisposedException){}}
   else sampleWake.Dispose();

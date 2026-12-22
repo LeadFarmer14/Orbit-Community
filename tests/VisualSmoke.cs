@@ -15,6 +15,7 @@ partial class Orbit {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         CheckDisplayRetention();
+        CheckFullscreenShell();
         CheckGraphMotion();
         if(args.Length>0&&args[0]=="--deck-only"){
             CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckEmptyDeckTiles();
@@ -54,6 +55,8 @@ partial class Orbit {
                 gpu=32+12*Math.Sin(i*.14)+3*Math.Cos(i*1.45),ram=11+i*.01,total=31.8});
             form.CreateControl();
             SaveVisual(form,output,"dashboard.png");
+            SaveSpoonerPlacementPreview(form,output,new Size(2560,720),"spooner-return-placement.png");
+            SaveSpoonerPlacementPreview(form,output,new Size(800,480),"spooner-return-placement-compact.png");
             form.fpsText="51 FPS";
             SaveVisual(form,output,"dashboard-fps-live.png");
             form.fpsText="N/A";
@@ -63,7 +66,7 @@ partial class Orbit {
             form.checkedVersion=OrbitVersionState.Current;
             SaveVisual(form,output,"version-current.png");
             form.checkedVersion=OrbitVersionState.Outdated;
-            form.orbitUpdate=new OrbitRelease{Tag="v0.4.3-beta",Digest=new string('c',64)};
+            form.orbitUpdate=new OrbitRelease{Tag="v0.5.2-beta",Digest=new string('c',64)};
             SaveVisual(form,output,"version-outdated.png");
             form.ClientSize=new Size(740,480);
             SaveVisual(form,output,"version-outdated-compact.png");
@@ -445,6 +448,67 @@ partial class Orbit {
         }
         Console.WriteLine("Display and companion visibility checks passed.");
     }
+    static void CheckFullscreenShell(){
+        var main=new Rectangle(0,0,1920,1080);
+        var secondary=new Rectangle(0,1080,1920,720);
+        var work=new Rectangle(0,1080,1920,672);
+        var left=new Rectangle(-1280,-200,1280,1024);
+        Require(FullscreenShellEligible(true,true,true,false,secondary,secondary)&&
+            FullscreenShellEligible(true,true,true,false,left,left),
+            "Fullscreen shell mark failed on secondary/negative-origin displays.");
+        Require(!FullscreenShellEligible(false,true,true,false,secondary,secondary)&&
+            !FullscreenShellEligible(true,false,true,false,secondary,secondary)&&
+            !FullscreenShellEligible(true,true,false,false,secondary,secondary)&&
+            !FullscreenShellEligible(true,true,true,true,secondary,secondary)&&
+            !FullscreenShellEligible(true,true,true,false,work,secondary)&&
+            !FullscreenShellEligible(true,true,true,false,main,secondary)&&
+            !FullscreenShellEligible(true,true,true,false,secondary,Rectangle.Empty),
+            "Shell mark allowed windowed, hidden/minimized, closing, partial or wrong-display window.");
+
+        var calls=new System.Collections.Generic.List<string>();
+        bool available=true;
+        var mark=new FullscreenShellMark((hwnd,value)=>{
+            calls.Add(hwnd.ToInt64()+":"+value.ToString());return available;
+        });
+        var one=new IntPtr(1);var two=new IntPtr(2);
+        mark.Update(one,false,false); // normal startup: do not modify taskbar
+        mark.Update(one,true,false); // F11 / fullscreen startup
+        mark.Update(one,true,false); // ordinary resize/location notification
+        mark.Update(one,true,true);  // focus or Shell taskbar recreation
+        mark.Update(one,true,false); // unchanged metrics sample
+        mark.Update(one,false,false); // minimize or leave fullscreen
+        mark.Update(one,false,true); // repeated notification
+        mark.Update(one,true,false); // restore
+        mark.ForgetDestroyedHandle();
+        mark.Update(two,true,true); // new HWND
+        mark.Clear(); // close
+        Require(calls.SequenceEqual(new[]{"1:True","1:True","1:False","1:True","2:True","2:False"}),
+            "Fullscreen lifecycle failed to re-mark focus/recreation, unmark on minimize/exit, or skip redundant calls.");
+
+        calls.Clear();available=false;
+        mark.Update(one,true,false);
+        available=true;
+        mark.Update(one,true,false); // retry at next real event after Explorer starts
+        available=false;
+        mark.Update(one,false,false); // failed clear is retried on next event
+        available=true;
+        mark.Update(one,false,false);
+        Require(calls.SequenceEqual(new[]{"1:True","1:True","1:False","1:False"}),
+            "Unavailable Shell made fullscreen marking permanent or prevented an event-driven retry.");
+
+        // Exercise the real Windows COM boundary without requiring an interactive
+        // Explorer taskbar on the hosted worker, and unmark before disposing.
+        using(var dummy=new PassiveTestWindow(new Rectangle(-2000,-2000,800,480))){
+            dummy.Show();
+            var handle=dummy.Handle;var bounds=dummy.Bounds;
+            bool top=dummy.TopMost;
+            try{TryMarkShellFullscreen(handle,true);}
+            finally{TryMarkShellFullscreen(handle,false);}
+            Require(dummy.Handle==handle&&dummy.Bounds==bounds&&dummy.TopMost==top,
+                "Shell mark rebuilt, moved, or made Orbit's window topmost.");
+        }
+        Console.WriteLine("Fullscreen taskbar marking checks passed.");
+    }
     static void CheckGraphMotion(){
         using(var form=new Orbit()){
             form.deck=false;form.ClientSize=new Size(2560,720);
@@ -567,15 +631,21 @@ partial class Orbit {
                     form.HeaderClockBounds().Left>controls[4].Right,"Version badge/clock overlaps navigation.");
                 using(var canvas=new Bitmap(form.W,form.HeaderBottom))
                 using(var graphics=Graphics.FromImage(canvas))form.OnPaint(new PaintEventArgs(graphics,new Rectangle(0,0,form.W,form.HeaderBottom)));
-                form.HandleHeaderClick(controls[3].Location);
+                Require(controls[3].IsEmpty&&controls[1].Right+HeaderGap==controls[2].Left&&
+                    controls[2].Right+HeaderGap==controls[4].Left,"Dashboard retained an empty slot between its tabs.");
+                form.HandleHeaderClick(Point.Empty);
                 Require(!form.deck&&!form.editing,"The hidden Dashboard Edit slot accepted a click.");
                 form.HandleHeaderClick(controls[1].Location);
                 Require(form.deck&&!form.editing,"Deck did not open at the same header position.");
-                form.HandleHeaderClick(controls[3].Location);
+                var edit=form.HeaderButton(3);
+                form.HandleHeaderClick(edit.Location);
                 Require(form.deck&&form.editing,"Deck Edit must open the editor.");
-                form.HandleHeaderClick(controls[3].Location);
+                form.HandleHeaderClick(edit.Location);
                 Require(form.deck&&!form.editing,"Done must finish editing.");
-                Require(controls.SequenceEqual(Enumerable.Range(0,4).Select(form.HeaderButton).Concat(new[]{form.SettingsButton()})),"Navigation moved on Deck.");
+                Require(controls[0]==form.HeaderButton(0)&&controls[1]==form.HeaderButton(1)&&
+                    controls[1].Right+HeaderGap==edit.Left&&edit.Right+HeaderGap==form.HeaderButton(2).Left&&
+                    form.HeaderButton(2).Right+HeaderGap==form.SettingsButton().Left,
+                    "Deck must keep its leading anchor and order Edit immediately after Deck.");
                 form.orbitUpdate=null;
                 var cells=Enumerable.Range(0,DeckPageSize).Select(form.Cell).ToArray();
                 Require(cells[0].Top-form.HeaderButton(0).Bottom==14&&form.FooterLayout().Tabs[0].Top-cells.Last().Bottom==14,"Deck bar gaps must match.");
@@ -636,11 +706,24 @@ partial class Orbit {
                 form.SettingsButton().Right<form.HeaderClockBounds().Left,"Deck Edit must precede the gear and clock.");
             var area=new Rectangle(-1920,-160,1000,300);
             var control=SpoonerReturnBounds(area,new Size(245,52));
-            Require(control.Left==area.Left+(area.Width-245)/2-43,"Scaled return offset failed.");
+            Require(control.Left==area.Left+396,"Scaled indicator anchor failed.");
             var standard=SpoonerReturnBounds(area,new Size(184,34));
-            Require(standard.Left==area.Left+(area.Width-184)/2-32,"Return offset failed.");
+            Require(standard.Left==area.Left+393,"Indicator anchor failed at nominal scale.");
+            var wide=new Rectangle(120,1000,2560,720);
+            var wideReturn=SpoonerReturnBounds(wide,new Size(184,34));
+            Require(wideReturn.Left==wide.Left+994&&wideReturn.Bottom==wide.Bottom&&wide.Contains(wideReturn),
+                "Wide companion return did not clear the indicator end by a small gap.");
+            var compact=new Rectangle(-800,0,800,480);
+            var compactReturn=SpoonerReturnBounds(compact,new Size(184,34));
+            Require(compactReturn.Left==compact.Left+316&&compactReturn.Bottom==compact.Bottom&&compact.Contains(compactReturn),
+                "Compact companion return did not retain relative indicator anchor.");
+            var highDpi=SpoonerReturnBounds(wide,new Size(368,68));
+            Require(highDpi.Left==wide.Left+1002&&highDpi.Size==new Size(368,68)&&wide.Contains(highDpi),
+                "High-DPI return strip lost its touch size or anchor gap.");
             var narrow=new Rectangle(-300,0,190,60);
-            Require(narrow.Contains(SpoonerReturnBounds(narrow,new Size(184,34))),"Return control escaped narrow window.");
+            var fallback=SpoonerReturnBounds(narrow,new Size(184,34));
+            Require(narrow.Contains(fallback)&&fallback.Right==narrow.Right&&fallback.Bottom==narrow.Bottom,
+                "Narrow companion return control was not clamped to the nearest complete position.");
             Require(area.Contains(control)&&control.Bottom==area.Bottom,"Spooner return control did not sit flush inside the chosen display.");
         }
     }
@@ -753,14 +836,14 @@ partial class Orbit {
                     form.full=full;form.LayoutVersionBadge();
                     var r=form.UpdateButton();
                     var clock=form.HeaderClockBounds();
-                    var nav=Enumerable.Range(0,4).Select(form.HeaderButton).Concat(new[]{form.SettingsButton()}).ToArray();
+                    var nav=Enumerable.Range(0,4).Select(form.HeaderButton).Concat(new[]{form.SettingsButton()}).Where(x=>!x.IsEmpty).ToArray();
                     Require(form.versionBadge.Bounds==r&&r.Width>=108&&r.Height>=43&&form.ClientRectangle.Contains(r)&&
                         nav.All(button=>button.Width>=44&&!button.IntersectsWith(clock)&&!button.IntersectsWith(r)),
                         "The version badge broke clock or touch navigation geometry.");
                     foreach(OrbitVersionState state in new[]{OrbitVersionState.NotChecked,OrbitVersionState.Checking,
                         OrbitVersionState.Unavailable,OrbitVersionState.Ahead,OrbitVersionState.Current,OrbitVersionState.Outdated}){
                         form.checkedVersion=state;
-                        form.orbitUpdate=state==OrbitVersionState.Outdated?new OrbitRelease{Tag="v0.4.3-beta",Digest=new string('c',64)}:null;
+                        form.orbitUpdate=state==OrbitVersionState.Outdated?new OrbitRelease{Tag="v0.5.2-beta",Digest=new string('c',64)}:null;
                         form.UpdateVersionBadge();
                         Require(form.versionBadge.AccessibleName.Contains(installedVersionLabel)&&
                             form.versionBadge.AccessibleName.Contains(form.VersionBadgeText())&&
@@ -769,7 +852,7 @@ partial class Orbit {
                         bool actionable=state==OrbitVersionState.Outdated;
                         Require(form.versionBadge.TabStop==actionable&&
                             form.versionBadge.AccessibleRole==(actionable?AccessibleRole.PushButton:AccessibleRole.StaticText)&&
-                            (!actionable||form.versionBadge.AccessibleName.Contains("v0.4.3-beta")),
+                            (!actionable||form.versionBadge.AccessibleName.Contains("v0.5.2-beta")),
                             "Only an update should expose the version badge as an actionable control.");
                         int calls=0;
                         form.InvokeVersionBadge(()=>calls++);
@@ -779,13 +862,17 @@ partial class Orbit {
                             form.DrawVersionBadge(graphics,new Rectangle(Point.Empty,r.Size),false,false);
                             Color expected=state==OrbitVersionState.Current?versionGreen:
                                 state==OrbitVersionState.Outdated?versionRed:form.dim;
-                            var pixel=canvas.GetPixel(13,(r.Height-34)/2+24);
-                            Require(pixel.ToArgb()==expected.ToArgb(),"The rendered dot did not reflect release status.");
-                            int labelWidth=TextRenderer.MeasureText(installedVersionLabel,form.VersionBadgeFont(r.Width<118?13:15),
+                            var inline=new Rectangle(Point.Empty,r.Size);
+                            var dot=VersionStatusDot(inline);
+                            var pixel=canvas.GetPixel(dot.X+dot.Width/2,dot.Y+dot.Height/2);
+                            Require(pixel.ToArgb()==expected.ToArgb()&&canvas.GetPixel(2,2).ToArgb()==form.BackColor.ToArgb(),
+                                "The rendered inline dot or unboxed background did not reflect release status.");
+                            int labelWidth=TextRenderer.MeasureText(installedVersionLabel,form.VersionBadgeFont(VersionStatusVersionSize(r)),
                                 new Size(int.MaxValue,r.Height),TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;
-                            int statusWidth=TextRenderer.MeasureText(form.VersionBadgeText(),form.VersionBadgeFont(r.Width<118?10:11),
+                            int statusWidth=TextRenderer.MeasureText(form.VersionBadgeText(),form.VersionBadgeFont(VersionStatusTextSize(r)),
                                 new Size(int.MaxValue,r.Height),TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;
-                            Require(labelWidth<=r.Width-20&&statusWidth<=r.Width-27,"Badge version or state text clipped.");
+                            Require(labelWidth<=VersionStatusVersionArea(inline).Width&&statusWidth<=VersionStatusTextArea(inline).Width,
+                                "Inline version or state text clipped at "+width+" ("+labelWidth+"/"+statusWidth+").");
                         }
                     }
                 }
@@ -996,6 +1083,51 @@ partial class Orbit {
                             "Dashboard corners did not respect a small window repaint.");
                     }
                 }
+            }
+        }
+    }
+
+    static void SaveSpoonerPlacementPreview(Orbit owner,string output,Size companionSize,string name){
+        // A synthetic companion footer uses only generic markers. The native
+        // Return/Dismiss controls are actual Orbit UI; no third-party assets,
+        // windows, data, or other process capture are involved.
+        using(var overlay=new SpoonerReturnWindow(owner,System.Diagnostics.Process.GetCurrentProcess(),false,IntPtr.Zero,true)){
+            var companion=new Rectangle(Point.Empty,companionSize);
+            var position=SpoonerReturnBounds(companion,overlay.ClientSize);
+            overlay.ClientSize=position.Size;
+            var screen=SystemInformation.VirtualScreen;
+            overlay.Location=new Point(screen.Left-1800,screen.Top-900);
+            overlay.Show();overlay.PerformLayout();
+            using(var controls=new Bitmap(position.Width,position.Height))
+            using(var footer=new Bitmap(companion.Width,128))
+            using(var g=Graphics.FromImage(footer))
+            using(var captionFont=new Font("Segoe UI",13f,FontStyle.Bold,GraphicsUnit.Pixel))
+            using(var labelFont=new Font("Segoe UI",12f,FontStyle.Regular,GraphicsUnit.Pixel))
+            using(var border=new Pen(Color.FromArgb(90,104,116))){
+                overlay.DrawToBitmap(controls,new Rectangle(Point.Empty,controls.Size));
+                var palette=new System.Collections.Generic.HashSet<int>();
+                for(int y=0;y<controls.Height;y++)for(int x=0;x<controls.Width;x++)
+                    palette.Add(controls.GetPixel(x,y).ToArgb());
+                Require(palette.Count>=3,"Actual return control preview was blank.");
+                g.Clear(Color.FromArgb(15,19,27));
+                TextRenderer.DrawText(g,"SYNTHETIC COMPANION FOOTER  /  ORBIT RETURN PLACEMENT",captionFont,
+                    new Rectangle(18,8,companion.Width-36,23),Color.Gainsboro,
+                    TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(g,"Reference markers only — not a Spooner screenshot",labelFont,
+                    new Rectangle(18,34,companion.Width-36,20),Color.Silver,
+                    TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+                int markerEnd=(int)Math.Round(companion.Width*SpoonerIndicatorEnd);
+                int rowY=footer.Height-position.Height;
+                int indicatorWidth=Math.Min(64,Math.Max(36,markerEnd/4));
+                for(int i=0;i<3;i++){
+                    var block=new Rectangle(markerEnd-(3-i)*indicatorWidth,rowY,indicatorWidth-1,position.Height-1);
+                    g.DrawRectangle(border,block);
+                    TextRenderer.DrawText(g,i==2?"MISL":"• •",labelFont,block,Color.Silver,
+                        TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+                }
+                // Footer crop preserves the actual full-width x-coordinate.
+                g.DrawImageUnscaled(controls,position.Left,rowY);
+                footer.Save(Path.Combine(output,name),ImageFormat.Png);
             }
         }
     }

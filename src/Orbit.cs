@@ -8,7 +8,7 @@ using System.Diagnostics;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Orbit Community")]
-[assembly: AssemblyVersion("0.5.0.0")]
+[assembly: AssemblyVersion("0.5.1.0")]
 
 partial class Orbit {
     volatile string[] drives = FixedDrives().Take(2).ToArray();
@@ -72,6 +72,7 @@ partial class Orbit {
         InitDeck();
         InitializeOrbitHotkeys();
         InitializeVersionBadge();
+        InitializeFullscreenShell();
         KeyDown+=(s,e)=>{
             if(e.KeyCode==Keys.F11)ToggleFull();
             if(e.KeyCode==Keys.Escape){
@@ -84,15 +85,15 @@ partial class Orbit {
             }
         };
         Resize+=(s,e)=>RefreshWork();
-        VisibleChanged+=(s,e)=>RefreshWork();
+        VisibleChanged+=(s,e)=>{RefreshWork();QueueDisplayCheck(true);};
         clock.Interval=1000;
         clock.Tick+=(s,e)=>{
             RestoreSelectedDisplay();
             if(spoonerReturn!=null&&RenderingVisible)spoonerReturn.RecheckVisibility();
             SamplingTick();
         };
-        Activated+=(s,e)=>QueueDisplayCheck();
-        Deactivate+=(s,e)=>QueueDisplayCheck();
+        Activated+=(s,e)=>QueueDisplayCheck(true);
+        Deactivate+=(s,e)=>QueueDisplayCheck(true);
         LocationChanged+=(s,e)=>QueueDisplayCheck();
         Resize+=(s,e)=>QueueDisplayCheck();
         graphTimer.Tick+=(s,e)=>AdvanceGraph();
@@ -114,23 +115,31 @@ partial class Orbit {
             CheckForOrbitUpdate();
             QueueOrbitUpdateCleanup(args);
             runtimeStarted=true;
+            SyncFullscreenTaskbar(true);
             RefreshWork();
             new Thread(Sample){IsBackground=true,Name="Orbit metrics"}.Start();
             clock.Start();
         };
     }
 
-    bool displayCheckQueued,adjustingDisplay;
+    bool displayCheckQueued,adjustingDisplay,fullscreenRefreshQueued;
     Screen SelectedDisplay(){
         return Screen.AllScreens.FirstOrDefault(sc=>sc.DeviceName==savedDisplay);
     }
-    void QueueDisplayCheck(){
-        if(!runtimeStarted||closing||adjustingDisplay||displayCheckQueued||!IsHandleCreated)return;
+    void QueueDisplayCheck(bool refreshFullscreen=false){
+        if(!runtimeStarted||closing||adjustingDisplay||!IsHandleCreated)return;
+        fullscreenRefreshQueued|=refreshFullscreen;
+        if(displayCheckQueued)return;
         displayCheckQueued=true;
-        BeginInvoke((MethodInvoker)(()=>{
-            displayCheckQueued=false;
-            RestoreSelectedDisplay();
-        }));
+        try{
+            BeginInvoke((MethodInvoker)(()=>{
+                bool refresh=fullscreenRefreshQueued;
+                displayCheckQueued=false;fullscreenRefreshQueued=false;
+                if(closing||!IsHandleCreated)return;
+                bool moved=RestoreSelectedDisplay();
+                if(!moved)SyncFullscreenTaskbar(refresh);
+            }));
+        }catch(InvalidOperationException){displayCheckQueued=false;fullscreenRefreshQueued=false;}
     }
     static Rectangle PinnedBounds(Rectangle current,Rectangle monitor,Rectangle work,bool fill){
         if(fill)return monitor;
@@ -138,12 +147,12 @@ partial class Orbit {
         int width=Math.Min(work.Width,current.Width),height=Math.Min(work.Height,current.Height);
         return new Rectangle(work.Left+(work.Width-width)/2,work.Top+(work.Height-height)/2,width,height);
     }
-    void RestoreSelectedDisplay(){
-        if(!runtimeStarted||closing||adjustingDisplay||!RenderingVisible||orbitModalDepth!=0||savedDisplay=="")return;
+    bool RestoreSelectedDisplay(){
+        if(!runtimeStarted||closing||adjustingDisplay||!RenderingVisible||orbitModalDepth!=0||savedDisplay=="")return false;
         var target=SelectedDisplay();
-        if(target==null)return; // Keep the choice through transient game mode switches.
+        if(target==null)return false; // Keep the choice through transient game mode switches.
         var next=PinnedBounds(Bounds,target.Bounds,target.WorkingArea,full);
-        if(next==Bounds)return;
+        if(next==Bounds)return false;
         adjustingDisplay=true;
         try{
             bool maximize=WindowState==FormWindowState.Maximized;
@@ -151,6 +160,10 @@ partial class Orbit {
             Bounds=next;
             if(maximize&&!full)WindowState=FormWindowState.Maximized;
         }finally{adjustingDisplay=false;}
+        // Only an actual recovery from off-monitor bounds re-marks the Shell;
+        // the existing routine's periodic no-op does not call COM.
+        SyncFullscreenTaskbar(true);
+        return true;
     }
 
     void MoveToDisplay(Screen screen){
@@ -172,6 +185,7 @@ partial class Orbit {
             Bounds=window;
         }
         full=!full;
+        SyncFullscreenTaskbar(true);
         LayoutVersionBadge();
     }
 
@@ -229,7 +243,7 @@ partial class Orbit {
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
             routerPing=ping.Checked;interval=slow.Checked?2000:1000;theme=color.SelectedIndex;ApplyOrbitPalette();
             if(checkOrbitUpdates!=updates.Checked){
-                checkOrbitUpdates=updates.Checked;orbitUpdate=null;nextOrbitCheck=DateTime.MinValue;
+                checkOrbitUpdates=updates.Checked;orbitUpdate=null;priorOrbitLookup=null;orbitPoll.ResetPreference();
                 orbitCheckGeneration++;
                 checkedVersion=OrbitVersionState.NotChecked;
                 UpdateVersionBadge();

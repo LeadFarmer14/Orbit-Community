@@ -1,19 +1,19 @@
-# Orbit Community v0.5.0-beta
+# Orbit Community v0.5.1-beta
 
 ## Discord summary
-- Set optional global hotkeys for Dashboard, Deck, Spooner, and individual Deck pages.
-- See the installed version and update status, a clearer clock and FPS readout, and Deck icons that stay visible when returning to the Deck.
-- Keep Spooner on the selected display while switching other apps; FPS setup makes it clearer when tracking is on.
+- ORBIT keeps its fullscreen layout, and Spooner’s return control clears the companion footer.
+- Dashboard tabs sit together, Edit follows Deck, and the version status is now inline.
+- Automatic update checks run at startup and about every five minutes while ORBIT is visible.
 
 ## Manual download
-[Download ORBIT-App-win-x64.zip](https://github.com/LeadFarmer14/Orbit-Community/releases/download/v0.5.0-beta/ORBIT-App-win-x64.zip), extract it, and open **ORBIT App → Orbit.exe**. The separate flat `Orbit-Community-win-x64.zip` is kept for in-app updaters.
+[Download ORBIT-App-win-x64.zip](https://github.com/LeadFarmer14/Orbit-Community/releases/download/v0.5.1-beta/ORBIT-App-win-x64.zip), extract it, and open **ORBIT App → Orbit.exe**. The separate flat `Orbit-Community-win-x64.zip` is kept for in-app updaters.
 
 ## Upgrade
-On v0.4.2-beta, use **Settings → Check now** or click the gold wrench when it appears. This release replaces the wrench with the red **OUTDATED** badge for future updates. If your older build cannot see this release, download the manual ZIP once. Your saved Deck pages and settings stay in the local Orbit Community profile.
+On v0.5.0-beta, reopen ORBIT or use **Settings → Check now**, then select the red **OUTDATED** status to review the update. This release checks for new builds about every five minutes while visible. Your saved Deck and settings remain in the local Orbit Community profile.
 
 ## Beta checks still open
-Physical touchscreen taps and dragging at different Windows scaling settings; two-display Spooner Alt+Tab and Return to ORBIT; global hotkeys while gaming; and a longer matched gameplay test with and without PresentMon. Earlier v0.4.2-beta measurements are not a performance result for this version. The executable remains unsigned while SignPath setup is pending.
+Physical multiscreen fullscreen, Spooner Alt+Tab and Return, touchscreen taps and dragging at different Windows scaling settings, plus global hotkeys while gaming. A matched extended gameplay and PresentMon impact test for this version is still pending; earlier measurements do not establish its performance. The executable is unsigned while SignPath setup is pending.
 
 [Public beta guide](https://github.com/LeadFarmer14/Orbit-Community/blob/main/BETA-TEST.md)
 
-Orbit Community is licensed under GPL-3.0-only. [Corresponding source](https://github.com/LeadFarmer14/Orbit-Community/tree/v0.5.0-beta) includes the license and build instructions. PresentMon and Spooner Systems are optional, separate tools and are not included.
+Orbit Community is licensed under GPL-3.0-only. [Corresponding source](https://github.com/LeadFarmer14/Orbit-Community/tree/v0.5.1-beta) includes the license and build instructions. PresentMon and Spooner Systems are optional and are not included.

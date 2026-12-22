@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyInformationalVersion("0.5.0-beta")]
+[assembly: AssemblyInformationalVersion("0.5.1-beta")]
 
 partial class Orbit {
     const string OrbitRepo = "https://github.com/LeadFarmer14/Orbit-Community/releases/";
@@ -26,8 +26,9 @@ partial class Orbit {
     static readonly Version orbitVersion=typeof(Orbit).Assembly.GetName().Version;
     static readonly OrbitBuild installedOrbitBuild=GetInstalledOrbitBuild();
     static readonly string installedVersionLabel=OrbitVersionLabel(installedOrbitBuild);
-    bool checkOrbitUpdates=true,orbitCheckRunning,orbitInstalling;
-    DateTime nextOrbitCheck=DateTime.MinValue;
+    bool checkOrbitUpdates=true,orbitInstalling;
+    readonly OrbitPollSchedule orbitPoll=new OrbitPollSchedule();
+    OrbitChannelCheck priorOrbitLookup;
     OrbitRelease orbitUpdate;
     OrbitVersionState checkedVersion;
     int orbitCheckGeneration;
@@ -38,6 +39,32 @@ partial class Orbit {
     sealed class OrbitChannelCheck {
         public OrbitVersionState State;
         public OrbitRelease Offer;
+        public string ETag;
+    }
+
+    sealed class OrbitPollSchedule {
+        internal static readonly TimeSpan Interval=TimeSpan.FromMinutes(5);
+        internal DateTime Due=DateTime.MinValue,ServerNotBefore=DateTime.MinValue;
+        internal bool Busy;
+        int failures;
+
+        internal bool Start(DateTime now,bool enabled,bool visible,bool manual){
+            if(Busy||now<ServerNotBefore||(!manual&&(!enabled||!visible||now<Due)))return false;
+            Busy=true;return true;
+        }
+        internal void Complete(DateTime now,bool success,DateTime serverNotBefore){
+            Busy=false;
+            failures=success?0:Math.Min(7,failures+1);
+            ServerNotBefore=serverNotBefore;
+            var retry=success?Interval:TimeSpan.FromMinutes(Math.Min(60,1<<(failures-1)));
+            Due=now+retry;
+            if(ServerNotBefore>Due)Due=ServerNotBefore;
+        }
+        internal void ResetPreference(){
+            failures=0;
+            // Preserve an active GitHub rate limit when preferences are toggled.
+            Due=ServerNotBefore;
+        }
     }
 
     [DataContract] sealed class ReleaseReply {
@@ -172,55 +199,97 @@ partial class Orbit {
         return total;
     }
 
-    static OrbitChannelCheck FetchOrbitRelease(){
+    static string OrbitETag(string value){
+        return value!=null&&value.Length<=204&&Regex.IsMatch(value,@"\A(?:W/)?""[\x21\x23-\x7E]{1,200}""\z")?value:null;
+    }
+
+    static DateTime OrbitRateLimit(HttpStatusCode code,WebHeaderCollection headers,DateTime now){
+        if((int)code!=429&&!(code==HttpStatusCode.Forbidden&&
+            (headers["X-RateLimit-Remaining"]=="0"||headers["Retry-After"]!=null)))return DateTime.MinValue;
+        long seconds,reset;
+        DateTimeOffset responseDate;
+        DateTime due=now+OrbitPollSchedule.Interval;
+        if(long.TryParse(headers["Retry-After"],out seconds))
+            due=now.AddSeconds(Math.Max(60,Math.Min(86400,seconds)));
+        else if(DateTimeOffset.TryParse(headers["Retry-After"],System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal,out responseDate))due=responseDate.UtcDateTime;
+        else if(long.TryParse(headers["X-RateLimit-Reset"],out reset)&&reset>0&&reset<253402300799L)
+            due=new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc).AddSeconds(reset).AddSeconds(1);
+        return due<now.AddMinutes(1)?now.AddMinutes(1):due>now.AddDays(1)?now.AddDays(1):due;
+    }
+
+    static OrbitChannelCheck FetchOrbitRelease(OrbitChannelCheck previous,out DateTime serverNotBefore){
+        serverNotBefore=DateTime.MinValue;
         bool beta=installedOrbitBuild.Beta!=0;
         var req=OrbitRequest(new Uri(beta?OrbitBetaApi:OrbitApi),6000);
         req.Accept="application/vnd.github+json";
-        using(var response=(HttpWebResponse)req.GetResponse())
-        using(var source=response.GetResponseStream())
-        using(var bytes=new MemoryStream()){
-            if(response.StatusCode!=HttpStatusCode.OK)throw new IOException("GitHub did not return release information.");
-            CopyLimited(source,bytes,beta?1024*1024:256*1024);bytes.Position=0;
-            var serializer=new DataContractJsonSerializer(beta?typeof(ReleaseReply[]):typeof(ReleaseReply));
-            var reply=serializer.ReadObject(bytes);
-            return EvaluateOrbitChannel(beta?(ReleaseReply[])reply:new[]{(ReleaseReply)reply},installedOrbitBuild);
+        req.Headers[HttpRequestHeader.CacheControl]="no-cache";
+        if(previous!=null&&previous.ETag!=null)req.Headers[HttpRequestHeader.IfNoneMatch]=previous.ETag;
+        try{
+            using(var response=(HttpWebResponse)req.GetResponse()){
+                if(response.StatusCode==HttpStatusCode.NotModified&&previous!=null&&previous.ETag!=null)return previous;
+                if(response.StatusCode!=HttpStatusCode.OK)throw new IOException("GitHub did not return release information.");
+                using(var source=response.GetResponseStream())
+                using(var bytes=new MemoryStream()){
+                    CopyLimited(source,bytes,beta?1024*1024:256*1024);bytes.Position=0;
+                    var serializer=new DataContractJsonSerializer(beta?typeof(ReleaseReply[]):typeof(ReleaseReply));
+                    var reply=serializer.ReadObject(bytes);
+                    var latest=EvaluateOrbitChannel(beta?(ReleaseReply[])reply:new[]{(ReleaseReply)reply},installedOrbitBuild);
+                    latest.ETag=OrbitETag(response.Headers[HttpResponseHeader.ETag]);
+                    return latest;
+                }
+            }
+        }catch(WebException ex){
+            using(var response=ex.Response as HttpWebResponse){
+                if(response!=null){
+                    if(response.StatusCode==HttpStatusCode.NotModified&&previous!=null&&previous.ETag!=null)return previous;
+                    serverNotBefore=OrbitRateLimit(response.StatusCode,response.Headers,DateTime.UtcNow);
+                }
+            }
+            throw;
         }
     }
 
-    void CheckForOrbitUpdate(){
-        if(checkOrbitUpdates&&DateTime.UtcNow>=nextOrbitCheck)BeginOrbitUpdateCheck(null);
-    }
+    void CheckForOrbitUpdate(){BeginOrbitUpdateCheck(null);}
 
     void BeginOrbitUpdateCheck(Action<string> feedback){
-        if(orbitCheckRunning){
-            if(feedback!=null)feedback("An update check is already running.");
+        var now=DateTime.UtcNow;
+        if(closing||!orbitPoll.Start(now,checkOrbitUpdates,RenderingVisible,feedback!=null)){
+            if(feedback!=null)feedback(orbitPoll.Busy?"An update check is already running.":"GitHub asked Orbit to wait before checking again.");
             return;
         }
-        orbitCheckRunning=true;
-        checkedVersion=OrbitVersionState.Checking;
-        UpdateVersionBadge();
-        nextOrbitCheck=DateTime.UtcNow.AddHours(6);
+        // Routine conditional refreshes leave the last verified status visible.
+        if(priorOrbitLookup==null||feedback!=null){
+            checkedVersion=orbitUpdate==null?OrbitVersionState.Checking:OrbitVersionState.Outdated;
+            UpdateVersionBadge();
+        }
         int generation=orbitCheckGeneration;
+        var previous=priorOrbitLookup;
         ThreadPool.QueueUserWorkItem(_=>{
             OrbitChannelCheck result=null;
-            string failure="Could not check GitHub. Try again shortly.";
-            try{result=FetchOrbitRelease();}
+            DateTime serverNotBefore=DateTime.MinValue;
+            string failure="Could not check GitHub. Orbit will retry.";
+            try{result=FetchOrbitRelease(previous,out serverNotBefore);}
             catch(WebException ex){
-                if(ex.Status==WebExceptionStatus.SecureChannelFailure||ex.Status==WebExceptionStatus.TrustFailure)
+                if(serverNotBefore!=DateTime.MinValue)failure="GitHub limited update checks. Orbit will retry.";
+                else if(ex.Status==WebExceptionStatus.SecureChannelFailure||ex.Status==WebExceptionStatus.TrustFailure)
                     failure="GitHub secure connection failed.";
                 else if(ex.Status==WebExceptionStatus.Timeout)failure="GitHub check timed out.";
             }catch(IOException){}catch(SerializationException){}catch(System.Xml.XmlException){}
             try{
                 BeginInvoke((Action)(()=>{
-                    orbitCheckRunning=false;
+                    orbitPoll.Complete(DateTime.UtcNow,result!=null,serverNotBefore);
                     if(generation!=orbitCheckGeneration){
+                        orbitPoll.ResetPreference();
                         if(feedback!=null)feedback("Update-check preferences changed.");
                         CheckForOrbitUpdate();
                         return;
                     }
-                    if(result==null)nextOrbitCheck=DateTime.UtcNow.AddMinutes(15);
-                    orbitUpdate=result==null?null:result.Offer;
-                    checkedVersion=result==null?OrbitVersionState.Unavailable:result.State;
+                    if(result!=null){
+                        priorOrbitLookup=result;
+                        orbitUpdate=result.Offer;
+                        checkedVersion=result.State;
+                    }else checkedVersion=orbitUpdate!=null?OrbitVersionState.Outdated:OrbitVersionState.Unavailable;
                     UpdateVersionBadge();
                     if(feedback!=null)
                         feedback(result==null?failure:VersionBadgeDescription());
