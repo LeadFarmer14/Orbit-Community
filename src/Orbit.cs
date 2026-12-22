@@ -8,7 +8,7 @@ using System.Diagnostics;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Orbit Community")]
-[assembly: AssemblyVersion("0.4.1.0")]
+[assembly: AssemblyVersion("0.4.2.0")]
 
 partial class Orbit {
     volatile string[] drives = FixedDrives().Take(2).ToArray();
@@ -84,7 +84,15 @@ partial class Orbit {
         Resize+=(s,e)=>RefreshWork();
         VisibleChanged+=(s,e)=>RefreshWork();
         clock.Interval=1000;
-        clock.Tick+=(s,e)=>SamplingTick();
+        clock.Tick+=(s,e)=>{
+            RestoreSelectedDisplay();
+            if(spoonerReturn!=null&&RenderingVisible)spoonerReturn.RecheckVisibility();
+            SamplingTick();
+        };
+        Activated+=(s,e)=>QueueDisplayCheck();
+        Deactivate+=(s,e)=>QueueDisplayCheck();
+        LocationChanged+=(s,e)=>QueueDisplayCheck();
+        Resize+=(s,e)=>QueueDisplayCheck();
         graphTimer.Tick+=(s,e)=>AdvanceGraph();
         Disposed+=(s,e)=>graphTimer.Dispose();
         Shown+=(s,e)=>{
@@ -94,7 +102,7 @@ partial class Orbit {
             int option=Array.IndexOf(args,"--display");
             if(option>=0 && option<args.Length-1 && int.TryParse(args[option+1],out displayIndex) &&
                 displayIndex>0 && displayIndex<=Screen.AllScreens.Length)screen=Screen.AllScreens[displayIndex-1];
-            if(screen!=null)MoveToDisplay(screen);
+            if(screen!=null){savedDisplay=screen.DeviceName;MoveToDisplay(screen);}
             bool startFull=full||args.Contains("--fullscreen");
             full=false;
             if(startFull)ToggleFull();
@@ -110,6 +118,39 @@ partial class Orbit {
         };
     }
 
+    bool displayCheckQueued,adjustingDisplay;
+    Screen SelectedDisplay(){
+        return Screen.AllScreens.FirstOrDefault(sc=>sc.DeviceName==savedDisplay);
+    }
+    void QueueDisplayCheck(){
+        if(!runtimeStarted||closing||adjustingDisplay||displayCheckQueued||!IsHandleCreated)return;
+        displayCheckQueued=true;
+        BeginInvoke((MethodInvoker)(()=>{
+            displayCheckQueued=false;
+            RestoreSelectedDisplay();
+        }));
+    }
+    static Rectangle PinnedBounds(Rectangle current,Rectangle monitor,Rectangle work,bool fill){
+        if(fill)return monitor;
+        if(monitor.Contains(new Point(current.Left+current.Width/2,current.Top+current.Height/2)))return current;
+        int width=Math.Min(work.Width,current.Width),height=Math.Min(work.Height,current.Height);
+        return new Rectangle(work.Left+(work.Width-width)/2,work.Top+(work.Height-height)/2,width,height);
+    }
+    void RestoreSelectedDisplay(){
+        if(!runtimeStarted||closing||adjustingDisplay||!RenderingVisible||orbitModalDepth!=0||savedDisplay=="")return;
+        var target=SelectedDisplay();
+        if(target==null)return; // Keep the choice through transient game mode switches.
+        var next=PinnedBounds(Bounds,target.Bounds,target.WorkingArea,full);
+        if(next==Bounds)return;
+        adjustingDisplay=true;
+        try{
+            bool maximize=WindowState==FormWindowState.Maximized;
+            if(maximize)WindowState=FormWindowState.Normal;
+            Bounds=next;
+            if(maximize&&!full)WindowState=FormWindowState.Maximized;
+        }finally{adjustingDisplay=false;}
+    }
+
     void MoveToDisplay(Screen screen){
         var area=screen.WorkingArea;
         WindowState=FormWindowState.Normal;
@@ -118,7 +159,7 @@ partial class Orbit {
     }
 
     void ToggleFull(){
-        var display=Screen.FromControl(this);
+        var display=SelectedDisplay()??Screen.FromControl(this);
         if(!full){
             window=WindowState==FormWindowState.Normal?Bounds:RestoreBounds;
             WindowState=FormWindowState.Normal;
@@ -145,7 +186,7 @@ partial class Orbit {
             var display=new ComboBox{Left=193,Top=34,Width=330,DropDownStyle=ComboBoxStyle.DropDownList};
             var screens=Screen.AllScreens;
             foreach(var sc in screens)display.Items.Add(sc.DeviceName+"   "+sc.Bounds.Width+" × "+sc.Bounds.Height);
-            display.SelectedIndex=Math.Max(0,Array.FindIndex(screens,s=>s.DeviceName==Screen.FromControl(this).DeviceName));
+            display.SelectedIndex=Math.Max(0,Array.FindIndex(screens,s=>s.DeviceName==(SelectedDisplay()??Screen.FromControl(this)).DeviceName));
             controls.Add(new Label{Text="Display",Left=20,Top=38});
             controls.Add(display);
             var color=new ComboBox{Left=193,Top=74,Width=330,DropDownStyle=ComboBoxStyle.DropDownList};
@@ -192,6 +233,7 @@ partial class Orbit {
             }catch(Exception ex){MessageBox.Show(ex.Message,"Preferences could not be saved");}
             RefreshWork();
             var chosen=screens[display.SelectedIndex];
+            savedDisplay=chosen.DeviceName;
             if(full)ToggleFull();
             if(Screen.FromControl(this).DeviceName!=chosen.DeviceName)MoveToDisplay(chosen);
             if(fill.Checked)ToggleFull();

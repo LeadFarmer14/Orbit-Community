@@ -14,6 +14,7 @@ partial class Orbit {
         CheckFpsSetup();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        CheckDisplayRetention();
         CheckGraphMotion();
         if(args.Length>0&&args[0]=="--deck-only"){
             CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckEmptyDeckTiles();
@@ -280,6 +281,37 @@ partial class Orbit {
         }
     }
 
+    sealed class PassiveTestWindow:Form{
+        protected override bool ShowWithoutActivation{get{return true;}}
+        public PassiveTestWindow(Rectangle bounds){
+            ShowInTaskbar=false;StartPosition=FormStartPosition.Manual;
+            FormBorderStyle=FormBorderStyle.None;Bounds=bounds;
+        }
+    }
+    static void CheckDisplayRetention(){
+        var main=new Rectangle(0,0,2560,1440);
+        var selected=new Rectangle(0,1440,2560,720);
+        var left=new Rectangle(-1440,-551,1440,2560);
+        Require(PinnedBounds(main,selected,selected,true)==selected,"Fullscreen did not return to the chosen monitor.");
+        Require(PinnedBounds(selected,left,left,true)==left,"Negative-origin monitor was lost.");
+        var normal=new Rectangle(140,1500,900,500);
+        Require(PinnedBounds(normal,selected,selected,false)==normal,"Window on the selected monitor moved.");
+        Require(selected.Contains(PinnedBounds(main,selected,selected,false)),"Windowed recovery escaped the selected monitor.");
+        var screen=SystemInformation.VirtualScreen;
+        var off=new Rectangle(screen.Left-1800,screen.Top-900,800,480);
+        var button=SpoonerReturnBounds(off,new Size(184,34));
+        using(var companion=new PassiveTestWindow(off))
+        using(var other=new PassiveTestWindow(new Rectangle(off.Left-850,off.Y,800,480))){
+            companion.Show();other.Show();
+            Require(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,button,IntPtr.Zero),"Unrelated window hid the return control.");
+            other.Bounds=off;
+            Require(!SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,button,IntPtr.Zero),"Return control covered another window.");
+            Require(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,button,other.Handle),"Return control obscured itself.");
+            other.Hide();
+            Require(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,button,IntPtr.Zero),"Return control did not recover.");
+        }
+        Console.WriteLine("Display and companion visibility checks passed.");
+    }
     static void CheckGraphMotion(){
         using(var form=new Orbit()){
             form.deck=false;form.ClientSize=new Size(2560,720);
@@ -469,6 +501,11 @@ partial class Orbit {
                 form.SettingsButton().Right<form.HeaderClockBounds().Left,"Deck Edit must precede the gear and clock.");
             var area=new Rectangle(-1920,-160,1000,300);
             var control=SpoonerReturnBounds(area,new Size(245,52));
+            Require(control.Left==area.Left+(area.Width-245)/2-43,"Scaled return offset failed.");
+            var standard=SpoonerReturnBounds(area,new Size(184,34));
+            Require(standard.Left==area.Left+(area.Width-184)/2-32,"Return offset failed.");
+            var narrow=new Rectangle(-300,0,190,60);
+            Require(narrow.Contains(SpoonerReturnBounds(narrow,new Size(184,34))),"Return control escaped narrow window.");
             Require(area.Contains(control)&&control.Bottom==area.Bottom,"Spooner return control did not sit flush inside the chosen display.");
         }
     }

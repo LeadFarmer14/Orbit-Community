@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyInformationalVersion("0.4.1-beta")]
+[assembly: AssemblyInformationalVersion("0.4.2-beta")]
 
 partial class Orbit {
     const string OrbitRepo = "https://github.com/LeadFarmer14/Orbit-Community/releases/";
@@ -304,7 +304,7 @@ partial class Orbit {
                     orbitInstalling=false;
                     if(error!=null){UpdateFallback(release,error);return;}
                     applyOrbitUpdate=()=>{
-                        int display=Array.FindIndex(Screen.AllScreens,s=>s.DeviceName==Screen.FromControl(this).DeviceName)+1;
+                        int display=Array.FindIndex(Screen.AllScreens,s=>s.DeviceName==(SelectedDisplay()??Screen.FromControl(this)).DeviceName)+1;
                         try{
                             var start=new ProcessStartInfo(Path.Combine(folder,HelperExe),
                                 "--orbit-apply-update "+pid+" "+hash+" "+display+" "+(full?"1":"0")+" "+(deck?bank:-1)){

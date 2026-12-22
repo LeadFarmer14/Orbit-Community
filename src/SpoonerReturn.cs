@@ -31,7 +31,10 @@ partial class Orbit {
     static Rectangle SpoonerReturnBounds(Rectangle area,Size desired) {
         int width=Math.Min(desired.Width,Math.Max(1,area.Width));
         int height=Math.Min(desired.Height,Math.Max(1,area.Height));
-        return new Rectangle(area.Left+(area.Width-width)/2,area.Bottom-height,width,height);
+        // Clear the companion status text by one close-button width at the current DPI.
+        int shift=(int)Math.Round(desired.Width*32.0/184);
+        int left=area.Left+Math.Max(0,(area.Width-width)/2-shift);
+        return new Rectangle(left,area.Bottom-height,width,height);
     }
 
     // Native event subscriptions only while a companion session is tracked.
@@ -47,7 +50,7 @@ partial class Orbit {
         readonly WinEventProc callback;
         readonly Stopwatch sessionAge=Stopwatch.StartNew();
         readonly Timer startupTimer;
-        readonly IntPtr launchForeground,explicitWindow;
+        readonly IntPtr explicitWindow;
         IntPtr lastForeground;
         Process companion;
         IntPtr foregroundHook,locationHook,moveEndHook,visibilityHook,trackedWindow;
@@ -60,7 +63,7 @@ partial class Orbit {
             companionPid=started.Id;
             this.reportLaunchFailure=reportLaunchFailure;
             callback=OnWindowEvent;
-            launchForeground=lastForeground=GetForegroundWindow();
+            lastForeground=GetForegroundWindow();
             explicitWindow=existingWindow;
             startupTimer=new Timer{Interval=100};
             startupTimer.Tick+=(s,e)=>{
@@ -102,9 +105,10 @@ partial class Orbit {
                 if(OwnsWindow(companionWindow,companionPid))ShowWindowAsync(companionWindow,0);
                 if(!orbit.Visible)orbit.Show();
                 if(orbit.WindowState==FormWindowState.Minimized)orbit.WindowState=FormWindowState.Normal;
+                orbit.RestoreSelectedDisplay();
                 orbit.Activate();
                 SetForegroundWindow(orbit.Handle);
-                SyncForeground();
+                Close();
             };
             var dismiss=new Button {
                 Name="SpoonerDismissButton",Text="×",AccessibleName="Dismiss the return button",
@@ -178,26 +182,17 @@ partial class Orbit {
             trackedWindow=candidate;
             if(candidate!=IntPtr.Zero)hadWindow=true;
             if(candidate==IntPtr.Zero){if(Visible)Hide();return;}
-            if(pid!=(uint)companionPid){
-                // A nonactivating companion leaves the previously active window
-                // in the foreground. Allow the explicit launch's tool window only
-                // while it visibly sits above Orbit and covers its display.
-                if(!permitPassive||!IsNonActivating(candidate)||
-                    !orbit.Visible||orbit.WindowState==FormWindowState.Minimized){
-                    if(Visible)Hide();
-                    return;
-                }
-                bool sameDisplay=Screen.FromHandle(candidate).DeviceName==Screen.FromControl(orbit).DeviceName;
-                if(sameDisplay&&!AboveOrbit(candidate,orbit.Handle)){
-                    if(Visible)Hide();
-                    return;
-                }
-            }
             NativeRect rect;
             if(!Frame(candidate,out rect)){if(Visible)Hide();return;}
             var bounds=Rectangle.Intersect(rect.ToRectangle(),Screen.FromHandle(candidate).Bounds);
             if(bounds.Width<=0||bounds.Height<=0){if(Visible)Hide();return;}
             var next=SpoonerReturnBounds(bounds,preferred);
+            // Keyboard focus can belong to a game on an entirely different monitor.
+            if(!orbit.Visible||orbit.WindowState==FormWindowState.Minimized||
+                (pid!=(uint)companionPid&&!ReturnAreaVisible(candidate,next,Handle))){
+                if(Visible)Hide();
+                return;
+            }
             if(next!=Bounds)Bounds=next;
             if(!Visible)Show();
         }
@@ -262,10 +257,24 @@ partial class Orbit {
                 GetWindowRect(hwnd,out rect));
         }
         static bool IsNonActivating(IntPtr hwnd){return (GetWindowLong(hwnd,-20)&ExNoActivate)!=0;}
-        static bool AboveOrbit(IntPtr target,IntPtr owner){
-            bool seen=false;
-            EnumWindows((h,p)=>{if(h==owner)return false;if(h!=target)return true;seen=true;return false;},IntPtr.Zero);
-            return seen;
+        public void RecheckVisibility(){
+            if(closingControl||IsDisposed)return;
+            try{SyncForeground();}
+            catch(Win32Exception){Hide();}
+            catch(InvalidOperationException){}
+        }
+        internal static bool ReturnAreaVisible(IntPtr candidate,Rectangle area,IntPtr overlay){
+            bool found=false;
+            // Walk front to back, ignoring our own overlay and click-through windows.
+            EnumWindows((h,p)=>{
+                if(h==candidate){found=true;return false;}
+                if(h==overlay||!IsWindowVisible(h)||IsIconic(h)||(GetWindowLong(h,-20)&0x20)!=0)return true;
+                NativeRect rect;
+                if(!Frame(h,out rect)||!area.IntersectsWith(rect.ToRectangle()))return true;
+                int cloaked;
+                return DwmGetWindowAttribute(h,14,out cloaked,sizeof(int))==0&&cloaked!=0;
+            },IntPtr.Zero);
+            return found;
         }
         static bool IsMainSize(IntPtr hwnd,bool allowMinimized){
             if(hwnd==IntPtr.Zero||(!IsWindowVisible(hwnd)&&(!allowMinimized||!IsNonActivating(hwnd)))||(!allowMinimized&&IsIconic(hwnd)))return false;
