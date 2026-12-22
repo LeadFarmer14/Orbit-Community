@@ -1602,14 +1602,15 @@ partial class Orbit {
                 form.ClientSize=new Size(width,550);
                 var mark=form.BrandMarkBounds();
                 var hat=form.FestiveHatBounds();
-                double crown=mark.Top+mark.Width*(52.5-42)/256.0;
-                double brimCenter=hat.Left+hat.Width*24.5/45.0;
-                double brimBottom=hat.Top+hat.Height*29/31.0;
-                Require(hat.Top>=1&&hat.Left>=mark.Left&&hat.Right<=mark.Right&&
-                    Math.Abs(brimCenter-(mark.Left+mark.Width/2.0))<=1.5&&
-                    brimBottom>=crown&&brimBottom<=crown+mark.Width*.15&&
-                    hat.Bottom<mark.Top+mark.Width*.34,
-                    "FESTIVE hat does not sit on the Heritage crown without hiding its orbital ring at "+width+".");
+                using(var transform=form.FestiveHatTransform()){
+                    var brim=new[]{new PointF(7,22),new PointF(24.5f,22),new PointF(42,22)};
+                    transform.TransformPoints(brim);
+                    double crown=mark.Top+mark.Width*(52.5-42)/256.0;
+                    Require(hat.Top>=0&&hat.Left>=mark.Left-3&&hat.Right<=mark.Right&&
+                        brim[0].Y>brim[2].Y&&brim[1].X<mark.Left+mark.Width/2.0&&
+                        brim[1].Y>crown&&hat.Bottom<=mark.Top+Math.Ceiling(mark.Width*.38),
+                        "FESTIVE hat does not tilt onto the upper crown without hiding the orbital ring at "+width+".");
+                }
                 var strip=form.FestiveStripBounds();
                 Require(!strip.IsEmpty&&strip.X==form.UiMargin&&strip.Right<form.W&&strip.Height>=20&&
                     strip.Y>=form.HeaderTop+form.HeaderHeight&&strip.Bottom<=form.HeaderBottom,

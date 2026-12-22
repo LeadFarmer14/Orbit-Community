@@ -43,18 +43,34 @@ partial class Orbit {
         if(width<150||height<20)return Rectangle.Empty;
         return new Rectangle(UiMargin,top,width,height);
     }
-    Rectangle FestiveHatBounds(){
+    const float FestiveHatAngle=-18f;
+    Matrix FestiveHatTransform(){
         var mark=BrandMarkBounds();
-        // Match the Heritage circle, rather than the old narrow angular emblem.
-        // Its outline has a crown at normalized y=52.5 (drawing starts at y=42).
-        // The fur brim must touch that crown, never cross onto the lower orbit.
-        int width=Math.Max(18,(int)Math.Round(mark.Width*.58)),
-            height=Math.Max(12,(int)Math.Round(width*31.0/45));
-        double planetCenter=mark.Left+mark.Width/2.0;
-        double planetCrown=mark.Top+mark.Width*(52.5-42)/256.0;
-        int left=(int)Math.Round(planetCenter-width*24.5/45);
-        int top=Math.Max(1,(int)Math.Round(planetCrown+mark.Width*.06-height*29.0/31));
-        return new Rectangle(left,top,width,height);
+        // Center the brim a little left of the planet's crown, not the old mark.
+        // Tilt around the brim so the hat covers only the upper-left hemisphere.
+        float width=Math.Max(18,(float)Math.Round(mark.Width*.58)),
+            height=Math.Max(12,(float)Math.Round(width*31/45));
+        float anchorX=mark.Left+mark.Width*.41f,anchorY=mark.Top+mark.Width*.12f;
+        var transform=new Matrix();
+        transform.Translate(-24.5f,-22f,MatrixOrder.Append);
+        transform.Scale(width/45f,height/31f,MatrixOrder.Append);
+        transform.Rotate(FestiveHatAngle,MatrixOrder.Append);
+        transform.Translate(anchorX,anchorY,MatrixOrder.Append);
+        return transform;
+    }
+    Rectangle FestiveHatBounds(){
+        // Include the rotated silhouette and the antialiased edge for partial repaints.
+        using(var transform=FestiveHatTransform()){
+            var corners=new[]{new PointF(4,1),new PointF(42,1),new PointF(42,29),new PointF(4,29)};
+            transform.TransformPoints(corners);
+            float left=corners[0].X,top=corners[0].Y,right=left,bottom=top;
+            foreach(var corner in corners){
+                left=Math.Min(left,corner.X);top=Math.Min(top,corner.Y);
+                right=Math.Max(right,corner.X);bottom=Math.Max(bottom,corner.Y);
+            }
+            return Rectangle.FromLTRB((int)Math.Floor(left)-1,(int)Math.Floor(top)-1,
+                (int)Math.Ceiling(right)+1,(int)Math.Ceiling(bottom)+1);
+        }
     }
     static bool ShouldAdvanceFestive(bool festive,bool motion,bool visible){return festive&&motion&&visible;}
     void RefreshFestiveTimer(){
@@ -82,19 +98,19 @@ partial class Orbit {
     void DrawFestiveDetails(){
         if(!FestiveTheme)return;
         var hat=FestiveHatBounds();
-        if(paintClip.IntersectsWith(hat))DrawFestiveHat(hat);
+        if(paintClip.IntersectsWith(hat))DrawFestiveHat();
         var strip=FestiveStripBounds();
         if(!strip.IsEmpty&&paintClip.IntersectsWith(strip))DrawFestiveStrip(strip);
     }
-    void DrawFestiveHat(Rectangle r){
+    void DrawFestiveHat(){
         var saved=g.Save();
         try{
-            g.TranslateTransform(r.X,r.Y);g.ScaleTransform(r.Width/45f,r.Height/31f);
+            using(var transform=FestiveHatTransform())g.MultiplyTransform(transform);
             using(var cloth=new SolidBrush(hatRed))
             using(var shade=new SolidBrush(hatShade))
             using(var fur=new SolidBrush(hatFur))
             using(var shape=new GraphicsPath()){
-                // Lean left, with a floppy pom-pom. The brim rests on the crown of the ORBIT planet.
+                // Lean left, with a floppy pom-pom. The tilted brim partly covers the upper-left crown of the ORBIT planet.
                 shape.AddBezier(10,20,10,9,17,1,29,5);
                 shape.AddBezier(29,5,36,7,38,14,39,21);
                 shape.AddLine(39,21,10,20);shape.CloseFigure();
