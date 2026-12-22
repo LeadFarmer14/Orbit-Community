@@ -39,6 +39,7 @@ partial class Orbit {
         CheckFestiveTheme();
         CheckFestiveSettings();
         CheckSpoonerDetection();
+        CheckSpoonerHeaderNavigation(output);
         CheckSpoonerTaskSwitch();
         CheckVersionBadge(output);
         CheckDeckButtonEditor(output);
@@ -1446,6 +1447,101 @@ partial class Orbit {
             Require(owner.Handle==handle&&owner.Bounds==beforeBounds&&TaskSwitchPresentation.ReadStyle(handle)==beforeStyle,
                 "Leaving Spooner did not restore the original main window task-switcher state.");
         }
+    }
+
+    static void CheckSpoonerHeaderNavigation(string output){
+        string temp=Path.Combine(Path.GetTempPath(),"Orbit-spooner-navigation-"+Guid.NewGuid().ToString("N"));
+        try{
+            var packages=new[]{"SpoonerSystems-Beta-0.1.74","SpoonerSystems-Beta-0.1.47","SpoonerSystems-Beta-0.1.74 (copy)"};
+            var files=packages.Select(v=>Path.Combine(temp,v,"bin",SpoonerExe)).ToArray();
+            foreach(var file in files){Directory.CreateDirectory(Path.GetDirectoryName(file));File.WriteAllBytes(file,new byte[0]);}
+            using(var form=new Orbit()){
+                form.full=false;form.ClientSize=new Size(1280,720);
+                var launched=new System.Collections.Generic.List<string>();
+                int browse=0,download=0,find=0;
+                bool running=false;
+                string browsePath=files[1];
+                string[] found=new string[0];
+                form.spoonerNavigationOverride=new SpoonerNavigationActions{
+                    UseRunning=()=>running,FindCopies=()=>{find++;return found;},
+                    Browse=hint=>{Require(hint.Contains("SpoonerSystems.exe"),"Companion browse lost official executable hint.");browse++;return browsePath;},
+                    Launch=path=>launched.Add(path),Download=()=>download++
+                };
+                Action clickHeader=()=>{
+                    var r=form.HeaderButton(2);
+                    var p=new Point(r.X+r.Width/2,r.Y+r.Height/2);
+                    var mouse=new MouseEventArgs(MouseButtons.Left,1,p.X,p.Y,0);
+                    form.DeckPointerDown(mouse);
+                    form.DeckPointerUp(mouse);
+                    Require(form.orbitModalDepth==0,"Companion dialog left the modal or sampling state stuck.");
+                };
+                Action<DialogResult,bool> choose=(choice,preview)=>{
+                    bool seen=false;Exception failure=null;
+                    using(var timer=new System.Windows.Forms.Timer{Interval=40}){
+                        timer.Tick+=(sender,args)=>{
+                            var dialog=Application.OpenForms.OfType<OrbitDialog>().FirstOrDefault();
+                            if(dialog==null)return;
+                            timer.Stop();seen=true;
+                            try{
+                                Require(dialog.Owner==form&&dialog.AccessibleName==SpoonerAction,"Companion prompt owner or label incorrect.");
+                                if(dialog.MessageText.Contains("detected")){
+                                    Require(dialog.Controls.Find("OrbitDialogYes",true).Length==1&&dialog.Controls.Find("OrbitDialogNo",true).Length==1&&dialog.Controls.Find("OrbitDialogCancel",true).Length==1,
+                                        "Detected install prompt did not show all three independent actions.");
+                                    Require(((Button)dialog.AcceptButton).DialogResult==DialogResult.Cancel&&dialog.CancelButton==dialog.AcceptButton,
+                                        "Detected install prompt default was not safe Cancel.");
+                                    if(preview)SyntheticUpdatePrompt.TryPreview(dialog.Handle,Path.Combine(output,"spooner-detected-choice.png"));
+                                }
+                                ((Button)dialog.Controls.Find("OrbitDialog"+choice,true).Single()).PerformClick();
+                            }catch(Exception ex){failure=ex;dialog.Close();}
+                        };
+                        timer.Start();clickHeader();timer.Stop();
+                    }
+                    if(failure!=null)throw failure;
+                    Require(seen,"Header did not open actual companion confirmation.");
+                };
+                // Every supported persisted layout version. Legacy four-field and
+                // current eleven-field tiles both retain the exact local path.
+                foreach(var magic in new[]{LegacyDeckMagic,PreviousDeckMagic,GuidDeckMagic,DeckMagic}){
+                    var id=Guid.NewGuid();
+                    string header=Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("Home"));
+                    if(magic==DeckMagic||magic==GuidDeckMagic)header+="|"+id.ToString("N");
+                    var tile=new Tile(SpoonerAction,"Companion",files[0]);
+                    if(magic==DeckMagic){tile.hideLabels=true;}
+                    string encoded=tile.Encode();
+                    if(magic==LegacyDeckMagic||magic==PreviousDeckMagic)encoded=String.Join("|",encoded.Split('|').Take(4));
+                    var settings=new[]{magic,"1",header,encoded}.Concat(Enumerable.Range(1,DeckPageSize-1).Select(n=>new Tile().Encode())).ToArray();
+                    form.config=Path.Combine(temp,"layout-"+magic.Last()+".txt");
+                    File.WriteAllLines(form.config,settings);
+                    var original=File.ReadAllBytes(form.config);
+                    form.ReadDeckPages(File.ReadAllLines(form.config));form.bank=0;
+                    Require(form.tiles[0].target==files[0]&&form.tiles[0].kind==SpoonerAction,"Saved companion path failed legacy/current decode.");
+                    if(magic==DeckMagic||magic==GuidDeckMagic)Require(form.pageIds[0]==id,"Saved page ID changed during recovery.");
+                    // Alternate actual Deck and Dashboard header entry points.
+                    form.deck=magic==LegacyDeckMagic||magic==DeckMagic;
+                    launched.Clear();browse=download=find=0;
+                    choose(DialogResult.Cancel,magic==DeckMagic);
+                    Require(launched.Count==0&&browse==0&&download==0,"Cancel browsed/launched/downloaded a companion.");
+                    choose(DialogResult.No,false);
+                    Require(launched.SequenceEqual(new[]{files[1]})&&browse==1&&download==0,"Explicit No did not browse for the alternate copy.");
+                    choose(DialogResult.Yes,false);
+                    Require(launched.SequenceEqual(new[]{files[1],files[0]})&&browse==1&&download==0,"Explicit Yes did not launch only the selected official-package path.");
+                    Require(original.SequenceEqual(File.ReadAllBytes(form.config))&&form.tiles[0].target==files[0],"Companion prompt modified existing saved layout.");
+                }
+                form.tiles=EmptyPage();form.deck=true;
+                launched.Clear();browse=download=find=0;
+                found=new[]{files[0],files[2]};
+                clickHeader();
+                Require(browse==1&&launched.SequenceEqual(new[]{files[1]})&&download==0,"Ambiguous installed copies did not route directly to Browse.");
+                found=new string[0];browsePath=null;launched.Clear();browse=download=0;
+                choose(DialogResult.No,false);
+                Require(browse==1&&download==0&&launched.Count==0,"Declining official download triggered a side effect.");
+                running=true;find=browse=download=0;
+                clickHeader();
+                Require(find==0&&browse==0&&download==0&&launched.Count==0,"Existing running companion did not bypass all other actions.");
+                Require(File.Exists(Path.Combine(output,"spooner-detected-choice.png")),"Synthetic three-choice preview missing.");
+            }
+        }finally{if(Directory.Exists(temp))Directory.Delete(temp,true);}
+        Console.WriteLine("Spooner Deck/Dashboard pointer navigation, legacy/current settings, safe cancel, browse/confirm, ambiguity and running-copy checks passed.");
     }
 
     static void CheckSpoonerDetection(){

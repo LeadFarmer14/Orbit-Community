@@ -23,9 +23,9 @@ sealed class OrbitDialog : Form {
         return (299*c.R+587*c.G+114*c.B)>150000?Color.FromArgb(12,16,28):Color.White;
     }
     internal OrbitDialog(string message,string caption,MessageBoxButtons choice,MessageBoxIcon icon,Color brand) {
-        // ORBIT deliberately only uses these three button sets. Reject unsupported calls,
+        // ORBIT uses these four button sets. Reject unsupported calls,
         // rather than silently guessing semantics for an unfamiliar dialog.
-        if(choice!=MessageBoxButtons.OK&&choice!=MessageBoxButtons.OKCancel&&choice!=MessageBoxButtons.YesNo)
+        if(choice!=MessageBoxButtons.OK&&choice!=MessageBoxButtons.OKCancel&&choice!=MessageBoxButtons.YesNo&&choice!=MessageBoxButtons.YesNoCancel)
             throw new ArgumentOutOfRangeException("choice");
         bool high=SystemInformation.HighContrast;
         background=high?SystemColors.Window:C(0x151927);
@@ -52,9 +52,16 @@ sealed class OrbitDialog : Form {
         scroll.Controls.Add(body);
         buttons=new FlowLayoutPanel{BackColor=background,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,TabStop=false};
         Controls.AddRange(new Control[]{accent,badge,heading,scroll,buttons});
-        Button primary=AddButton(choice==MessageBoxButtons.YesNo?"Yes":"OK",choice==MessageBoxButtons.YesNo?DialogResult.Yes:DialogResult.OK,true,high);
-        safeButton=choice==MessageBoxButtons.OK?primary:
-            AddButton(choice==MessageBoxButtons.YesNo?"No":"Cancel",choice==MessageBoxButtons.YesNo?DialogResult.No:DialogResult.Cancel,false,high);
+        bool yesNo=choice==MessageBoxButtons.YesNo||choice==MessageBoxButtons.YesNoCancel;
+        Button primary=AddButton(yesNo?"Yes":"OK",yesNo?DialogResult.Yes:DialogResult.OK,true,high);
+        if(choice==MessageBoxButtons.OK)safeButton=primary;
+        else if(choice==MessageBoxButtons.YesNo)safeButton=AddButton("No",DialogResult.No,false,high);
+        else{
+            // For Spooner, No means browse for another executable, whereas Cancel
+            // means take no action. Keep these separate, with Cancel as the safe default.
+            if(choice==MessageBoxButtons.YesNoCancel)AddButton("No",DialogResult.No,false,high);
+            safeButton=AddButton("Cancel",DialogResult.Cancel,false,high);
+        }
         // Explicitly affirmative click remains gold, but keyboard default is always safe.
         // This includes update, download, external link and recovery confirmations.
         safeResult=safeButton.DialogResult;
