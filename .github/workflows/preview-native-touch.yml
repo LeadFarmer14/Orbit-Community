@@ -1,0 +1,23 @@
+name: Preview native Windows touch
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - .github/workflows/preview-native-touch.yml
+      - tests/TouchPreview.cs
+      - tests/TouchPreview.cmd
+permissions:
+  contents: read
+jobs:
+  native-touch:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ab1dd5a2286919b5d6ba97cbc00465476007dc60
+          path: candidate
+      - name: Exercise real Windows touch messages against exact candidate
+        shell: cmd
+        run: tests\TouchPreview.cmd candidate
