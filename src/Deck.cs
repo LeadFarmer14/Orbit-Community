@@ -334,7 +334,12 @@ partial class Orbit {
  Process.Start(new ProcessStartInfo(t.target){UseShellExecute=true});
  }
  Notify(t.label);}
- catch(Exception ex){MessageBox.Show(this,ex.Message,"Button unavailable");}}
+ catch(Exception ex){
+ int slot=Array.IndexOf(tiles,t);
+ if(slot>=0&&MessageBox.Show(this,"This button could not run. Edit it to choose a new file, folder or action?\n\n"+ex.Message,"Button unavailable",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
+     RunOrbitDialog(()=>EditTile(slot));
+ else if(slot<0)MessageBox.Show(this,ex.Message,"Button unavailable");
+ }}
 
  void EditTile(int n){
  Tile old=tiles[n];
