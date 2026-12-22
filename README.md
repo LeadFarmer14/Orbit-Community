@@ -55,3 +55,9 @@ Run `build.cmd` from the repository root. It creates `dist/Orbit.exe` using the 
 Layouts and preferences live under `%LOCALAPPDATA%\OrbitCommunity` for each Windows user. Buttons may point to local paths and icons. Remove identifying details before sharing screenshots or diagnostics.
 
 See [Development handoff](HANDOFF.md) for the project map and test checklist.
+
+## License
+
+Copyright (c) Orbit Community contributors.
+
+The public Orbit Community source code is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). This license does not grant rights to use the ORBIT or The League names, logos, or other marks as trademarks. Spooner Systems is independent software, is not bundled with Orbit Community, and is not covered by this license.
