@@ -130,7 +130,8 @@ partial class Orbit {
 
     void RunOrbitDialog(Action show){
         orbitModalDepth++;
-        try{show();}finally{orbitModalDepth--;}
+        RefreshWork();
+        try{show();}finally{orbitModalDepth--;RefreshWork();}
     }
 
     void Settings(){
