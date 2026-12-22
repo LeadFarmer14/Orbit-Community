@@ -47,7 +47,7 @@ Orbit pauses metric collection when minimized. A button-only Deck does not poll 
 
 ## Deck
 
-Version 0.6.0-beta adds the guided Deck editor, page management, reusable presets, and visually matched dialogs. See the [beta guide](BETA-TEST.md) for testing and migration notes.
+Version 0.6.0-beta introduced the guided Deck editor, page management, reusable presets, and visually matched dialogs. Version 0.6.1-beta fixes the Spooner Systems tab confirmation crash. See the [beta guide](BETA-TEST.md) for testing and migration notes.
 
 A fresh Deck starts with one **Home** page of 24 buttons. Tap the **+** beside the page tabs to add a page (up to 24); unused tiles stay blank in normal view. Use **Edit**, then tap an empty tile to add a button. Drag a tile onto another slot while in **Edit** to insert it and slide nearby buttons aside. Drop on an empty slot to move only that button. Press Escape or release outside the grid to cancel. Edit mode also lets you rename the active page. Existing populated or renamed pages are carried over; the old layout is kept on disk. Buttons can control media, launch apps, open files and folders, open websites, send keyboard shortcuts, run local scripts, and display live stats. Choose scripts you trust. Windows applies your current permissions and execution policy. For other companion apps, add an **Open file or app** button pointing to the installed executable.
 
