@@ -35,6 +35,7 @@ partial class Orbit {
         CheckSpoonerTaskSwitch();
         CheckVersionBadge();
         CheckOrbitHotkeys();
+        CheckDashboardCorners();
         using(var form=new Orbit()){
             form.FormBorderStyle=FormBorderStyle.None;
             form.ClientSize=new Size(1920,550);
@@ -50,6 +51,9 @@ partial class Orbit {
                 gpu=32+12*Math.Sin(i*.14)+3*Math.Cos(i*1.45),ram=11+i*.01,total=31.8});
             form.CreateControl();
             SaveVisual(form,output,"dashboard.png");
+            form.ClientSize=new Size(2560,720);
+            SaveVisual(form,output,"dashboard-2560x720.png");
+            form.ClientSize=new Size(1920,550);
             form.checkedVersion=OrbitVersionState.Current;
             SaveVisual(form,output,"version-current.png");
             form.checkedVersion=OrbitVersionState.Outdated;
@@ -811,6 +815,60 @@ partial class Orbit {
                     "Settings did not apply and persist the Christmas preset.");
             }
         }finally{Directory.Delete(temp,true);}
+    }
+
+    static void CheckDashboardCorners(){
+        using(var form=new Orbit()){
+            form.deck=false;
+            foreach(int width in new[]{740,800,1920,2560}){
+                form.ClientSize=new Size(width,width>=1440?720:480);
+                foreach(int accent in new[]{4,ChristmasAccent}){
+                    form.theme=accent;form.ApplyOrbitPalette();
+                    int gap=width>=1440?20:12,margin=form.UiMargin;
+                    int body=form.H-form.HeaderBottom-form.FooterHeight-gap,top=body*59/100;
+                    int panelWidth=form.W-2*margin,card=(panelWidth-2*gap)/3,half=(panelWidth-gap)/2;
+                    var cards=new[]{
+                        new Rectangle(margin,form.HeaderBottom,card,top),
+                        new Rectangle(margin+card+gap,form.HeaderBottom,card,top),
+                        new Rectangle(margin+2*(card+gap),form.HeaderBottom,panelWidth-2*(card+gap),top),
+                        new Rectangle(margin,form.HeaderBottom+top+gap,half,body-top),
+                        new Rectangle(margin+half+gap,form.HeaderBottom+top+gap,panelWidth-half-gap,body-top)
+                    };
+                    int inkColor=form.gold.ToArgb();
+                    using(var canvas=new Bitmap(form.W,form.H))
+                    using(var graphics=Graphics.FromImage(canvas)){
+                        form.OnPaint(new PaintEventArgs(graphics,form.ClientRectangle));
+                        foreach(var r in cards){
+                            int arm=Math.Min(width>=1440?24:16,Math.Min(r.Width,r.Height)/4);
+                            int stroke=width>=1440?2:1;
+                            for(int y=0;y<arm;y++)for(int x=0;x<arm;x++){
+                                bool edge=(y<stroke||x<stroke);
+                                // The card title can legitimately use gold in the
+                                // corner's inner quadrant; only sample the frame.
+                                if(!edge&&x>stroke&&y>stroke)continue;
+                                Require((canvas.GetPixel(r.Left+x,r.Top+y).ToArgb()==inkColor)==edge&&
+                                    (canvas.GetPixel(r.Right-1-x,r.Top+y).ToArgb()==inkColor)==edge&&
+                                    (canvas.GetPixel(r.Left+x,r.Bottom-1-y).ToArgb()==inkColor)==edge&&
+                                    (canvas.GetPixel(r.Right-1-x,r.Bottom-1-y).ToArgb()==inkColor)==edge,
+                                    "Dashboard corner marks did not mirror exactly.");
+                            }
+                            Require(canvas.GetPixel(r.Left+arm,r.Top).ToArgb()!=inkColor&&
+                                canvas.GetPixel(r.Right-1-arm,r.Bottom-1).ToArgb()!=inkColor,
+                                "A corner mark exceeded its arm length.");
+                        }
+                    }
+                    var clip=new Rectangle(cards[0].Left,cards[0].Top,12,6);
+                    using(var partial=new Bitmap(form.W,form.H))
+                    using(var g=Graphics.FromImage(partial)){
+                        g.SetClip(clip);
+                        form.OnPaint(new PaintEventArgs(g,clip));
+                        Require(partial.GetPixel(clip.Left,clip.Top).ToArgb()==inkColor&&
+                            partial.GetPixel(clip.Right,clip.Top).A==0&&partial.GetPixel(clip.Left,clip.Bottom).A==0,
+                            "Dashboard corners did not respect a small window repaint.");
+                    }
+                }
+            }
+        }
     }
 
     static void SaveVisual(Orbit form,string output,string name){

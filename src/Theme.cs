@@ -221,12 +221,36 @@ partial class Orbit {
     }
 
     void PanelFrame(Rectangle r){
+        if(r.Width<=0||r.Height<=0)return;
         using(var brush=new LinearGradientBrush(r,C("1A2231"),panel,LinearGradientMode.ForwardDiagonal))
             g.FillRectangle(brush,r);
-        Box(r.X,r.Y,r.Width,1,line);
-        Box(r.X,r.Y,Math.Min(80,r.Width/3),2,gold);
-        Box(r.X,r.Y,2,Math.Min(23,r.Height),gold);
-        Box(r.Right-20,r.Bottom-1,20,1,Color.FromArgb(130,gold));
+        // One subtle rectangular border, with the same short gold bracket at
+        // each corner. FillRectangles align to whole pixels at either scale.
+        using(var edge=new SolidBrush(line)){
+            g.FillRectangle(edge,r.Left,r.Top,r.Width,1);
+            g.FillRectangle(edge,r.Left,r.Bottom-1,r.Width,1);
+            g.FillRectangle(edge,r.Left,r.Top,1,r.Height);
+            g.FillRectangle(edge,r.Right-1,r.Top,1,r.Height);
+        }
+        int arm=Math.Min(W>=1440?24:16,Math.Min(r.Width,r.Height)/4);
+        if(arm<2)return;
+        // The live charts repaint the center only; don't allocate or paint
+        // accent brushes when those dirty rectangles miss all four corners.
+        if(paintClip.Top>=r.Top+arm&&paintClip.Bottom<=r.Bottom-arm)return;
+        int stroke=Math.Min(arm,W>=1440?2:1);
+        using(var accent=new SolidBrush(gold)){
+            PanelCorner(accent,r.Left,r.Top,arm,stroke,false,false);
+            PanelCorner(accent,r.Right,r.Top,arm,stroke,true,false);
+            PanelCorner(accent,r.Left,r.Bottom,arm,stroke,false,true);
+            PanelCorner(accent,r.Right,r.Bottom,arm,stroke,true,true);
+        }
+    }
+
+    void PanelCorner(Brush accent,int x,int y,int arm,int stroke,bool right,bool bottom){
+        int left=right?x-arm:x,top=bottom?y-arm:y;
+        if(!paintClip.IntersectsWith(new Rectangle(left,top,arm,arm)))return;
+        g.FillRectangle(accent,left,bottom?y-stroke:y,arm,stroke);
+        g.FillRectangle(accent,right?x-stroke:x,top,stroke,arm);
     }
 
     void DrawReading(Rectangle r,string title,string value,string aside,string footerLabel,string footerValue,Func<Data,double> read){
