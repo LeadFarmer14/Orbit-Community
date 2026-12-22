@@ -356,6 +356,47 @@ partial class Orbit {
                 QCRequire(owner.UndoDeckTileEdit()&&owner.tiles[presetIndex].Encode()==original&&owner.ReadButtonPresets().Single().Tile.Encode()==original,
                     "Undo or independent preset storage lost custom wording or font color.");
                 Console.WriteLine("CUSTOM WORDING / NATIVE COLOR PICKER / PREVIEW / PRESET / UNDO: passed.");
+                // Start via the actual blank tile mouse event, choose Add in
+                // the real edit-menu and complete the actual modal editor.
+                int menuIndex=owner.tiles.Length-1;
+                owner.ShowDeckPage(menuIndex/DeckPageSize);owner.editing=true;
+                bool openedMenu=false,openedEditor=false;Exception menuProblem=null;
+                using(var timer=new System.Windows.Forms.Timer{Interval=35}){
+                    var timeout=Stopwatch.StartNew();
+                    timer.Tick+=(s,e)=>{
+                        try{
+                            var menu=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f.Text=="Deck button options");
+                            if(menu!=null&&!openedMenu){
+                                openedMenu=true;menu.Controls.OfType<Button>().Single(b=>b.Text=="Add button").PerformClick();return;
+                            }
+                            var actual=Application.OpenForms.OfType<DeckButtonEditor>().FirstOrDefault();
+                            if(actual!=null&&!openedEditor){
+                                openedEditor=true;
+                                QcControl<ListBox>(actual,"DeckActionList").SelectedItem=deckChoices.Single(c=>c.Kind=="Clock");
+                                QcControl<TextBox>(actual,"DeckLabel").Text="Menu created";
+                                QcControl<Button>(actual,"DeckSave").PerformClick();return;
+                            }
+                            if(timeout.ElapsedMilliseconds>5000){
+                                menuProblem=new InvalidOperationException("Actual Add menu/editor did not complete.");
+                                if(actual!=null)actual.Close();if(menu!=null)menu.Close();
+                                timer.Stop();
+                            }
+                        }catch(Exception ex){
+                            menuProblem=ex;
+                            foreach(var f in Application.OpenForms.Cast<Form>().Where(f=>f is DeckButtonEditor||f.Text=="Deck button options").ToArray())f.Close();
+                            timer.Stop();
+                        }
+                    };
+                    timer.Start();
+                    var area=owner.Cell(menuIndex%DeckPageSize);
+                    var point=new MouseEventArgs(MouseButtons.Left,1,area.Left+area.Width/2,area.Top+area.Height/2,0);
+                    try{owner.OnMouseDown(point);owner.OnMouseUp(point);}
+                    finally{timer.Stop();}
+                }
+                QCRequire(menuProblem==null&&openedMenu&&openedEditor&&owner.tiles[menuIndex].kind=="Clock"&&
+                    owner.tiles[menuIndex].label=="Menu created"&&ParseDeckBackup(ReadDeckBackup(owner.config),owner.actions).Tiles[menuIndex].label=="Menu created",
+                    "Blank tile → edit menu → guided editor → durable Save failed. "+(menuProblem==null?"":menuProblem.Message));
+                Console.WriteLine("ACTUAL BLANK TILE / ADD MENU / GUIDED EDITOR / SAVE: passed.");
                 // Synthetic source data and real process fixtures are isolated;
                 // do not claim physical touch, OS media, website, actual game,
                 // or native common-dialog behavior from this smoke.
