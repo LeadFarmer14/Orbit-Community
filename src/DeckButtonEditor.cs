@@ -18,13 +18,13 @@ partial class Orbit {
         readonly ComboBox category,position;
         readonly ListBox list;
         readonly FlowLayoutPanel setup,looks;
-        readonly Button browse,apps,detect,download,record,image,resetImage,color,resetColor,remove,cancel,save;
-        readonly CheckBox animate,autoSize;
+        readonly Button browse,apps,detect,download,record,image,resetImage,chooseGlyph,color,resetColor,remove,cancel,save;
+        readonly CheckBox animate,autoSize,showLabels;
         readonly NumericUpDown pixels;
         readonly Panel live,swatch;
         readonly int setupWidth,looksWidth;
         DeckChoice action;
-        string icon,recordedShortcut="";
+        string icon,recordedShortcut="",builtInGlyph;
         int? tint;
         bool changing,autoLabel,recording,closed;
 
@@ -40,7 +40,7 @@ partial class Orbit {
         int S(int pixels){return Math.Max(1,(int)Math.Round(pixels*scale));}
 
         internal DeckButtonEditor(Orbit owner,Tile old,string page,int slot,Size working,float dpi,Func<Tile,string> commit=null){
-            this.owner=owner;this.commit=commit;icon=old.icon;tint=old.textColor;
+            this.owner=owner;this.commit=commit;icon=old.icon;tint=old.textColor;builtInGlyph=old.builtInGlyph;
             // A second monitor or a hosted test screen can have less space
             // than the requested layout. Fit the actual owner screen first;
             // otherwise Windows can shrink the HWND after controls are placed.
@@ -112,6 +112,9 @@ partial class Orbit {
             live=Add(looks,new Panel{BackColor=owner.BackColor,Name="DeckLivePreview",AccessibleName="Live Deck button preview"},
                 looksWidth,S(127));
             live.Paint+=(s,e)=>PaintTile(e.Graphics,live.ClientRectangle);
+            live.AllowDrop=true;
+            showLabels=Add(looks,new CheckBox{Text="Show labels on tile",Checked=!old.hideLabels,Name="DeckShowLabels",
+                AccessibleName="Show button labels on the tile"},looksWidth,S(30));
             Add(looks,TextLabel("Label placement",bold,owner.ink),looksWidth,S(21));
             position=Add(looks,Choice("Label placement",new[]{"Bottom","Top","Center over icon"}),looksWidth,S(30));
             Add(looks,TextLabel("Second label (optional)",bold,owner.ink),looksWidth,S(22));
@@ -134,7 +137,8 @@ partial class Orbit {
             image=Command("Choose image…","DeckChooseImage");
             resetImage=Command("Use default icon","DeckDefaultIcon");
             var imageRow=Add(looks,Row(looksWidth,S(36),image,resetImage,true),looksWidth,S(36));
-            imageHint=Add(looks,TextLabel("Images fit without cropping. GIF previews show a still.",regular,owner.dim),looksWidth,S(44));
+            chooseGlyph=Add(looks,Command("Built-in ORBIT icons…","DeckBuiltInIcons"),looksWidth,S(34));
+            imageHint=Add(looks,TextLabel("Drop an image on the preview. Images fit without cropping.",regular,owner.dim),looksWidth,S(56));
             animate=Add(looks,new CheckBox{Text="Animate GIF on Deck",Checked=old.animateGif,Name="DeckAnimateGif"},looksWidth,S(35));
             imageRow.Tag="media";
 
@@ -173,7 +177,9 @@ partial class Orbit {
             label.TextChanged+=(s,e)=>{if(!changing)autoLabel=false;live.Invalidate();};
             source.TextChanged+=(s,e)=>{if(!changing){feedback.Text="";live.Invalidate();}};
             second.TextChanged+=(s,e)=>live.Invalidate();position.SelectedIndexChanged+=(s,e)=>live.Invalidate();
-            autoSize.CheckedChanged+=(s,e)=>{pixels.Enabled=!autoSize.Checked;live.Invalidate();};
+            autoSize.CheckedChanged+=(s,e)=>SyncLabelControls();
+            showLabels.CheckedChanged+=(s,e)=>SyncLabelControls();
+            SyncLabelControls();
             pixels.ValueChanged+=(s,e)=>live.Invalidate();
             color.Click+=(s,e)=>{
                 using(var pickerColor=new ColorDialog{FullOpen=true,Color=swatch.BackColor})
@@ -182,9 +188,19 @@ partial class Orbit {
             resetColor.Click+=(s,e)=>{tint=null;UpdateColor();};
             image.Click+=(s,e)=>{
                 using(var pickerImage=new OpenFileDialog{Title="Choose a Deck image",Filter="Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif",RestoreDirectory=true})
-                    if(pickerImage.ShowDialog(this)==DialogResult.OK){icon=pickerImage.FileName;SyncImage(imageRow);}
+                    if(pickerImage.ShowDialog(this)==DialogResult.OK)SelectImage(pickerImage.FileName,imageRow);
             };
-            resetImage.Click+=(s,e)=>{icon="";SyncImage(imageRow);};
+            resetImage.Click+=(s,e)=>{icon="";builtInGlyph="";SyncImage(imageRow);};
+            chooseGlyph.Click+=(s,e)=>{
+                string choice=owner.PickDeckGlyph(this,builtInGlyph);
+                if(choice!=null){builtInGlyph=choice;icon="";SyncImage(imageRow);}
+            };
+            live.DragEnter+=(s,e)=>e.Effect=ImageAllowed()&&DroppedImage(e.Data)!=null?DragDropEffects.Copy:DragDropEffects.None;
+            live.DragDrop+=(s,e)=>{
+                string selected=DroppedImage(e.Data);
+                if(ImageAllowed()&&selected!=null)SelectImage(selected,imageRow);
+                else Report("Drop one local PNG, JPG, BMP or GIF image.");
+            };
             browse.Click+=(s,e)=>BrowseSource();
             apps.Click+=(s,e)=>FindApp();
             detect.Click+=(s,e)=>FindSpoonerCopy();
@@ -303,20 +319,45 @@ partial class Orbit {
         bool ImageAllowed(){return action!=null&&action.Group!=WidgetsGroup;}
         void SyncImage(Panel imageRow){
             bool allow=ImageAllowed();
-            imageRow.Visible=imageHint.Visible=allow;
-            resetImage.Enabled=icon!="";
+            imageRow.Visible=imageHint.Visible=chooseGlyph.Visible=allow;
+            resetImage.Enabled=icon!=""||builtInGlyph!="";
             image.Text=icon==""?"Choose image…":"Change image…";
             animate.Visible=allow&&EditorExtension(icon)==".gif";
-            imageHint.Text=icon==""?"Orbit supplies an icon automatically.":"Images fit without cropping. GIF previews show a still.";
+            imageHint.Text=builtInGlyph!=""?"ORBIT icon: "+DeckGlyphName(builtInGlyph)+". Drop an image to replace it.":
+                icon==""?"Orbit supplies an icon. Drop a local image on the preview to use your own.":
+                    "Images fit without cropping. GIF previews show a still.";
             RequestPreview(allow?icon:"");
             live.Invalidate();
         }
+        void SyncLabelControls(){
+            bool show=showLabels.Checked;
+            position.Enabled=second.Enabled=autoSize.Enabled=color.Enabled=resetColor.Enabled=show;
+            pixels.Enabled=show&&!autoSize.Checked;
+            label.AccessibleDescription=show?"Shown on the tile.":"Kept for accessibility and for when labels are shown again.";
+            live.Invalidate();
+        }
+        static string DroppedImage(IDataObject data){
+            try{
+                if(data==null||!data.GetDataPresent(DataFormats.FileDrop,false))return null;
+                var files=data.GetData(DataFormats.FileDrop,false) as string[];
+                return files!=null&&files.Length==1&&BackupIconPath(files[0])?files[0]:null;
+            }catch(System.Runtime.InteropServices.ExternalException){return null;}
+        }
+        bool SelectImage(string candidate,Panel imageRow){
+            if(!ValidDeckEditorImage(candidate)){
+                Report("Choose one accessible local PNG, JPG, BMP or GIF (8 MB or less).");
+                return false;
+            }
+            icon=candidate;builtInGlyph="";Report("");SyncImage(imageRow);return true;
+        }
+
         void UpdateColor(){swatch.BackColor=tint.HasValue?Color.FromArgb(tint.Value):owner.ink;live.Invalidate();}
 
         Tile DraftTile(string target){
             return new Tile(action==null?"":action.Kind,label.Text.Trim()==""?(action==null?"":action.Title):label.Text.Trim(),target,icon){
                 alignment=(TileAlignment)Math.Max(0,position.SelectedIndex),
-                fontSize=autoSize.Checked?0:(int)pixels.Value,textColor=tint,subtitle=second.Text.Trim(),animateGif=animate.Checked};
+                fontSize=autoSize.Checked?0:(int)pixels.Value,textColor=tint,subtitle=second.Text.Trim(),animateGif=animate.Checked,
+                hideLabels=!showLabels.Checked,builtInGlyph=builtInGlyph};
         }
         void SaveButton(){
             recording=false;

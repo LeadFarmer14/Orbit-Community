@@ -290,7 +290,7 @@ partial class Orbit {
             deckMediaBank=bank;deckMediaDirty=false;
             var icons=tiles.Skip(bank*DeckPageSize).Take(DeckPageSize)
                 .Where(t=>{int action=Array.IndexOf(actions,t.kind);
-                    return !string.IsNullOrEmpty(t.icon)&&((action>=0&&action<11)||t.kind==SpoonerAction);})
+                    return t.builtInGlyph==""&&!string.IsNullOrEmpty(t.icon)&&action>=0&&!DeckIsWidget(t.kind);})
                 .Select(DeckArtKey).Distinct(deckArtComparer).ToArray();
             deckArtActive=new HashSet<string>(icons,deckArtComparer);
             RequestDeckArt(icons);

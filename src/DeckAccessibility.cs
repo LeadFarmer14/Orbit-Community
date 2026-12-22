@@ -40,7 +40,7 @@ partial class Orbit {
     }
     bool DeckInteractiveTile(Tile tile){
         int action=Array.IndexOf(actions,tile.kind);
-        return action>=0&&(action<11||tile.kind==SpoonerAction);
+        return action>=0&&!DeckIsWidget(tile.kind);
     }
     List<DeckAccessTarget> DeckAccessibilityTargets(){
         var targets=new List<DeckAccessTarget>();

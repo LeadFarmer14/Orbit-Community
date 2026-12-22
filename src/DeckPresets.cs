@@ -8,8 +8,8 @@ using System.Windows.Forms;
 
 partial class Orbit {
     const int DeckPresetLimit=24,DeckPresetNameLimit=32,DeckPresetMaxBytes=4*1024*1024;
-    const string DeckPresetMagic="OrbitCommunity Deck Presets 1";
-    string DeckPresetFile {get{return Path.Combine(Path.GetDirectoryName(config),"deck-presets-v1.txt");}}
+    const string DeckPresetMagic="OrbitCommunity Deck Presets 2",LegacyDeckPresetMagic="OrbitCommunity Deck Presets 1";
+    string DeckPresetFile {get{return Path.Combine(Path.GetDirectoryName(config),"deck-presets-v2.txt");}}
 
     sealed class DeckPreset {
         internal readonly string Name;
@@ -34,11 +34,12 @@ partial class Orbit {
     }
     List<DeckPreset> ReadDeckPresets(){
         var result=new List<DeckPreset>();
-        if(!File.Exists(DeckPresetFile))return result;
-        if(new FileInfo(DeckPresetFile).Length>DeckPresetMaxBytes)throw new InvalidDataException("Preset file exceeds its size limit.");
-        var rows=File.ReadAllLines(DeckPresetFile);
+        string file=File.Exists(DeckPresetFile)?DeckPresetFile:Path.Combine(Path.GetDirectoryName(config),"deck-presets-v1.txt");
+        if(!File.Exists(file))return result;
+        if(new FileInfo(file).Length>DeckPresetMaxBytes)throw new InvalidDataException("Preset file exceeds its size limit.");
+        var rows=File.ReadAllLines(file);
         int count;
-        if(rows.Length<2||rows[0]!=DeckPresetMagic||!int.TryParse(rows[1],out count)||count<0||count>DeckPresetLimit||
+        if(rows.Length<2||(rows[0]!=DeckPresetMagic&&rows[0]!=LegacyDeckPresetMagic)||!int.TryParse(rows[1],out count)||count<0||count>DeckPresetLimit||
             rows.Length!=2+count*(DeckPageSize+1))throw new InvalidDataException("Invalid preset file.");
         for(int i=0;i<count;i++){
             int offset=2+i*(DeckPageSize+1);
