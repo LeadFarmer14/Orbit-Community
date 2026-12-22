@@ -8,11 +8,11 @@ using System.Windows.Forms;
 partial class Orbit {
     SpoonerReturnWindow spoonerReturn;
 
-    void ShowSpoonerReturn(Process started,bool reportLaunchFailure=false,IntPtr existingWindow=default(IntPtr)) {
+    void ShowSpoonerReturn(Process started,bool reportLaunchFailure=false,IntPtr existingWindow=default(IntPtr),bool passive=false) {
         SpoonerReturnWindow next=null;
         try {
             if(spoonerReturn!=null)spoonerReturn.Close();
-            next=new SpoonerReturnWindow(this,started,reportLaunchFailure,existingWindow);
+            next=new SpoonerReturnWindow(this,started,reportLaunchFailure,existingWindow,passive);
             spoonerReturn=next;
             next.Disposed+=(s,e)=>{if(spoonerReturn==next)spoonerReturn=null;};
             if(next.WatchCompanion())return;
@@ -24,6 +24,7 @@ partial class Orbit {
             if(next!=null)next.Dispose();
             else started.Dispose();
         }
+        if(passive){Notify("Spooner Return unavailable. Use Alt+Tab.");return;}
         MessageBox.Show(this,"Spooner Systems opened, but the return button could not be shown. Use Alt+Tab to switch back to Orbit.",
             SpoonerAction,MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
@@ -91,7 +92,7 @@ partial class Orbit {
         const int ExNoActivate=0x08000000, WmMouseActivate=0x0021, MaNoActivate=3;
         readonly Orbit orbit;
         readonly int companionPid;
-        readonly bool reportLaunchFailure;
+        readonly bool reportLaunchFailure,passiveStart;
         readonly Size preferred;
         readonly Font buttonFont;
         readonly WinEventProc callback;
@@ -106,19 +107,26 @@ partial class Orbit {
         bool permitPassive=true;
         bool hadWindow,closingControl;
 
-        public SpoonerReturnWindow(Orbit owner,Process started,bool reportLaunchFailure,IntPtr existingWindow) {
+        public SpoonerReturnWindow(Orbit owner,Process started,bool reportLaunchFailure,IntPtr existingWindow,bool passive) {
             orbit=owner;
             taskSwitch=new TaskSwitchPresentation(owner);
             companion=started;
             companionPid=started.Id;
             this.reportLaunchFailure=reportLaunchFailure;
+            passiveStart=passive;
             callback=OnWindowEvent;
             lastForeground=GetForegroundWindow();
             explicitWindow=existingWindow;
             startupTimer=new Timer{Interval=100};
             startupTimer.Tick+=(s,e)=>{
-                if(permitPassive&&explicitWindow!=IntPtr.Zero&&!Visible&&sessionAge.ElapsedMilliseconds<1800)
-                    ActivateCompanion(explicitWindow,companionPid);
+                if(permitPassive&&!Visible){
+                    if(explicitWindow!=IntPtr.Zero&&sessionAge.ElapsedMilliseconds<1800)
+                        ActivateCompanion(explicitWindow,companionPid,passiveStart);
+                    else if(passiveStart&&explicitWindow==IntPtr.Zero&&sessionAge.ElapsedMilliseconds<8000){
+                        var first=FindCompanionWindow(companionPid,true);
+                        if(first!=IntPtr.Zero)ActivateCompanion(first,companionPid,true);
+                    }
+                }
                 SyncForeground();
                 if(Visible||!permitPassive||(explicitWindow!=IntPtr.Zero?sessionAge.ElapsedMilliseconds>=1800:
                     trackedWindow!=IntPtr.Zero||sessionAge.ElapsedMilliseconds>=8000))startupTimer.Stop();
@@ -159,6 +167,11 @@ partial class Orbit {
             Controls.Add(dismiss);
             AcceptButton=back;
             CancelButton=dismiss;
+        }
+
+        public bool IsPresented {get{return presented;}}
+        public void ReturnWithoutActivation(){
+            if(!orbit.IsDisposed&&orbit.Visible&&orbit.WindowState!=FormWindowState.Minimized)ReturnToOrbit(false);
         }
 
         void ReturnToOrbit(bool activate){
@@ -203,7 +216,7 @@ partial class Orbit {
             companion.Exited+=OnCompanionExit;
             if(companion.HasExited)OnCompanionExit(companion,EventArgs.Empty);
             else {
-                if(explicitWindow!=IntPtr.Zero)ActivateCompanion(explicitWindow,companionPid);
+                if(explicitWindow!=IntPtr.Zero)ActivateCompanion(explicitWindow,companionPid,passiveStart);
                 SyncForeground();
                 if(!Visible&&(explicitWindow!=IntPtr.Zero||trackedWindow==IntPtr.Zero))startupTimer.Start();
             }
@@ -271,12 +284,14 @@ partial class Orbit {
                 BeginInvoke((MethodInvoker)(()=>{
                     if(closingControl||IsDisposed)return;
                     bool failed=false;
-                    if(reportLaunchFailure&&!hadWindow&&sessionAge.ElapsedMilliseconds<15000) {
+                    if((reportLaunchFailure||passiveStart)&&!hadWindow&&sessionAge.ElapsedMilliseconds<15000) {
                         try{failed=companion.ExitCode!=0;}catch(InvalidOperationException){}
                     }
                     Close();
-                    if(failed&&!orbit.IsDisposed)
-                        orbit.RecoverSpoonerLaunch("Spooner Systems exited before opening its window.");
+                    if(failed&&!orbit.IsDisposed){
+                        if(passiveStart)orbit.Notify("Spooner exited before opening.");
+                        else orbit.RecoverSpoonerLaunch("Spooner Systems exited before opening its window.");
+                    }
                 }));
             } catch(InvalidOperationException) { }
         }
@@ -304,10 +319,10 @@ partial class Orbit {
 
         public static IntPtr ForegroundWindow(){return GetForegroundWindow();}
 
-        public static bool ActivateCompanion(IntPtr window,int processId) {
+        public static bool ActivateCompanion(IntPtr window,int processId,bool keepForeground=false) {
             if(!OwnsWindow(window,processId))return false;
-            bool passive=IsNonActivating(window);
-            ShowWindowAsync(window,IsIconic(window)?9:8);
+            bool passive=keepForeground||IsNonActivating(window);
+            ShowWindowAsync(window,keepForeground?4:IsIconic(window)?9:8);
             if(passive){
                 var wasTopMost=(GetWindowLong(window,-20)&8)!=0;
                 uint flags=0x4053; // ASYNCWINDOWPOS | SHOWWINDOW | NOACTIVATE | NOMOVE | NOSIZE

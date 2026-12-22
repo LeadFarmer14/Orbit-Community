@@ -13,7 +13,7 @@ partial class Orbit {
  int pressed=-1,bank;
  string note="";
  DateTime until;
- string config=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OrbitCommunity","deck-pages-v3.txt");
+ string config=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OrbitCommunity","deck-pages-v4.txt");
  enum TileAlignment { Bottom,Top,Center }
  class Tile {
  public string kind,label,target,icon,subtitle="";
@@ -168,11 +168,16 @@ partial class Orbit {
     if(!SaveDeck("Button moved")){tiles=old;RefreshWork();Invalidate();}
  }
  protected override void WndProc(ref Message m){
+ if(m.Msg==0x0312&&HandleOrbitHotkey(m.WParam.ToInt32()))return;
  if(m.Msg==0x21&&deck&&!editing){m.Result=(IntPtr)3;return;}base.WndProc(ref m);}
  bool CanEditTile(MouseButtons button){return editing||button==MouseButtons.Right;}
+ void PersistDeckLayout(){
+ Directory.CreateDirectory(Path.GetDirectoryName(config));string tmp=config+".tmp";File.WriteAllLines(tmp,EncodeDeckPages());
+ if(File.Exists(config))File.Replace(tmp,config,config+".bak");else File.Move(tmp,config);
+ }
  bool SaveDeck(string message="Layout saved"){
  InvalidateDeckMedia();RefreshWork();
- try{Directory.CreateDirectory(Path.GetDirectoryName(config));string tmp=config+".tmp";File.WriteAllLines(tmp,EncodeDeckPages());if(File.Exists(config))File.Replace(tmp,config,config+".bak");else File.Move(tmp,config);Notify(message);return true;}
+ try{PersistDeckLayout();Notify(message);return true;}
  catch(Exception ex){MessageBox.Show(this,ex.Message,"Could not save layout");return false;}}
  void Notify(string msg){note=msg;until=DateTime.Now.AddSeconds(3);Invalidate();}
 

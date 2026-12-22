@@ -140,7 +140,7 @@ partial class Orbit {
         return null;
     }
 
-    bool TryUseRunningSpooner(string requestedPath) {
+    bool TryUseRunningSpooner(string requestedPath,bool passive=false) {
         var processes=Process.GetProcessesByName(Path.GetFileNameWithoutExtension(SpoonerExe));
         Process chosen=null;
         IntPtr target=IntPtr.Zero;
@@ -161,14 +161,14 @@ partial class Orbit {
             chosen=null;
             // Ownership transfers only after there is one verified, usable running window.
             processes=processes.Where(p=>p!=active).ToArray();
-            ShowSpoonerReturn(active,false,target);
+            ShowSpoonerReturn(active,false,target,passive);
             return true;
         } finally {
             foreach(var process in processes)process.Dispose();
         }
     }
 
-    bool TryLaunchSpooner(string path,out string failure) {
+    bool TryLaunchSpooner(string path,out string failure,bool passive=false) {
         failure=null;
         path=ValidSpoonerPath(path);
         if(path==null){
@@ -176,12 +176,13 @@ partial class Orbit {
             return false;
         }
         try {
-            if(TryUseRunningSpooner(path))return true;
+            if(TryUseRunningSpooner(path,passive))return true;
             string dir=Path.GetDirectoryName(path);
             if(string.Equals(Path.GetFileName(dir),"bin",StringComparison.OrdinalIgnoreCase))dir=Path.GetDirectoryName(dir);
-            var started=Process.Start(new ProcessStartInfo(path){WorkingDirectory=dir,UseShellExecute=false});
+            var started=Process.Start(new ProcessStartInfo(path){WorkingDirectory=dir,UseShellExecute=false,
+                WindowStyle=passive?ProcessWindowStyle.Minimized:ProcessWindowStyle.Normal});
             if(started==null){failure="Spooner Systems did not open.";return false;}
-            ShowSpoonerReturn(started,true);
+            ShowSpoonerReturn(started,!passive,default(IntPtr),passive);
             return true;
         } catch(Win32Exception) {failure="Windows could not open this Spooner Systems copy.";}
           catch(InvalidOperationException) {failure="Spooner Systems did not open.";}
@@ -204,6 +205,22 @@ partial class Orbit {
         var path=BrowseSpoonerCopy("Select the official SpoonerSystems.exe");
         string retry;
         if(path!=null&&!TryLaunchSpooner(path,out retry))MessageBox.Show(this,retry,SpoonerAction,MessageBoxButtons.OK,MessageBoxIcon.Information);
+    }
+
+    bool TryOpenSpoonerHotkey(bool allowLaunch){
+        // The global shortcut does not scan the filesystem or approve a newly
+        // detected copy. Only the path a user already chose for a tile may launch.
+        if(!RenderingVisible)return false;
+        if(spoonerReturn!=null)return true;
+        try{
+            if(TryUseRunningSpooner(null,true))return true;
+            if(!allowLaunch)return false;
+            var configured=tiles.Where(t=>t.kind==SpoonerAction)
+                .Select(t=>ValidSpoonerPath(t.target)).Where(p=>p!=null)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToArray();
+            string failure;
+            return configured.Length==1&&TryLaunchSpooner(configured[0],out failure,true);
+        }catch(Win32Exception){return false;}catch(InvalidOperationException){return false;}
     }
 
     void OpenSpoonerCompanion() {

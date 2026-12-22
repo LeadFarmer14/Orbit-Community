@@ -34,6 +34,7 @@ partial class Orbit {
         CheckSpoonerDetection();
         CheckSpoonerTaskSwitch();
         CheckVersionBadge();
+        CheckOrbitHotkeys();
         using(var form=new Orbit()){
             form.FormBorderStyle=FormBorderStyle.None;
             form.ClientSize=new Size(1920,550);
@@ -434,7 +435,7 @@ partial class Orbit {
             var lines=new[]{LegacyDeckMagic,"1",Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("Home"))}
                 .Concat(Enumerable.Repeat(legacyTile(new[]{"Website","Example","https://example.com",""}),DeckPageSize)).ToArray();
             form.ReadDeckPages(lines);
-            Require(form.tiles[0].label=="Example"&&form.EncodeDeckPages().First()==DeckMagic,"Deck v2 did not migrate to v3.");
+            Require(form.tiles[0].label=="Example"&&form.EncodeDeckPages().First()==DeckMagic,"Deck v2 did not migrate to v4.");
             foreach(var size in new[]{new Size(740,480),new Size(1280,720),new Size(2560,720)}){
                 form.ClientSize=size;
                 if(size.Width==2560)Require(form.Columns==8,"The 2560 x 720 Deck must retain its 8 x 3 grid.");
@@ -552,6 +553,63 @@ partial class Orbit {
         var windows=new Data{gpuSource="GPU • WINDOWS",gpuModel="Do not use"};
         Require(GpuHeading(nvidia).Contains("Example GPU")&&GpuHeading(windows)=="GPU  /  WINDOWS",
             "GPU name did not stay scoped to the actual telemetry provider.");
+    }
+
+    static void CheckOrbitHotkeys(){
+        var chord=new OrbitChord(OrbitModCtrl|OrbitModShift,Keys.D3);
+        Require(ValidOrbitChord(chord)&&!ValidOrbitChord(new OrbitChord(OrbitModAlt,Keys.Tab))&&
+            !ValidOrbitChord(new OrbitChord(OrbitModCtrl|OrbitModAlt,Keys.F12))&&
+            !ValidOrbitChord(new OrbitChord(OrbitModCtrl,Keys.C)),
+            "Hotkey chord rules allowed a reserved or single-modifier editing shortcut.");
+        using(var form=new Orbit()){
+            form.profiles=new[]{"Home","Games","Tools"};
+            form.tiles=EmptyPage().Concat(EmptyPage()).Concat(EmptyPage()).ToArray();
+            form.EnsureDeckPageIds();
+            var games=form.DirectDeckHotkeyTarget(1);
+            var rows=new[]{games+"|6|51","deck|6|51","unknown|6|50","dashboard|6|27"};
+            var shortcuts=form.ReadOrbitHotkeys(rows);
+            Require(shortcuts.Count==1&&shortcuts[games].Equals(chord),"Duplicate, malformed or unknown hotkeys were accepted.");
+            form.profiles[1]="Renamed";
+            var saved=form.EncodeDeckPages().ToArray();
+            var reordered=saved.Take(2).Concat(saved.Skip(2+DeckPageSize+1).Take(DeckPageSize+1))
+                .Concat(saved.Skip(2).Take(DeckPageSize+1)).Concat(saved.Skip(2+2*(DeckPageSize+1))).ToArray();
+            form.ReadDeckPages(reordered);
+            var roundTrip=form.ReadOrbitHotkeys(form.EncodeOrbitHotkeys(shortcuts));
+            Require(roundTrip.ContainsKey(games)&&form.HotkeyDeckPage(games)==0&&form.profiles[0]=="Renamed",
+                "A page hotkey followed a title/index instead of the persisted ID.");
+            form.bank=2;form.deck=false;
+            form.orbitHotkeyIds[9000]=games;
+            var input=Message.Create(form.Handle,0x0312,(IntPtr)9000,IntPtr.Zero);
+            form.WndProc(ref input);
+            Require(form.deck&&form.bank==0,"WM_HOTKEY did not open the selected page.");
+            form.orbitHotkeyIds[9001]="dashboard";
+            form.editing=true;input=Message.Create(form.Handle,0x0312,(IntPtr)9001,IntPtr.Zero);form.WndProc(ref input);
+            Require(form.deck&&form.editing,"A queued global shortcut interrupted Deck edit.");
+            form.editing=false;form.orbitModalDepth++;
+            form.WndProc(ref input);Require(form.deck,"A queued global shortcut interrupted a dialog.");
+            form.orbitModalDepth--;
+            form.WndProc(ref input);Require(!form.deck,"Dashboard hotkey did not switch tabs.");
+            Require(StepOrbitDeckPage(0,-1,3)==2&&StepOrbitDeckPage(2,1,3)==0,
+                "Page hotkeys did not wrap in Deck order.");
+            reordered[1]="2";
+            form.ReadDeckPages(reordered.Take(2).Concat(reordered.Skip(2+DeckPageSize+1)).ToArray());
+            Require(form.HotkeyDeckPage(games)<0&&form.ReadOrbitHotkeys(rows.Take(1)).Count==0,
+                "A shortcut for a deleted page was retargeted.");
+        }
+        using(var a=new Form())
+        using(var b=new Form()){
+            bool registered=false;
+            for(int v=(int)Keys.F6;v<=(int)Keys.F11&&!registered;v++){
+                var key=new OrbitChord(OrbitModCtrl|OrbitModAlt,(Keys)v);
+                if(!RegisterOrbitChord(a.Handle,9002,key))continue;
+                registered=true;
+                try{Require(!RegisterOrbitChord(b.Handle,9003,key),"Windows accepted two competing hotkeys.");}
+                finally{UnregisterHotKey(a.Handle,9002);}
+                try{Require(RegisterOrbitChord(b.Handle,9003,key),"Unregistering did not release the global hotkey.");}
+                finally{UnregisterHotKey(b.Handle,9003);}
+            }
+            Require(registered,"Windows runner did not offer a free test hotkey.");
+        }
     }
 
     static void CheckVersionBadge(){

@@ -115,6 +115,7 @@ partial class Orbit : Form {
  static bool Has(Reading mask,Reading bits){return (mask&bits)!=0;}
  void RefreshWork(){
   if(!runtimeStarted||closing)return;
+  SyncOrbitHotkeys();
   bool shown=RenderingVisible;
   RefreshGraphTimer();
   RefreshDeckMedia(shown&&deck);

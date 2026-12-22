@@ -70,6 +70,7 @@ partial class Orbit {
         LoadSources();
         LoadFpsSettings();
         InitDeck();
+        InitializeOrbitHotkeys();
         InitializeVersionBadge();
         KeyDown+=(s,e)=>{
             if(e.KeyCode==Keys.F11)ToggleFull();
@@ -215,11 +216,14 @@ partial class Orbit {
             var fps=new Button{Text="FPS setup…",BackColor=line,Left=20,Top=238,Width=505,Height=44};
             fps.Click+=(s,e)=>ConfigureFps(dialog);
             controls.Add(fps);
-            var sources=new Button{Left=20,Top=310,Width=150,Height=44,Text="Data sources",BackColor=line};
+            var hotkeys=new Button{Left=20,Top=282,Width=505,Height=34,Text="Hotkeys…",BackColor=line};
+            hotkeys.Click+=(s,e)=>ConfigureOrbitHotkeys(dialog);
+            controls.Add(hotkeys);
+            var sources=new Button{Left=20,Top=330,Width=150,Height=44,Text="Data sources",BackColor=line};
             sources.Click+=(s,e)=>Sources(dialog);
             controls.Add(sources);
-            var ok=new Button{Left=365,Top=310,Width=160,Height=44,Text="Apply",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
-            var cancel=new Button{Left=185,Top=310,Width=160,Height=44,Text="Cancel",BackColor=line,DialogResult=DialogResult.Cancel};
+            var ok=new Button{Left=365,Top=330,Width=160,Height=44,Text="Apply",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
+            var cancel=new Button{Left=185,Top=330,Width=160,Height=44,Text="Cancel",BackColor=line,DialogResult=DialogResult.Cancel};
             controls.AddRange(new Control[]{ok,cancel});dialog.CancelButton=cancel;
             dialog.Height=Math.Min(dialog.Height,Screen.FromControl(this).WorkingArea.Height);
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
