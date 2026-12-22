@@ -12,7 +12,7 @@ Orbit Community is a local Windows dashboard and touchscreen launcher. It runs i
 
 The package requires Windows x64 and [.NET Framework 4.8 or later](https://learn.microsoft.com/en-us/dotnet/framework/install/on-windows-11). Core monitoring works as a standard user. The release executable is unsigned.
 
-The Dashboard and Deck use a gold-on-navy appearance on a fresh profile. The wide header pairs The League’s mark with the ORBIT wordmark and uses a compact layout in smaller windows. Other accents are available in **Settings**, and existing accent choices, page names, and button layouts are preserved. On a wide display the Deck uses eight columns; narrower windows use six. The **Spooner Systems** header button opens the optional companion separately. Orbit’s **Return to Orbit** button stays at the bottom of the companion window and appears only while Spooner is active. Use **Alt+Tab** to switch back normally.
+The Dashboard and Deck use a gold-on-navy appearance on a fresh profile. The wide header pairs The League’s mark with the ORBIT wordmark and uses a compact layout in smaller windows. Other accents are available in **Settings**, and existing accent choices, page names, and button layouts are preserved. On a wide display the Deck uses eight columns; narrower windows use six. The **Spooner Systems** header button opens the optional companion separately. Orbit’s **Return to Orbit** button stays at the bottom of the displayed companion window, including when Spooner opens without taking keyboard focus. Use **Alt+Tab** to switch back normally.
 
 ## Updates
 
