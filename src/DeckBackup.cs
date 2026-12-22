@@ -66,8 +66,10 @@ partial class Orbit {
         if(kind!=""&&!known.Contains(kind))throw new InvalidDataException("This backup uses an unsupported button action.");
         if(kind==""&&(f[1]!=""||target!=""||icon!=""))throw new InvalidDataException("An empty button has unexpected data.");
         if(icon!=""&&!BackupIconPath(icon))throw new InvalidDataException("Unsupported image reference. Use a local image on a drive, not a network, device or relative path.");
+        if(kind==DeckGoToPageAction&&!ValidDeckPageTarget(target))throw new InvalidDataException("Invalid Deck page reference.");
         if(target!=""){
             if(kind=="Website"){if(!BackupWebAddress(target))throw new InvalidDataException("Invalid website address.");}
+            else if(kind==DeckGoToPageAction){if(!ValidDeckPageTarget(target))throw new InvalidDataException("Invalid Deck page reference.");}
             else if(kind=="Keyboard shortcut"){if(!BackupShortcut(target))throw new InvalidDataException("Invalid keyboard shortcut.");}
             else if(kind=="Open file or app"||kind=="Open folder"||kind=="Run script"||kind==SpoonerAction){
                 if(!BackupLocalPath(target))throw new InvalidDataException("The linked file must use an absolute local drive path.");
@@ -214,6 +216,7 @@ partial class Orbit {
     string DeckLinkStatus(Tile t){
         if(t.kind=="")return "";
         if(!actions.Contains(t.kind))return "Unsupported action; choose a replacement action";
+        if(t.kind==DeckGoToPageAction&&DeckNavigationTarget(t.target)<0)return "Page unavailable; choose a destination page again";
         if(t.kind=="Open file or app"||t.kind=="Open folder"||t.kind=="Run script"||t.kind==SpoonerAction){
             if(t.kind!=SpoonerAction||t.target!=""){
                 if(!IsLocalLinkAvailable(t.target,t.kind=="Open folder"))return "Linked file or folder unavailable; choose its location again";

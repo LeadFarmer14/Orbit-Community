@@ -44,7 +44,7 @@ partial class Orbit {
  return t;}
  }
  Tile[] tiles=EmptyPage();
- string[] actions={"Play / pause","Previous track","Next track","Mute","Volume down","Volume up","Open file or app","Open folder","Website","Run script","Keyboard shortcut","CPU load","GPU load","GPU temperature","Memory used","Live FPS","Clock","First drive free","Second drive free","Download speed","Upload speed",SpoonerAction};
+ string[] actions=new[]{"Play / pause","Previous track","Next track","Mute","Volume down","Volume up","Open file or app","Open folder","Website","Run script","Keyboard shortcut","CPU load","GPU load","GPU temperature","Memory used","Live FPS","Clock","First drive free","Second drive free","Download speed","Upload speed",SpoonerAction}.Concat(DeckNavigationKinds).ToArray();
  string[] glyphs={"\uE768","\uE892","\uE893","\uE74F","\uE993","\uE995","\uE8A7","\uE8B7","\uE774","\uE756","\uE765"};
  void InitDeck(){
  for(int i=0;i<6;i++)tiles[i]=new Tile(actions[i],actions[i]);
@@ -298,12 +298,13 @@ partial class Orbit {
    return;
  }
  if(index<0&&!editing)return;
- bool widget=index>=11&&t.kind!=SpoonerAction;
+ bool widget=index>=11&&t.kind!=SpoonerAction&&!IsDeckPageNavigation(t.kind);
  DrawDeckTileContent(t,r,index,index>=0&&!widget&&t.icon!=""?FindDeckArt(t):null,widget?Value(t.kind,d):"");
  }
  void DrawDeckTileContent(Tile t,Rectangle r,int index,Image image,string widgetValue){
  var bounds=MeasureTile(r,t,index<0);
  if(index<0)Center("+",bounds.Art,Math.Min(34,bounds.Art.Height),dim);
+ else if(IsDeckPageNavigation(t.kind))DrawDeckNavigationArt(t,bounds.Art,image);
  else if(index>=11&&t.kind!=SpoonerAction)Center(widgetValue,bounds.Art,Math.Max(10,Math.Min(38,Math.Min(r.Width/6,bounds.Art.Height/2))),gold);
  else{
    if(image!=null){
@@ -327,7 +328,8 @@ partial class Orbit {
  [DllImport("user32.dll")]static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
  void Key(byte k,bool up){keybd_event(k,0,(uint)((up?2:0)+(k>=0xAD&&k<=0xB3?1:0)),UIntPtr.Zero);}
  void Execute(Tile t){
- try{if(t.kind==SpoonerAction){LaunchSpooner(t);return;}
+ try{if(TryExecuteDeckNavigation(t))return;
+ if(t.kind==SpoonerAction){LaunchSpooner(t);return;}
  int i=Array.IndexOf(actions,t.kind);
  if(i<0&&t.kind!="")throw new InvalidOperationException("This action is not supported. Choose a replacement in Edit.");
  if(i<0||i>=11)return;

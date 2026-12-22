@@ -15,7 +15,7 @@ partial class Orbit {
         readonly Dictionary<string,string> remembered=new Dictionary<string,string>();
         readonly Label current,detail,sourceLabel,setupHint,feedback,imageHint;
         readonly TextBox search,label,source,second;
-        readonly ComboBox category,position;
+        readonly ComboBox category,position,pageTarget;
         readonly ListBox list;
         readonly FlowLayoutPanel setup,looks;
         readonly Button browse,apps,detect,download,record,image,resetImage,color,resetColor,remove,cancel,save;
@@ -101,6 +101,8 @@ partial class Orbit {
 
             sourceLabel=Add(setup,TextLabel("",bold,owner.ink),setupWidth,S(25));
             source=Add(setup,Input("Source",1024),setupWidth,S(32));
+            pageTarget=Add(setup,Choice("Destination Deck page",new string[0]),setupWidth,S(32));
+            pageTarget.Name="DeckPageTarget";pageTarget.Visible=false;
             browse=Add(setup,Command("Browse…","DeckBrowse"),setupWidth,S(35));
             apps=Add(setup,Command("Find installed apps…","DeckFindApps"),setupWidth,S(35));
             detect=Add(setup,Command("Find Spooner Systems…","DeckFindSpooner"),setupWidth,S(35));
@@ -172,6 +174,14 @@ partial class Orbit {
             };
             label.TextChanged+=(s,e)=>{if(!changing)autoLabel=false;live.Invalidate();};
             source.TextChanged+=(s,e)=>{if(!changing){feedback.Text="";live.Invalidate();}};
+            pageTarget.SelectedIndexChanged+=(s,e)=>{
+                if(changing||action==null||action.Input!=DeckInput.Page)return;
+                int index=pageTarget.SelectedIndex;
+                source.Text=index>=0&&index<owner.pageIds.Length?owner.pageIds[index].ToString("N"):"";
+                save.Enabled=index>=0;
+                if(autoLabel&&index>=0)SetLabel("Go to "+owner.profiles[index]);
+                live.Invalidate();
+            };
             second.TextChanged+=(s,e)=>live.Invalidate();position.SelectedIndexChanged+=(s,e)=>live.Invalidate();
             autoSize.CheckedChanged+=(s,e)=>{pixels.Enabled=!autoSize.Checked;live.Invalidate();};
             pixels.ValueChanged+=(s,e)=>live.Invalidate();
@@ -272,11 +282,16 @@ partial class Orbit {
             if(action!=null)remembered.TryGetValue(action.Id,out saved);
             recordedShortcut=input==DeckInput.Shortcut?saved??"":"";
             source.Text=input==DeckInput.Shortcut?EditorShortcutDisplay(recordedShortcut):saved??"";
+            if(input==DeckInput.Page){
+                owner.EnsureDeckPageIds();pageTarget.Items.Clear();pageTarget.Items.AddRange(owner.profiles);
+                pageTarget.SelectedIndex=owner.DeckNavigationTarget(source.Text);
+            }
             changing=was;
             bool needsSource=input!=DeckInput.None&&input!=DeckInput.Preset;
-            sourceLabel.Visible=source.Visible=needsSource;
+            sourceLabel.Visible=needsSource;source.Visible=needsSource&&input!=DeckInput.Page;
+            pageTarget.Visible=input==DeckInput.Page;pageTarget.TabStop=input==DeckInput.Page;
             source.ReadOnly=input==DeckInput.Shortcut;
-            source.TabStop=needsSource;
+            source.TabStop=needsSource&&input!=DeckInput.Page;
             browse.Visible=input==DeckInput.App||input==DeckInput.File||input==DeckInput.Folder||input==DeckInput.Script||input==DeckInput.Spooner;
             apps.Visible=input==DeckInput.App;
             detect.Visible=download.Visible=input==DeckInput.Spooner;
@@ -290,13 +305,14 @@ partial class Orbit {
                 case DeckInput.Script: field="Trusted local script";pickerText="Choose script…";help="Choose an existing .ps1, .cmd, or .bat. It will not run from this editor.";break;
                 case DeckInput.Shortcut: field="Keys to send";help="Select Record shortcut, then press your keys. Testing a shortcut is separate from recording it.";break;
                 case DeckInput.Spooner: field="Spooner Systems app";pickerText="Browse for Spooner…";help="Select an existing SpoonerSystems.exe from the extracted official package.";break;
+                case DeckInput.Page: field="Destination Deck page";help=pageTarget.SelectedIndex<0?"Choose a page to link to this button. Missing pages can be relinked here.":"The link follows this page when renamed or moved.";break;
                 case DeckInput.Preset: help="Windows supplies this destination. Nothing to browse for.";break;
             }
             current.Text=action==null?"Choose an action":action.Title;
             detail.Text=action==null?"Search or browse the action list to get started.":action.Detail;
             sourceLabel.Text=field;source.AccessibleName=field;source.AccessibleDescription=help;browse.Text=pickerText;
             setupHint.Text=help;setupHint.Visible=help!="";
-            save.Enabled=action!=null;
+            save.Enabled=action!=null&&(input!=DeckInput.Page||pageTarget.SelectedIndex>=0);
             if(action==null)Report("Choose an action to start.");else Report("");
             SyncImage(imageRow);
         }
@@ -321,6 +337,9 @@ partial class Orbit {
         void SaveButton(){
             recording=false;
             string target,error;
+            if(action!=null&&action.Input==DeckInput.Page&&owner.DeckNavigationTarget(source.Text)<0){
+                Report("Choose an existing Deck page.");pageTarget.Focus();return;
+            }
             if(!ValidateEditorInput(action,action!=null&&action.Input==DeckInput.Shortcut?recordedShortcut:source.Text,out target,out error)){
                 Report(error);
                 if(source.Visible)source.Focus();

@@ -26,7 +26,8 @@ partial class Orbit {
         var copied=source.Select(t=>{
             string encoded=t.Encode();
             if(encoded.Length>32768||(!string.IsNullOrEmpty(t.kind)&&!actions.Contains(t.kind))||
-                t.target.Any(char.IsControl)||t.icon.Any(char.IsControl))throw new InvalidDataException("Unsupported preset button data.");
+                t.target.Any(char.IsControl)||t.icon.Any(char.IsControl)||
+                (t.kind==DeckGoToPageAction&&!ValidDeckPageTarget(t.target)))throw new InvalidDataException("Unsupported preset button data.");
             return Tile.Decode(encoded);
         }).ToArray();
         if(copied.Length!=DeckPageSize)throw new InvalidDataException("Invalid preset page size.");

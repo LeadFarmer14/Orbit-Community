@@ -28,7 +28,7 @@ partial class Orbit {
     static bool SafePresetText(string value,int max){return value!=null&&value.Length<=max&&!value.Any(char.IsControl);}
     bool ValidPresetTileSchema(Tile t){
         return t!=null&&actions.Contains(t.kind)&&SafePresetText(t.label,26)&&SafePresetText(t.subtitle,26)&&
-            SafePresetText(t.target,16384)&&SafePresetText(t.icon,16384)&&Enum.IsDefined(typeof(TileAlignment),t.alignment)&&
+            SafePresetText(t.target,16384)&&(t.kind!=DeckGoToPageAction||ValidDeckPageTarget(t.target))&&SafePresetText(t.icon,16384)&&Enum.IsDefined(typeof(TileAlignment),t.alignment)&&
             (t.fontSize==0||t.fontSize>=9&&t.fontSize<=40)&&(!t.textColor.HasValue||(t.textColor.Value>>24)==-1);
     }
     bool PresetTargetAvailable(Tile t){
@@ -54,7 +54,7 @@ partial class Orbit {
         catch{return null;}finally{if(result!=IntPtr.Zero)Marshal.FreeCoTaskMem(result);}
     }
     IEnumerable<DeckButtonPreset> BuiltInDeckButtonPresets(){
-        foreach(string action in new[]{"Play / pause","Previous track","Next track","Mute","Volume down","Volume up","Clock","CPU load","GPU load","GPU temperature","Memory used","Live FPS","First drive free","Second drive free","Download speed","Upload speed"})
+        foreach(string action in new[]{"Play / pause","Previous track","Next track","Mute","Volume down","Volume up","Clock","CPU load","GPU load","GPU temperature","Memory used","Live FPS","First drive free","Second drive free","Download speed","Upload speed",DeckNextPageAction,DeckPreviousPageAction})
             yield return new DeckButtonPreset{Name=action,Tile=new Tile(action,action),BuiltIn=true};
         foreach(var tile in new[]{
             new Tile("Open file or app","Task Manager",Path.Combine(Environment.SystemDirectory,"Taskmgr.exe")),
