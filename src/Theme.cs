@@ -135,6 +135,7 @@ partial class Orbit {
         int height=(int)Math.Ceiling(width*174/256f);
         int x=UiMargin+(W>=1440?8:W>=1000?5:3);
         int y=HeaderTop+(HeaderHeight-height)/2;
+        if(FestiveTheme)y+=3; // Make a little room for the hat without moving the wordmarks.
         return new Rectangle(x,Math.Max(10,y),width,height);
     }
 

@@ -45,8 +45,16 @@ partial class Orbit {
     }
     Rectangle FestiveHatBounds(){
         var mark=BrandMarkBounds();
-        int width=W>=1440?45:W>=1000?35:29,height=W>=1440?31:W>=1000?25:21;
-        return new Rectangle(mark.Left-5,Math.Max(1,mark.Top-8),width,height);
+        // Match the Heritage circle, rather than the old narrow angular emblem.
+        // Its outline has a crown at normalized y=52.5 (drawing starts at y=42).
+        // The fur brim must touch that crown, never cross onto the lower orbit.
+        int width=Math.Max(18,(int)Math.Round(mark.Width*.58)),
+            height=Math.Max(12,(int)Math.Round(width*31.0/45));
+        double planetCenter=mark.Left+mark.Width/2.0;
+        double planetCrown=mark.Top+mark.Width*(52.5-42)/256.0;
+        int left=(int)Math.Round(planetCenter-width*24.5/45);
+        int top=Math.Max(1,(int)Math.Round(planetCrown+mark.Width*.06-height*29.0/31));
+        return new Rectangle(left,top,width,height);
     }
     static bool ShouldAdvanceFestive(bool festive,bool motion,bool visible){return festive&&motion&&visible;}
     void RefreshFestiveTimer(){
@@ -86,7 +94,7 @@ partial class Orbit {
             using(var shade=new SolidBrush(hatShade))
             using(var fur=new SolidBrush(hatFur))
             using(var shape=new GraphicsPath()){
-                // Lean left, with a floppy pom-pom. The brim sits above the ORBIT planet.
+                // Lean left, with a floppy pom-pom. The brim rests on the crown of the ORBIT planet.
                 shape.AddBezier(10,20,10,9,17,1,29,5);
                 shape.AddBezier(29,5,36,7,38,14,39,21);
                 shape.AddLine(39,21,10,20);shape.CloseFigure();

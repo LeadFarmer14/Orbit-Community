@@ -1600,6 +1600,16 @@ partial class Orbit {
             form.theme=FestiveAccent;form.ApplyOrbitPalette();
             foreach(int width in new[]{740,800,1120,1920,2560}){
                 form.ClientSize=new Size(width,550);
+                var mark=form.BrandMarkBounds();
+                var hat=form.FestiveHatBounds();
+                double crown=mark.Top+mark.Width*(52.5-42)/256.0;
+                double brimCenter=hat.Left+hat.Width*24.5/45.0;
+                double brimBottom=hat.Top+hat.Height*29/31.0;
+                Require(hat.Top>=1&&hat.Left>=mark.Left&&hat.Right<=mark.Right&&
+                    Math.Abs(brimCenter-(mark.Left+mark.Width/2.0))<=1.5&&
+                    brimBottom>=crown&&brimBottom<=crown+mark.Width*.15&&
+                    hat.Bottom<mark.Top+mark.Width*.34,
+                    "FESTIVE hat does not sit on the Heritage crown without hiding its orbital ring at "+width+".");
                 var strip=form.FestiveStripBounds();
                 Require(!strip.IsEmpty&&strip.X==form.UiMargin&&strip.Right<form.W&&strip.Height>=20&&
                     strip.Y>=form.HeaderTop+form.HeaderHeight&&strip.Bottom<=form.HeaderBottom,
