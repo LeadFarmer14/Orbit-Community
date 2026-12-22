@@ -94,7 +94,7 @@ partial class Orbit {
                 startupTimer.Stop();
                 var companionWindow=trackedWindow;
                 Hide();
-                if(companionWindow!=IntPtr.Zero)ShowWindowAsync(companionWindow,6);
+                if(OwnsWindow(companionWindow,companionPid))ShowWindowAsync(companionWindow,6);
                 if(!orbit.Visible)orbit.Show();
                 if(orbit.WindowState==FormWindowState.Minimized)orbit.WindowState=FormWindowState.Normal;
                 orbit.Activate();
@@ -163,7 +163,7 @@ partial class Orbit {
             GetWindowThreadProcessId(hwnd,out pid);
 
             var candidate=pid==(uint)companionPid&&IsMainSize(hwnd,false)?hwnd:
-                IsMainSize(trackedWindow,false)?trackedWindow:FindCompanionWindow(companionPid,false);
+                OwnsWindow(trackedWindow,companionPid)&&IsMainSize(trackedWindow,false)?trackedWindow:FindCompanionWindow(companionPid,false);
             trackedWindow=candidate;
             if(candidate!=IntPtr.Zero)hadWindow=true;
             if(candidate==IntPtr.Zero){if(Visible)Hide();return;}
@@ -230,11 +230,17 @@ partial class Orbit {
 
         public static IntPtr ForegroundWindow(){return GetForegroundWindow();}
 
-        public static void ActivateCompanion(IntPtr window) {
+        public static bool ActivateCompanion(IntPtr window,int processId) {
+            if(!OwnsWindow(window,processId))return false;
             bool passive=IsNonActivating(window);
             if(IsIconic(window))ShowWindowAsync(window,passive?4:9);
             if(passive)SetWindowPos(window,IntPtr.Zero,0,0,0,0,0x0013);
             else SetForegroundWindow(window);
+            return true;
+        }
+        static bool OwnsWindow(IntPtr hwnd,int processId){
+            uint pid;
+            return hwnd!=IntPtr.Zero&&GetWindowThreadProcessId(hwnd,out pid)!=0&&pid==(uint)processId;
         }
         static bool Frame(IntPtr hwnd,out NativeRect rect){
             rect=new NativeRect();
