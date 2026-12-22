@@ -33,6 +33,7 @@ partial class Orbit {
         CheckFestiveSettings();
         CheckSpoonerDetection();
         CheckSpoonerTaskSwitch();
+        CheckVersionBadge();
         using(var form=new Orbit()){
             form.FormBorderStyle=FormBorderStyle.None;
             form.ClientSize=new Size(1920,550);
@@ -48,6 +49,15 @@ partial class Orbit {
                 gpu=32+12*Math.Sin(i*.14)+3*Math.Cos(i*1.45),ram=11+i*.01,total=31.8});
             form.CreateControl();
             SaveVisual(form,output,"dashboard.png");
+            form.checkedVersion=OrbitVersionState.Current;
+            SaveVisual(form,output,"version-current.png");
+            form.checkedVersion=OrbitVersionState.Outdated;
+            form.orbitUpdate=new OrbitRelease{Tag="v0.4.3-beta",Digest=new string('c',64)};
+            SaveVisual(form,output,"version-outdated.png");
+            form.ClientSize=new Size(740,480);
+            SaveVisual(form,output,"version-outdated-compact.png");
+            form.ClientSize=new Size(1920,550);
+            form.checkedVersion=OrbitVersionState.NotChecked;form.orbitUpdate=null;
             form.deck=true;
             form.profiles=new[]{"Home"};
             form.tiles[6]=new Tile("CPU load","CPU load");
@@ -430,11 +440,9 @@ partial class Orbit {
                 if(size.Width==2560)Require(form.Columns==8,"The 2560 x 720 Deck must retain its 8 x 3 grid.");
                 form.deck=false;
                 var controls=Enumerable.Range(0,4).Select(form.HeaderButton).Concat(new[]{form.SettingsButton()}).ToArray();
-                Require(form.UpdateNotice().IsEmpty,"Update notice visible without a release.");
-                form.orbitUpdate=new OrbitRelease{Tag="test"};
-                var notice=form.UpdateNotice();
-                Require(size.Width!=2560||notice.Width>=142,"Missing wide update banner.");
-                Require(notice.IsEmpty||(notice.Left>controls[4].Right&&notice.Right<form.HeaderClockBounds().Left),"Update banner overlaps navigation.");
+                var badge=form.UpdateButton();
+                Require(badge.Width>=108&&badge.Left>form.HeaderClockBounds().Right&&
+                    form.HeaderClockBounds().Left>controls[4].Right,"Version badge/clock overlaps navigation.");
                 using(var canvas=new Bitmap(form.W,form.HeaderBottom))
                 using(var graphics=Graphics.FromImage(canvas))form.OnPaint(new PaintEventArgs(graphics,new Rectangle(0,0,form.W,form.HeaderBottom)));
                 form.HandleHeaderClick(controls[3].Location);
@@ -544,6 +552,62 @@ partial class Orbit {
         var windows=new Data{gpuSource="GPU • WINDOWS",gpuModel="Do not use"};
         Require(GpuHeading(nvidia).Contains("Example GPU")&&GpuHeading(windows)=="GPU  /  WINDOWS",
             "GPU name did not stay scoped to the actual telemetry provider.");
+    }
+
+    static void CheckVersionBadge(){
+        using(var form=new Orbit()){
+            form.checkOrbitUpdates=true;
+            form.checkedVersion=OrbitVersionState.NotChecked;
+            form.UpdateVersionBadge();
+            Require(!form.VersionBadgeActionable&&form.VersionBadgeText()=="NOT CHECKED",
+                "ORBIT marked itself current before checking.");
+            form.checkOrbitUpdates=false;
+            Require(form.VersionBadgeText()=="CHECKS OFF","Disabled checks were not explained.");
+            form.checkOrbitUpdates=true;
+            foreach(int width in new[]{740,800,1000,1120,1440,2560}){
+                form.ClientSize=new Size(width,720);
+                foreach(bool full in new[]{false,true}){
+                    form.full=full;form.LayoutVersionBadge();
+                    var r=form.UpdateButton();
+                    var clock=form.HeaderClockBounds();
+                    var nav=Enumerable.Range(0,4).Select(form.HeaderButton).Concat(new[]{form.SettingsButton()}).ToArray();
+                    Require(form.versionBadge.Bounds==r&&r.Width>=108&&r.Height>=43&&form.ClientRectangle.Contains(r)&&
+                        nav.All(button=>button.Width>=44&&!button.IntersectsWith(clock)&&!button.IntersectsWith(r)),
+                        "The version badge broke clock or touch navigation geometry.");
+                    foreach(OrbitVersionState state in new[]{OrbitVersionState.NotChecked,OrbitVersionState.Checking,
+                        OrbitVersionState.Unavailable,OrbitVersionState.Ahead,OrbitVersionState.Current,OrbitVersionState.Outdated}){
+                        form.checkedVersion=state;
+                        form.orbitUpdate=state==OrbitVersionState.Outdated?new OrbitRelease{Tag="v0.4.3-beta",Digest=new string('c',64)}:null;
+                        form.UpdateVersionBadge();
+                        Require(form.versionBadge.AccessibleName.Contains(installedVersionLabel)&&
+                            form.versionBadge.AccessibleName.Contains(form.VersionBadgeText())&&
+                            form.versionTip.GetToolTip(form.versionBadge)==form.versionBadge.AccessibleName,
+                            "The version/status was missing from accessibility or tooltip text.");
+                        bool actionable=state==OrbitVersionState.Outdated;
+                        Require(form.versionBadge.TabStop==actionable&&
+                            form.versionBadge.AccessibleRole==(actionable?AccessibleRole.PushButton:AccessibleRole.StaticText)&&
+                            (!actionable||form.versionBadge.AccessibleName.Contains("v0.4.3-beta")),
+                            "Only an update should expose the version badge as an actionable control.");
+                        int calls=0;
+                        form.InvokeVersionBadge(()=>calls++);
+                        Require(calls==(actionable?1:0),"The update confirmation callback was not correctly gated.");
+                        using(var canvas=new Bitmap(r.Width,r.Height))
+                        using(var graphics=Graphics.FromImage(canvas)){
+                            form.DrawVersionBadge(graphics,new Rectangle(Point.Empty,r.Size),false,false);
+                            Color expected=state==OrbitVersionState.Current?versionGreen:
+                                state==OrbitVersionState.Outdated?versionRed:form.dim;
+                            var pixel=canvas.GetPixel(13,(r.Height-34)/2+24);
+                            Require(pixel.ToArgb()==expected.ToArgb(),"The rendered dot did not reflect release status.");
+                            int labelWidth=TextRenderer.MeasureText(installedVersionLabel,form.VersionBadgeFont(r.Width<118?13:15),
+                                new Size(int.MaxValue,r.Height),TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;
+                            int statusWidth=TextRenderer.MeasureText(form.VersionBadgeText(),form.VersionBadgeFont(r.Width<118?10:11),
+                                new Size(int.MaxValue,r.Height),TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;
+                            Require(labelWidth<=r.Width-20&&statusWidth<=r.Width-27,"Badge version or state text clipped.");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     static void CheckSpoonerTaskSwitch(){

@@ -65,6 +65,22 @@ partial class Orbit {
         RequireUpdateSmoke(OrbitReopenArgs(2,true,DeckPageLimit-1)=="--display 2 --fullscreen --orbit-resume-deck "+(DeckPageLimit-1)+" ",
             "Updater lost the expanded Deck page or display arguments.");
 
+        var visibleVersion=ReadOrbitBuild("v0.4.2-beta");
+        var matching=SmokeRelease("v0.4.2-beta",true);
+        var newer=SmokeRelease("v0.4.3-beta",true);
+        RequireUpdateSmoke(OrbitVersionLabel(visibleVersion)=="v0.4.2-beta"&&
+            EvaluateOrbitChannel(new[]{matching},visibleVersion).State==OrbitVersionState.Current,
+            "Green current must require matching official release metadata.");
+        RequireUpdateSmoke(EvaluateOrbitChannel(new[]{matching,newer},visibleVersion).State==OrbitVersionState.Outdated&&
+            EvaluateOrbitChannel(new[]{matching,newer},visibleVersion).Offer.Tag=="v0.4.3-beta",
+            "Outdated did not identify the actual verified newer download.");
+        RequireUpdateSmoke(EvaluateOrbitChannel(new[]{SmokeRelease("v0.4.3-beta",true,false),matching},visibleVersion).State==
+            OrbitVersionState.Unavailable&&EvaluateOrbitChannel(null,visibleVersion).State==OrbitVersionState.Unavailable,
+            "A missing response or unpublished package appeared current.");
+        RequireUpdateSmoke(EvaluateOrbitChannel(new[]{SmokeRelease("v0.4.1-beta",true)},visibleVersion).State==
+            OrbitVersionState.Ahead&&EvaluateOrbitChannel(new[]{matching},ReadOrbitBuild("v0.4.2")).State==OrbitVersionState.Unavailable,
+            "Local ahead or unavailable stable channel mislabeled.");
+
         var previousPublic=ReadOrbitBuild("v0.2.1-beta.5");
         var transition=ParseOrbitRelease(SmokeRelease("v0.3.0-beta.1",true),previousPublic);
         RequireUpdateSmoke(transition!=null&&transition.Digest!=null&&transition.Build.Version.Equals(new Version(0,3,0,0)),

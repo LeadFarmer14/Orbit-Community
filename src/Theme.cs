@@ -61,7 +61,7 @@ partial class Orbit {
 
     Rectangle UpdateButton(){
         int right=full?FullControl(false).Left-HeaderGap:W-UiMargin;
-        int width=W>=1440?42:36;
+        int width=W>=1440?138:108;
         return new Rectangle(right-width,HeaderTop,width,HeaderHeight);
     }
 
@@ -69,44 +69,6 @@ partial class Orbit {
         int width=W>=1440?258:W>=1120?214:92;
         int right=UpdateButton().Left-11;
         return new Rectangle(right-width,HeaderTop,width,HeaderHeight);
-    }
-
-    Rectangle UpdateNotice(){
-        if(orbitUpdate==null)return Rectangle.Empty;
-        var clockArea=HeaderClockBounds();
-        int available=clockArea.Left-SettingsButton().Right-2*HeaderGap;
-        if(available<68)return Rectangle.Empty;
-        int width=Math.Min(166,available);
-        return new Rectangle(clockArea.Left-HeaderGap-width,HeaderTop+(HeaderHeight-32)/2,width,32);
-    }
-
-    void DrawUpdateWrench(){
-        if(orbitUpdate==null)return;
-        var notice=UpdateNotice();
-        if(paintClip.IntersectsWith(notice)){
-            Box(notice.X,notice.Y,notice.Width,notice.Height,gold);
-            HeaderText(notice.Width>=142?"UPDATE AVAILABLE":"UPDATE",notice,12,BackColor,true,TextFormatFlags.HorizontalCenter);
-        }
-        var r=UpdateButton();
-        if(!paintClip.IntersectsWith(r))return;
-        Box(r.X,r.Y,r.Width,r.Height,panel);
-        int x=r.X+(r.Width-18)/2,y=r.Y+(r.Height-18)/2;
-        if(notice.IsEmpty){
-            y=r.Y+3;
-            var badge=new Rectangle(r.X,r.Bottom-18,r.Width,18);
-            Box(badge.X,badge.Y,badge.Width,badge.Height,gold);
-            HeaderText("NEW",badge,10,BackColor,true,TextFormatFlags.HorizontalCenter);
-        }
-        using(var pen=new Pen(gold,2)){
-            pen.StartCap=pen.EndCap=LineCap.Round;
-            pen.LineJoin=LineJoin.Round;
-            g.DrawLines(pen,new[]{
-                new Point(x+1,y+15),new Point(x+8,y+8),new Point(x+8,y+4),
-                new Point(x+11,y+1),new Point(x+15,y+1),new Point(x+12,y+4),
-                new Point(x+14,y+6),new Point(x+17,y+3),new Point(x+17,y+7),
-                new Point(x+14,y+10),new Point(x+10,y+10),new Point(x+3,y+17),new Point(x+1,y+15)
-            });
-        }
     }
 
     void HeaderText(string value,Rectangle r,int size,Color color,bool bold,TextFormatFlags horizontal){
@@ -230,13 +192,14 @@ partial class Orbit {
 
     void DrawOrbitHeader(){
         DrawBrand();
-        DrawHeaderTab(0,"DASHBOARD",!deck);
+        DrawHeaderTab(0,HeaderButton(0).Width<67?"STATS":"DASHBOARD",!deck);
         DrawHeaderTab(1,"DECK",deck);
         DrawHeaderTab(2,HeaderButton(2).Width>=112?"SPOONER SYSTEMS":"SPOONER",false);
         DrawHeaderTab(3,editing?"DONE":deck||HeaderButton(3).Width<75?"EDIT":"EDIT DECK",editing);
         DrawSettingsGear();
         DrawHeaderClock();
-        DrawUpdateWrench();
+        var status=UpdateButton();
+        if(paintClip.IntersectsWith(status))DrawVersionBadge(g,status,false,false);
         if(full){
             var minimize=FullControl(false);var close=FullControl(true);
             if(paintClip.IntersectsWith(minimize))Center("−",minimize,18,dim);
@@ -245,7 +208,7 @@ partial class Orbit {
     }
 
     void HandleHeaderClick(Point point){
-        if(orbitUpdate!=null&&(UpdateButton().Contains(point)||UpdateNotice().Contains(point))){RunOrbitDialog(OfferOrbitUpdate);return;}
+        if(UpdateButton().Contains(point)){InvokeVersionBadge(OfferOrbitUpdate);return;}
         if(full&&FullControl(true).Contains(point)){Close();return;}
         if(full&&FullControl(false).Contains(point)){WindowState=FormWindowState.Minimized;return;}
         if(HeaderButton(0).Contains(point)||HeaderButton(1).Contains(point)){

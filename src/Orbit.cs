@@ -70,6 +70,7 @@ partial class Orbit {
         LoadSources();
         LoadFpsSettings();
         InitDeck();
+        InitializeVersionBadge();
         KeyDown+=(s,e)=>{
             if(e.KeyCode==Keys.F11)ToggleFull();
             if(e.KeyCode==Keys.Escape){
@@ -170,6 +171,7 @@ partial class Orbit {
             Bounds=window;
         }
         full=!full;
+        LayoutVersionBadge();
     }
 
     void RunOrbitDialog(Action show){
@@ -199,8 +201,7 @@ partial class Orbit {
             var fill=new CheckBox{Text="Full screen (F11)",Left=20,Top=158,Width=480,Checked=full};
             var updates=new CheckBox{Text="Check GitHub for Orbit updates",Left=20,Top=191,Width=350,Checked=checkOrbitUpdates};
             var checkNow=new Button{Text="Check now",BackColor=line,Left=390,Top=183,Width=135,Height=32};
-            var checkStatus=new Label{Text="Installed build: "+orbitVersion.ToString(3)+
-                installedOrbitBuild.ChannelSuffix,
+            var checkStatus=new Label{Text="Installed build: "+OrbitVersionLabel(installedOrbitBuild),
                 ForeColor=dim,Left=20,Top=215,Width=505,Height=20};
             checkNow.Click+=(s,e)=>{
                 checkStatus.Text="Checking GitHub…";
@@ -225,6 +226,9 @@ partial class Orbit {
             routerPing=ping.Checked;interval=slow.Checked?2000:1000;theme=color.SelectedIndex;ApplyOrbitPalette();
             if(checkOrbitUpdates!=updates.Checked){
                 checkOrbitUpdates=updates.Checked;orbitUpdate=null;nextOrbitCheck=DateTime.MinValue;
+                orbitCheckGeneration++;
+                checkedVersion=OrbitVersionState.NotChecked;
+                UpdateVersionBadge();
                 CheckForOrbitUpdate();
             }
             try{

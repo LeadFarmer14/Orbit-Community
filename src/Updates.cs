@@ -25,10 +25,20 @@ partial class Orbit {
     const int MaxArchive = 64*1024*1024;
     static readonly Version orbitVersion=typeof(Orbit).Assembly.GetName().Version;
     static readonly OrbitBuild installedOrbitBuild=GetInstalledOrbitBuild();
+    static readonly string installedVersionLabel=OrbitVersionLabel(installedOrbitBuild);
     bool checkOrbitUpdates=true,orbitCheckRunning,orbitInstalling;
     DateTime nextOrbitCheck=DateTime.MinValue;
     OrbitRelease orbitUpdate;
+    OrbitVersionState checkedVersion;
+    int orbitCheckGeneration;
     Action applyOrbitUpdate;
+
+    enum OrbitVersionState { NotChecked, Checking, Current, Outdated, Unavailable, Ahead, Disabled }
+
+    sealed class OrbitChannelCheck {
+        public OrbitVersionState State;
+        public OrbitRelease Offer;
+    }
 
     [DataContract] sealed class ReleaseReply {
         [DataMember(Name="tag_name")] public string Tag {get;set;}
@@ -84,11 +94,14 @@ partial class Orbit {
         return build!=null&&build.Version.Equals(orbitVersion)?build:new OrbitBuild{Version=orbitVersion};
     }
 
-    static OrbitRelease ParseOrbitRelease(ReleaseReply reply,OrbitBuild installed){
+    static string OrbitVersionLabel(OrbitBuild build){
+        return "v"+build.Version.ToString(build.Version.Revision!=0?4:3)+build.ChannelSuffix;
+    }
+
+    static OrbitRelease ReadOrbitRelease(ReleaseReply reply,OrbitBuild installed){
         if(reply==null||reply.Draft)return null;
         var build=ReadOrbitBuild(reply.Tag);
-        if(build==null||reply.Prerelease!=(build.Beta!=0)||(installed.Beta==0&&build.Beta!=0)||
-            build.CompareTo(installed)<=0)return null;
+        if(build==null||reply.Prerelease!=(build.Beta!=0)||(installed.Beta==0&&build.Beta!=0))return null;
         var release=new OrbitRelease{Tag=reply.Tag,Build=build};
         var assets=(reply.Assets??new ReleaseAsset[0]).Where(a=>a!=null&&a.Name==OrbitZip).Take(2).ToArray();
         if(assets.Length==1){
@@ -103,15 +116,35 @@ partial class Orbit {
         return release;
     }
 
+    static OrbitRelease ParseOrbitRelease(ReleaseReply reply,OrbitBuild installed){
+        var release=ReadOrbitRelease(reply,installed);
+        return release!=null&&release.Build.CompareTo(installed)>0?release:null;
+    }
+
     static OrbitRelease SelectOrbitRelease(ReleaseReply[] list,OrbitBuild installed){
-        if(list==null)return null;
-        OrbitRelease selected=null;
-        foreach(var reply in list.Take(20)){
-            var release=ParseOrbitRelease(reply,installed);
-            if(release==null||release.Digest==null)continue;
-            if(selected==null||release.Build.CompareTo(selected.Build)>0)selected=release;
+        return EvaluateOrbitChannel(list,installed).Offer;
+    }
+
+    static OrbitChannelCheck EvaluateOrbitChannel(ReleaseReply[] list,OrbitBuild installed){
+        OrbitRelease latest=null,offer=null;
+        bool exact=false;
+        foreach(var reply in (list??new ReleaseReply[0]).Take(20)){
+            var release=ReadOrbitRelease(reply,installed);
+            if(release==null)continue;
+            if(latest==null||release.Build.CompareTo(latest.Build)>0)latest=release;
+            if(release.Digest==null)continue;
+            int order=release.Build.CompareTo(installed);
+            if(order>0&&(offer==null||release.Build.CompareTo(offer.Build)>0))offer=release;
+            // This compares release labels, not local executable provenance.
+            if(order==0&&"v"+release.Tag.TrimStart('v')==OrbitVersionLabel(installed))exact=true;
         }
-        return selected;
+        return new OrbitChannelCheck{
+            Offer=offer,
+            State=offer!=null?OrbitVersionState.Outdated:
+                latest==null?OrbitVersionState.Unavailable:
+                latest.Build.CompareTo(installed)<0?OrbitVersionState.Ahead:
+                latest.Build.CompareTo(installed)==0&&exact?OrbitVersionState.Current:OrbitVersionState.Unavailable
+        };
     }
 
     static HttpWebRequest OrbitRequest(Uri uri,int timeout){
@@ -139,7 +172,7 @@ partial class Orbit {
         return total;
     }
 
-    static OrbitRelease FetchOrbitRelease(){
+    static OrbitChannelCheck FetchOrbitRelease(){
         bool beta=installedOrbitBuild.Beta!=0;
         var req=OrbitRequest(new Uri(beta?OrbitBetaApi:OrbitApi),6000);
         req.Accept="application/vnd.github+json";
@@ -150,8 +183,7 @@ partial class Orbit {
             CopyLimited(source,bytes,beta?1024*1024:256*1024);bytes.Position=0;
             var serializer=new DataContractJsonSerializer(beta?typeof(ReleaseReply[]):typeof(ReleaseReply));
             var reply=serializer.ReadObject(bytes);
-            return beta?SelectOrbitRelease((ReleaseReply[])reply,installedOrbitBuild):
-                ParseOrbitRelease((ReleaseReply)reply,installedOrbitBuild);
+            return EvaluateOrbitChannel(beta?(ReleaseReply[])reply:new[]{(ReleaseReply)reply},installedOrbitBuild);
         }
     }
 
@@ -165,12 +197,14 @@ partial class Orbit {
             return;
         }
         orbitCheckRunning=true;
+        checkedVersion=OrbitVersionState.Checking;
+        UpdateVersionBadge();
         nextOrbitCheck=DateTime.UtcNow.AddHours(6);
+        int generation=orbitCheckGeneration;
         ThreadPool.QueueUserWorkItem(_=>{
-            OrbitRelease release=null;
-            bool completed=false;
+            OrbitChannelCheck result=null;
             string failure="Could not check GitHub. Try again shortly.";
-            try{release=FetchOrbitRelease();completed=true;}
+            try{result=FetchOrbitRelease();}
             catch(WebException ex){
                 if(ex.Status==WebExceptionStatus.SecureChannelFailure||ex.Status==WebExceptionStatus.TrustFailure)
                     failure="GitHub secure connection failed.";
@@ -179,12 +213,17 @@ partial class Orbit {
             try{
                 BeginInvoke((Action)(()=>{
                     orbitCheckRunning=false;
-                    if(!completed)nextOrbitCheck=DateTime.UtcNow.AddMinutes(15);
-                    if((checkOrbitUpdates||feedback!=null)&&completed)orbitUpdate=release;
+                    if(generation!=orbitCheckGeneration){
+                        if(feedback!=null)feedback("Update-check preferences changed.");
+                        CheckForOrbitUpdate();
+                        return;
+                    }
+                    if(result==null)nextOrbitCheck=DateTime.UtcNow.AddMinutes(15);
+                    orbitUpdate=result==null?null:result.Offer;
+                    checkedVersion=result==null?OrbitVersionState.Unavailable:result.State;
+                    UpdateVersionBadge();
                     if(feedback!=null)
-                        feedback(!completed?failure:release==null?
-                            "No newer build is available.":"Update available: "+release.Tag+". Use the gold wrench.");
-                    Invalidate();
+                        feedback(result==null?failure:VersionBadgeDescription());
                 }));
             }catch(InvalidOperationException){}
         });
