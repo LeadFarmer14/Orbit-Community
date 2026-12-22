@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 partial class Orbit {
     const int DeckPageSize=24,DeckPageLimit=24,DeckNameLimit=12;
-    const string DeckMagic="OrbitCommunity Deck 2";
+    const string DeckMagic="OrbitCommunity Deck 3",LegacyDeckMagic="OrbitCommunity Deck 2";
     string[] profiles={"Home"};
     readonly string[] legacyProfiles={"Home","Page 2","Page 3"};
 
@@ -22,6 +22,11 @@ partial class Orbit {
     void LoadDeckLayout(){
         if(File.Exists(config)){
             ReadDeckPages(File.ReadAllLines(config));
+            return;
+        }
+        string previous=Path.Combine(Path.GetDirectoryName(config),"deck-pages-v2.txt");
+        if(File.Exists(previous)){
+            ReadDeckPages(File.ReadAllLines(previous));
             return;
         }
         string old=Path.Combine(Path.GetDirectoryName(config),"deck-v1.txt");
@@ -47,7 +52,7 @@ partial class Orbit {
 
     void ReadDeckPages(string[] lines){
         int count;
-        if(lines.Length<2||lines[0]!=DeckMagic||!int.TryParse(lines[1],out count)||count<1||count>DeckPageLimit||
+        if(lines.Length<2||(lines[0]!=DeckMagic&&lines[0]!=LegacyDeckMagic)||!int.TryParse(lines[1],out count)||count<1||count>DeckPageLimit||
             lines.Length!=2+count*(DeckPageSize+1))throw new InvalidDataException();
         var names=new string[count];
         var restored=new Tile[count*DeckPageSize];

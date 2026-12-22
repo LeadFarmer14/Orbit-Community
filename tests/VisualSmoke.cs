@@ -19,6 +19,7 @@ partial class Orbit {
         Directory.CreateDirectory(output);
         CheckRuntimeWork();
         CheckDeckPages();
+        CheckDeckAppearance();
         CheckHardwareIdentity();
         CheckSpoonerDetection();
         using(var form=new Orbit()){
@@ -48,6 +49,12 @@ partial class Orbit {
             SaveVisual(form,output,"dashboard-compact.png");
             form.deck=true;
             SaveVisual(form,output,"deck-compact.png");
+            form.ClientSize=new Size(2560,720);
+            form.tiles[0].alignment=TileAlignment.Top;
+            form.tiles[0].subtitle="Media";
+            form.tiles[1].alignment=TileAlignment.Center;
+            form.tiles[2].textColor=Color.PaleTurquoise.ToArgb();
+            SaveVisual(form,output,"deck-2560x720.png");
         }
     }
 
@@ -179,13 +186,73 @@ partial class Orbit {
                 Require(form.readPlan.Mask==Reading.Cpu,"Restoring did not resume the widget.");
                 form.bank=0;form.RefreshWork();
                 Require(form.readPlan.Mask==Reading.None,"Changing to a launcher page did not pause the collector.");
-                var retained=new Bitmap(8,8);
-                form.tiles[0].icon="active-icon.png";
-                form.images["active-icon.png"]=retained;
-                form.images["old-icon.png"]=new Bitmap(8,8);
-                form.PruneImages();
-                Require(form.images.Count==1&&form.images["active-icon.png"]==retained,"Unused Deck icons were not evicted.");
+                CheckDeckGif(form);
+
             }finally{form.Close();}
+        }
+    }
+
+    static void CheckDeckGif(Orbit form){
+        string temp=Path.Combine(Path.GetTempPath(),"OrbitGifSmoke-"+Guid.NewGuid().ToString("N")+".gif");
+        try{
+            File.WriteAllBytes(temp,new byte[]{0x47,0x49,0x46,0x38,0x39,0x61,0x01,0x00,0x01,0x00,0x80,0x00,0x00,0xff,0x00,0x00,0x00,0x00,0xff,0x21,0xff,0x0b,0x4e,0x45,0x54,0x53,0x43,0x41,0x50,0x45,0x32,0x2e,0x30,0x03,0x01,0x00,0x00,0x00,0x21,0xf9,0x04,0x04,0x04,0x00,0x00,0x00,0x2c,0x00,0x00,0x00,0x00,0x01,0x00,0x01,0x00,0x00,0x02,0x02,0x44,0x01,0x00,0x21,0xf9,0x04,0x04,0x06,0x00,0x00,0x00,0x2c,0x00,0x00,0x00,0x00,0x01,0x00,0x01,0x00,0x00,0x02,0x02,0x4c,0x01,0x00,0x3b});
+            using(var probe=ReadDeckArt(temp,DeckArtBudget)){
+                Require(probe!=null&&probe.IsMoving&&probe.Delays.Length==2,"A two-frame GIF did not decode.");
+                var frame=probe.Frame;probe.Advance(50);
+                Require(probe.Frame!=frame&&probe.Next>50,"GIF frame did not advance or preserve its delay.");
+            }
+            using(var still=ReadDeckArt(temp,DeckArtBudget,false))
+                Require(still!=null&&!still.IsMoving,"Per-tile still mode must use the first frame only.");
+            using(var still=ReadDeckArt(temp,6))
+                Require(still!=null&&!still.IsMoving,"GIFs above the budget must use the first frame when it fits.");
+            form.tiles[0]=new Tile("Website","Example","https://example.com",temp);
+            form.InvalidateDeckMedia();form.RefreshWork();
+            var wait=System.Diagnostics.Stopwatch.StartNew();
+            while(form.FindDeckArt(form.tiles[0])==null&&wait.ElapsedMilliseconds<7500){
+                Application.DoEvents();System.Threading.Thread.Sleep(20);form.RefreshWork();
+            }
+            Require(form.deckAnimationTimer!=null&&form.deckAnimationTimer.Enabled,
+                "The visible Deck did not schedule its GIF.");
+            form.RunOrbitDialog(()=>{
+                Require(!form.deckAnimationTimer.Enabled,"An open dialog did not pause the GIF timer.");
+            });
+            Require(form.deckAnimationTimer.Enabled,"Closing the dialog did not resume its GIF.");
+            form.WindowState=FormWindowState.Minimized;form.RefreshWork();
+            Require(!form.deckAnimationTimer.Enabled&&form.visibleMedia==null,
+                "Minimizing did not stop animation and release the active artwork.");
+            form.WindowState=FormWindowState.Normal;form.deck=false;form.RefreshWork();
+            Require(!form.deckAnimationTimer.Enabled&&form.visibleMedia==null,
+                "Dashboard must not retain Deck animation.");
+        }finally{File.Delete(temp);}
+    }
+
+    static void CheckDeckAppearance(){
+        Func<string[],string> legacyTile=args=>string.Join("|",args.Select(x=>Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(x))));
+        var legacy=Tile.Decode(legacyTile(new[]{"Website","Example","https://example.com",""}));
+        Require(legacy.alignment==TileAlignment.Bottom&&legacy.fontSize==0&&legacy.animateGif,"Legacy tile defaults changed.");
+        legacy.alignment=TileAlignment.Top;legacy.fontSize=23;legacy.subtitle="Launch";
+        legacy.textColor=Color.MediumAquamarine.ToArgb();legacy.animateGif=false;
+        var restored=Tile.Decode(legacy.Encode());
+        Require(restored.alignment==TileAlignment.Top&&restored.fontSize==23&&restored.subtitle=="Launch"&&
+            restored.textColor==legacy.textColor&&!restored.animateGif,"Tile appearance did not round trip.");
+        using(var form=new Orbit()){
+            var lines=new[]{LegacyDeckMagic,"1",Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("Home"))}
+                .Concat(Enumerable.Repeat(legacyTile(new[]{"Website","Example","https://example.com",""}),DeckPageSize)).ToArray();
+            form.ReadDeckPages(lines);
+            Require(form.tiles[0].label=="Example"&&form.EncodeDeckPages().First()==DeckMagic,"Deck v2 did not migrate to v3.");
+            foreach(var size in new[]{new Size(740,480),new Size(1280,720),new Size(2560,720)}){
+                form.ClientSize=size;
+                if(size.Width==2560)Require(form.Columns==8,"The 2560 x 720 Deck must retain its 8 x 3 grid.");
+                var cells=Enumerable.Range(0,DeckPageSize).Select(form.Cell).ToArray();
+                Require(cells.All(x=>x.Width>=60&&x.Height>=48&&x.Y>=form.HeaderBottom&&x.Bottom<=size.Height-form.FooterHeight),
+                    "The Deck has a clipped or too-small touch target.");
+                for(int i=0;i<cells.Length;i++)for(int j=i+1;j<cells.Length;j++)
+                    Require(!cells[i].IntersectsWith(cells[j]),"Deck touch targets overlap.");
+                var layout=MeasureTile(cells[0],restored,false);
+                Require(layout.Title.Bottom<=layout.Art.Top&&layout.Second.Top>=layout.Art.Bottom,"Edge labels overlap artwork.");
+                var fit=ContainImage(layout.Art,new Size(60,30));
+                Require(layout.Art.Contains(fit)&&Math.Abs(fit.Width-2*fit.Height)<=1,"Artwork was stretched.");
+            }
         }
     }
 

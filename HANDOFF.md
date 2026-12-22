@@ -5,7 +5,7 @@ Read [README.md](README.md), then check the current Git commit and latest releas
 ## Project map
 
 - [Orbit.cs](src/Orbit.cs) contains the Windows Forms shell, dashboard, display selection, and preferences.
-- [Deck.cs](src/Deck.cs) contains the button grid, editor, persistence, launch actions, and widgets.
+- [Deck.cs](src/Deck.cs) contains the button grid, editor, persistence, launch actions, and widgets. [DeckAppearance.cs](src/DeckAppearance.cs) edits label styling; [DeckArt.cs](src/DeckArt.cs) loads bounded artwork for the visible page and stops GIF rendering when inactive.
 - [Metrics.cs](src/Metrics.cs) reads Windows, NVIDIA, and optional frame metrics.
 - [Sources.cs](src/Sources.cs) contains data source selection and Windows GPU polling.
 - [Spooner.cs](src/Spooner.cs) contains the optional Spooner Systems Deck launcher and local file lookup.
@@ -19,6 +19,7 @@ Read [README.md](README.md), then check the current Git commit and latest releas
 - Check a standard window and a wide secondary screen.
 - Confirm dashboard values update with Windows data sources. Test with GPU telemetry disabled and without PresentMon.
 - Add and rename Deck pages, change and rearrange buttons, then restart and check the saved layout. Verify migration preserves named and populated legacy pages, and verify footer overflow at the minimum window size.
+- At 2560 × 720 verify all 24 Deck targets and the 8 × 3 grid. At normal/minimum sizes verify touch targets, long labels, alignment, second labels, and large aspect-fit artwork. With a local GIF, switch pages, open and close the editor, minimize/restore, and exit; verify the animation stops whenever the Deck is inactive. Test migration from both legacy formats without changing their files.
 - Test the Spooner Systems Deck action with no package, one detected copy, multiple copies, and a manually selected copy. Move the selected package, then check the missing-file prompt and recovery through Edit. Confirm launch from an extraction path with spaces on Windows x64. Tap the Orbit-owned Return button; confirm the companion remains running, the control goes away, and Orbit resumes on its selected display. Use Alt+Tab to switch back and confirm the Return button hides, then switch to Spooner and check it reappears at the bottom. Test normal and fullscreen setups, including Spooner's deliberately nonactivating tool window, and multiple installed versions. An in-place updated package may retain an older folder name; prefer its VERSION file.
 - For update tests, use a disposable writable copy with an older version, and check the badge, failed download, read-only directory, restart in full screen and on Deck, and preservation of local settings. Use the official stable release asset `Orbit-Community-win-x64.zip` with `Orbit.exe` at the ZIP root. Match `AssemblyVersion` to the release tag and confirm GitHub provides the asset digest.
 - Review all staged files and release archive entries. Keep local preferences, personalized layouts, screenshots, paths, private project references, logs, and third-party binaries out of public artifacts.
