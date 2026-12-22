@@ -66,7 +66,7 @@ partial class Orbit {
     }
 
     Rectangle HeaderClockBounds(){
-        int width=W>=1440?272:W>=1120?226:92;
+        int width=W>=1440?292:W>=1120?226:92;
         int right=UpdateButton().Left-11;
         return new Rectangle(right-width,HeaderTop,width,HeaderHeight);
     }
@@ -178,7 +178,7 @@ partial class Orbit {
     Rectangle HeaderTimePart(){
         var r=HeaderClockBounds();
         if(W>=1120){
-            int width=W>=1440?112:89;
+            int width=W>=1440?116:89;
             return new Rectangle(r.Right-width,r.Top,width,r.Height);
         }
         return new Rectangle(r.X,r.Top+18,r.Width,23);

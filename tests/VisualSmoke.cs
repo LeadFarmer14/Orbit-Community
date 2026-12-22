@@ -373,11 +373,13 @@ partial class Orbit {
                 using(var tf=new Font("Segoe UI",form.HeaderTimeSize,FontStyle.Bold,GraphicsUnit.Pixel)){
                     const TextFormatFlags flags=TextFormatFlags.NoPadding|TextFormatFlags.SingleLine;
                     var bounds=new Size(int.MaxValue,100);
-                    Require(TextRenderer.MeasureText("WED SEP 30",df,bounds,flags).Width<=date.Width&&
-                        TextRenderer.MeasureText("23:59:59",tf,bounds,flags).Width<=time.Width&&
+                    int dateWidth=TextRenderer.MeasureText("WED SEP 30",df,bounds,flags).Width;
+                    int timeWidth=TextRenderer.MeasureText("23:59:59",tf,bounds,flags).Width;
+                    Require(dateWidth<=date.Width&&timeWidth<=time.Width&&
                         !date.IntersectsWith(time)&&!time.IntersectsWith(form.UpdateButton())&&
                         !date.IntersectsWith(form.SettingsButton()),
-                        "The bigger date/seconds clipped or overlapped neighboring controls at "+width+".");
+                        "The clock did not fit at "+width+": date "+dateWidth+"/"+date.Width+", time "+
+                        timeWidth+"/"+time.Width+"; bounds "+date+" / "+time+" / "+form.UpdateButton()+" / "+form.SettingsButton());
                 }
                 form.deck=true;
                 Require(date==form.HeaderDatePart()&&time==form.HeaderTimePart(),"Switching pages moved the clock or date.");
