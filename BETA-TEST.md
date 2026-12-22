@@ -4,7 +4,7 @@ Orbit Community is a portable Windows dashboard and touchscreen Deck. It is an i
 
 ## Install the beta
 
-1. On the [official beta release](https://github.com/LeadFarmer14/Orbit-Community/releases/tag/v0.4.2-beta), use **Manual Windows download** for **ORBIT-App-win-x64.zip**. If the manual asset is not listed, **Orbit-Community-win-x64.zip** still works. The automatically generated source archives do not contain the app.
+1. On the [official beta release](https://github.com/LeadFarmer14/Orbit-Community/releases/tag/v0.5.0-beta), use **Manual Windows download** for **ORBIT-App-win-x64.zip**. If the manual asset is not listed, **Orbit-Community-win-x64.zip** still works. The automatically generated source archives do not contain the app.
 2. On **64-bit Windows with .NET Framework 4.8 or newer**, extract the ZIP to a local folder you can write to, such as Documents. Open **ORBIT App → Orbit.exe** (or `Orbit.exe` in the folder where you extracted the flat ZIP), not from inside the archive. The beta is unsigned; check that the ZIP came from the repository linked above before running it.
 3. Use the **settings gear** to choose a display, accent, and data sources. **F11** toggles full screen. On Deck, tap **Edit** to reveal **+ Add** on empty tiles and drag tiles to reorder. Use the footer **+** to add a page. Use **Edit → Rename** to rename a page.
 
@@ -22,7 +22,7 @@ For an optional companion, download [Spooner Systems from CitizenSpooner](https:
 - Open Spooner Systems and tap Orbit’s **Return to Orbit** button. Confirm Spooner stays open and Orbit comes forward.
 - If coming from the original beta, install this beta manually once. In-app update prompts are for newer published builds, not ordinary Git commits.
 - If you use Spooner Systems, try detection and selecting a custom location. Orbit should still run when Spooner Systems is not installed.
-- The gold wrench offers newer published builds on your channel. The beta can find new betas and stable releases; stable builds do not switch to the beta channel. Orbit never installs an update without your approval.
+- The header shows the installed version. Select the red **OUTDATED** badge to review a newer build on your channel; the previous beta uses a gold wrench. The beta can find new betas and stable releases; stable builds do not switch to the beta channel. Orbit never installs an update without your approval.
 
 ## Send feedback
 
