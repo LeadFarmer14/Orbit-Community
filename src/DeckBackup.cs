@@ -219,8 +219,12 @@ partial class Orbit {
             var root=Path.GetPathRoot(path);
             if(new DriveInfo(root).DriveType==DriveType.Network)return false;
             // Avoid following junctions/symlinks or probing redirected directories.
-            for(string cursor=path;cursor!=root&&!string.IsNullOrEmpty(cursor);cursor=Path.GetDirectoryName(cursor))
+            if((File.GetAttributes(root)&FileAttributes.ReparsePoint)!=0)return false;
+            string cursor=root;
+            foreach(string part in path.Substring(root.Length).Split(new[]{'\\'},StringSplitOptions.RemoveEmptyEntries)){
+                cursor=Path.Combine(cursor,part);
                 if((File.GetAttributes(cursor)&FileAttributes.ReparsePoint)!=0)return false;
+            }
             return directory?Directory.Exists(path):File.Exists(path);
         }catch{return false;}
     }
