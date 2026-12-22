@@ -333,7 +333,8 @@ partial class Orbit {
         NetworkCard(net);
         StorageCard(new Rectangle(net.Right+gap,y,width-half-gap,lower));
         if(paintClip.Bottom<=H-FooterHeight)return;
-        Center(fpsText,new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight),W>=1440?24:19,gold);
+        Center(fpsText,new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight-17),W>=1440?24:19,gold);
+        Center(FpsCaption(),new Rectangle(W/2-130,H-23,260,19),11,dim);
         UiText(full?"ESC  /  EXIT FULL SCREEN":"F11  /  FULL SCREEN",
             new Rectangle(W/2+135,H-FooterHeight,Math.Max(0,W/2-135-margin),FooterHeight),13,dim,true,true);
     }

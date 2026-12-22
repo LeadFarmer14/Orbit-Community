@@ -11,6 +11,7 @@ static class OrbitVisualSmoke {
 
 partial class Orbit {
     public static void RunVisualSmoke(string[] args){
+        CheckFpsSetup();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         string output=args.Length>0?args[0]:"preview";
@@ -51,6 +52,41 @@ partial class Orbit {
     static void Require(bool condition,string message){
         if(!condition)throw new InvalidOperationException(message);
     }
+    static void CheckFpsSetup(){
+        var fresh=ParseFpsSettings(new[]{"legacy-setting"});
+        Require(!fresh.Enabled&&fresh.Foreground&&fresh.Tool=="","Legacy config silently opted into FPS capture.");
+        string tool=Path.Combine(Path.GetPathRoot(Path.GetTempPath()),"OrbitSmoke","PresentMon-2.6.1-x64.exe");
+        var enabled=new FpsConfig{Enabled=true,Foreground=false,Tool=tool,Digest=new string('a',64),Apps=new[]{"Game.exe"}};
+        var persisted=ParseFpsSettings(WriteFpsSettings(enabled));
+        Require(persisted.Enabled&&!persisted.Foreground&&persisted.Tool==tool&&persisted.Apps.Length==1,"FPS choices did not persist.");
+        var noApproval=WriteFpsSettings(enabled);noApproval[4]="";
+        Require(!ParseFpsSettings(noApproval).Enabled,"Unapproved provider could auto-launch.");
+        Require(NormalizeFpsApps(new[]{@"..\Game.exe",@"\\host\Game.exe","GAME.exe","game.exe","not-an-exe"}).Length==1,
+            "App selection did not constrain executable basenames or remove duplicates.");
+        Require(!EligibleFrameName("explorer.exe")&&!EligibleFrameName("Orbit.exe")&&EligibleFrameName("Game.exe"),"System shell was eligible.");
+        var game=new FrameApp(123,"game.exe","Game",IntPtr.Zero);
+        var other=new FrameApp(234,"editor.exe","Editor",IntPtr.Zero);
+        Require(ChooseFrameApp(persisted,other,null,new[]{game,other})==game&&
+            ChooseFrameApp(persisted,other,game,new FrameApp[0])==game&&
+            ChooseFrameApp(persisted,other,null,new[]{other})==null,"Selected app target did not start, retain, or stop safely.");
+        persisted.Foreground=true;
+        Require(ChooseFrameApp(persisted,other,game,new[]{game})==other,"Foreground mode retained the wrong PID.");
+        int pid,chain,time;
+        Require(TryFrameHeader(CsvFrameFields("CPUStartQPCTime,Application,SwapChainAddress,ProcessID"),out pid,out chain,out time),
+            "Known PresentMon 2.x CSV schema was not accepted.");
+        var first=ReadFrameFields(CsvFrameFields("1000,\"Game, Test.exe\",foo,123"),pid,chain,time,123);
+        var second=ReadFrameFields(CsvFrameFields("1200,Game.exe,foo,123"),pid,chain,time,123);
+        var third=ReadFrameFields(CsvFrameFields("1400,Game.exe,foo,123"),pid,chain,time,123);
+        Require(first!=null&&second!=null&&third!=null&&FrameRate(new[]{first,second,third})==5,
+            "FPS was not calculated from millisecond timestamps.");
+        Require(ReadFrameFields(CsvFrameFields("1500,Other.exe,foo,456"),pid,chain,time,123)==null&&
+            ReadFrameFields(CsvFrameFields("NaN,Game.exe,foo,123"),pid,chain,time,123)==null,
+            "Unrelated or malformed frames were accepted.");
+        string args=CaptureArguments(123);
+        Require(args.Contains("--process_id 123")&&args.Contains("--no_track_gpu")&&args.Contains("--no_track_input")&&
+            args.Contains("--no_track_display")&&!args.Contains("--restart_as_admin"),"Capture arguments were not scoped to one to PID.");
+    }
+
     static void CheckRuntimeWork(){
         using(var form=new Orbit()){
             form.deck=true;form.bank=0;form.checkOrbitUpdates=false;form.gpuMode=3;

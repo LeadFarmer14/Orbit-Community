@@ -91,7 +91,7 @@ partial class Orbit : Form {
   if(!runtimeStarted||closing)return;
   bool shown=RenderingVisible;
   Reading needed=NeededReadings(shown);
-  SetFrameDemand(Has(needed,Reading.Fps)?frameTool:"");
+  UpdateFrameVisibility(Has(needed,Reading.Fps));
   Reading mask=needed&~Reading.Fps;
   if(gpuMode==3)mask&=~(Reading.Gpu|Reading.Temperature|Reading.GpuDetails);
   else if(gpuMode==1)mask&=~(Reading.Temperature|Reading.GpuDetails);
@@ -116,9 +116,9 @@ partial class Orbit : Form {
     d=latest.Data;
     if(!deck){history.Add(d);if(history.Count>60)history.RemoveAt(0);}
    }
-   string oldFps=fpsText;
-   if(frameRunning)UpdateFrames();else fpsText="— FPS";
-   bool fpsChanged=fpsText!=oldFps;
+   string oldFps=fpsText,oldFrameDetail=frameDetail;
+   UpdateFrames();
+   bool fpsChanged=fpsText!=oldFps||frameDetail!=oldFrameDetail;
    Invalidate(HeaderClockBounds());
    if(!deck){
     if(sampled)Invalidate(new Rectangle(0,HeaderBottom,W,Math.Max(0,H-HeaderBottom-FooterHeight)));
