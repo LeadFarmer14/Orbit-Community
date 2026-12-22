@@ -1802,7 +1802,7 @@ partial class Orbit {
                 var mark=form.BrandMarkBounds();
                 Require(mark.X>=form.UiMargin+3&&mark.Y>=10&&form.HeaderBottom-mark.Bottom>=10&&
                     mark.Right<=form.HeaderButton(0).Left-8&&form.HeaderBottom-form.HeaderButton(0).Bottom>=8,
-                    "League mark or Dashboard header had cramped edge or navigation spacing.");
+                    "ORBIT Heritage mark or Dashboard header had cramped edge or navigation spacing.");
                 foreach(int accent in new[]{4,FestiveAccent}){
                     form.theme=accent;form.ApplyOrbitPalette();
                     int gap=width>=1440?20:12,margin=form.UiMargin;
@@ -1819,6 +1819,16 @@ partial class Orbit {
                     using(var canvas=new Bitmap(form.W,form.H))
                     using(var graphics=Graphics.FromImage(canvas)){
                         form.OnPaint(new PaintEventArgs(graphics,form.ClientRectangle));
+                        // The Heritage planet must stay visible in both palettes and
+                        // all supported header widths, even beneath the festive hat.
+                        int brandPixels=0;
+                        for(int y=mark.Top;y<mark.Bottom;y++)
+                            for(int x=mark.Left;x<mark.Right;x++){
+                                Color pixel=canvas.GetPixel(x,y),brand=form.BrandMarkColor;
+                                if(Math.Abs(pixel.R-brand.R)<12&&Math.Abs(pixel.G-brand.G)<12&&
+                                    Math.Abs(pixel.B-brand.B)<12&&pixel.A>=230)brandPixels++;
+                            }
+                        Require(brandPixels>=8,"Heritage planet became invisible at "+width+" / "+accent);
                         foreach(var r in cards){
                             int arm=Math.Min(width>=1440?24:16,Math.Min(r.Width,r.Height)/4);
                             int stroke=width>=1440?2:1;

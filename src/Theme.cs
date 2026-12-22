@@ -104,67 +104,57 @@ partial class Orbit {
             TextFormatFlags.PreserveGraphicsClipping);
     }
 
-    // The two angular faces trace the approved public League mark, without an asset or network dependency.
-    static readonly Point[] leagueMarkFront={
-        new Point(0,284),new Point(21,167),new Point(254,0),new Point(254,678),
-        new Point(187,726),new Point(187,154)
-    };
-    static readonly Point[] leagueMarkBack={
-        new Point(266,0),new Point(333,47),new Point(333,512),new Point(509,391),
-        new Point(466,524),new Point(266,666)
-    };
-    static readonly Color leagueLogoGold=Color.FromArgb(212,170,9);
-    static readonly Color leagueTitleGold=Color.FromArgb(244,202,76);
-    int BrandReserve{get{return W>=1440?485:W>=1000?309:114;}}
+    // Heritage: the original ORBIT planet and ring, restored as its own identity.
+    // Coordinates mirror assets/orbit-icon.svg; the orbit cuts across the sphere.
+    static readonly Color heritageGold=C("EAC14A");
+    int BrandReserve{get{return W>=1440?254:W>=1000?198:114;}}
 
-    void DrawLeagueMark(int x,int y,int height){
+    void DrawOrbitMark(Rectangle bounds){
         var state=g.Save();
         try{
-            g.TranslateTransform(x,y);
-            float scale=height/726f;
+            float scale=bounds.Width/256f;
+            g.TranslateTransform(bounds.Left,bounds.Top-42*scale);
             g.ScaleTransform(scale,scale);
-            using(var fill=new SolidBrush(BrandMarkColor)){
-                g.FillPolygon(fill,leagueMarkFront);
-                g.FillPolygon(fill,leagueMarkBack);
+            using(var planet=new Pen(BrandMarkColor,15))
+            using(var gap=new Pen(BackColor,25))
+            using(var ring=new Pen(BrandMarkColor,13))
+            using(var orbit=new GraphicsPath()){
+                gap.StartCap=gap.EndCap=ring.StartCap=ring.EndCap=LineCap.Round;
+                orbit.AddBezier(29,126,5,165,88,180,171,148);
+                orbit.AddBezier(171,148,237,123,249,103,221,95);
+                g.DrawEllipse(planet,62,60,132,132);
+                g.DrawPath(gap,orbit);
+                g.DrawPath(ring,orbit);
             }
         }finally{g.Restore(state);}
     }
 
     Rectangle BrandMarkBounds(){
-        int height=W>=1440?54:W>=1000?42:35;
+        int width=W>=1440?74:W>=1000?56:38;
+        int height=(int)Math.Ceiling(width*174/256f);
         int x=UiMargin+(W>=1440?8:W>=1000?5:3);
-        int y=W>=1440?10:W>=1000?12:14;
-        return new Rectangle(x,y,(height*509+725)/726,height);
+        int y=HeaderTop+(HeaderHeight-height)/2;
+        return new Rectangle(x,Math.Max(10,y),width,height);
     }
 
     void DrawBrand(){
         int x=UiMargin;
         var bounds=new Rectangle(x,0,BrandReserve-7,HeaderBottom);
         if(!paintClip.IntersectsWith(bounds))return;
-
-        var mark=BrandMarkBounds();
-        DrawLeagueMark(mark.X,mark.Y,mark.Height);
+        DrawOrbitMark(BrandMarkBounds());
         if(W>=1440){
-            HeaderText("THE LEAGUE",new Rectangle(x+71,13,222,49),
-                35,BrandTitleColor,true,TextFormatFlags.Left);
-            Box(x+304,17,1,40,Color.FromArgb(90,BrandTitleColor));
-            HeaderText("O R B I T",new Rectangle(x+337,17,137,34),
-                25,ink,true,TextFormatFlags.Left);
-            HeaderText("PC COMMAND CENTER",new Rectangle(x+337,46,137,19),
-                12,ink,true,TextFormatFlags.Left);
+            HeaderText("O R B I T",new Rectangle(x+94,11,154,34),
+                28,ink,true,TextFormatFlags.Left);
+            HeaderText("PC COMMAND CENTER",new Rectangle(x+95,44,150,18),
+                12,dim,true,TextFormatFlags.Left);
         }else if(W>=1000){
-            HeaderText("THE LEAGUE",new Rectangle(x+45,13,144,37),
-                23,BrandTitleColor,true,TextFormatFlags.Left);
-            Box(x+189,16,1,32,Color.FromArgb(90,BrandTitleColor));
-            HeaderText("O R B I T",new Rectangle(x+205,15,98,24),
-                17,ink,true,TextFormatFlags.Left);
-            HeaderText("PC COMMAND CENTER",new Rectangle(x+205,35,98,15),
-                8,ink,true,TextFormatFlags.Left);
+            HeaderText("O R B I T",new Rectangle(x+70,12,122,27),
+                21,ink,true,TextFormatFlags.Left);
+            HeaderText("PC COMMAND CENTER",new Rectangle(x+71,36,119,15),
+                9,dim,true,TextFormatFlags.Left);
         }else{
-            HeaderText("THE LEAGUE",new Rectangle(x+32,12,76,20),
-                11,BrandTitleColor,true,TextFormatFlags.Left);
-            HeaderText("O R B I T",new Rectangle(x+32,31,76,20),
-                13,ink,true,TextFormatFlags.Left);
+            HeaderText("ORBIT",new Rectangle(x+44,13,65,39),
+                18,ink,true,TextFormatFlags.Left);
         }
     }
 

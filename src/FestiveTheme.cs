@@ -86,7 +86,7 @@ partial class Orbit {
             using(var shade=new SolidBrush(hatShade))
             using(var fur=new SolidBrush(hatFur))
             using(var shape=new GraphicsPath()){
-                // Lean left, with a floppy pom-pom. The brim sits above the League mark.
+                // Lean left, with a floppy pom-pom. The brim sits above the ORBIT planet.
                 shape.AddBezier(10,20,10,9,17,1,29,5);
                 shape.AddBezier(29,5,36,7,38,14,39,21);
                 shape.AddLine(39,21,10,20);shape.CloseFigure();
