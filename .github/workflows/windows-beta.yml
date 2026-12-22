@@ -24,7 +24,7 @@ jobs:
       - name: Package public executable
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/Orbit.exe, README.md, BETA-TEST.md -DestinationPath Orbit-Community-win-x64.zip
+          Compress-Archive -Path dist/Orbit.exe, README.md, BETA-TEST.md, LICENSE -DestinationPath Orbit-Community-win-x64.zip
           Add-Content $env:GITHUB_STEP_SUMMARY "Windows x64 build, updater replacement/reopen, Deck migration, live CPU, and layout smoke checks passed."
       - uses: actions/upload-artifact@v4
         with:
