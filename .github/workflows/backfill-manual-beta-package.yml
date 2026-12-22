@@ -1,5 +1,9 @@
 name: Add the ORBIT App folder ZIP to beta 0.3.0-beta.1
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/backfill-manual-beta-package.yml'
   workflow_dispatch:
     inputs:
       publish:
@@ -16,7 +20,7 @@ concurrency:
 
 jobs:
   wrap:
-    if: github.ref == 'refs/heads/main' && github.repository == 'LeadFarmer14/Orbit-Community'
+    if: ${{ github.ref == 'refs/heads/main' && github.repository == 'LeadFarmer14/Orbit-Community' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish orbit 0.3.0 manual zip]'))) }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -26,7 +30,7 @@ jobs:
       RELEASE_SHA: ba892bbd313951d8fe5bb5b3a63e4c90cc85da3d
       CANONICAL_ID: '918802450'
       CANONICAL_DIGEST: sha256:c2cb809c9a0c9ef2285e4c73db8c2d497de88757c24e5a7678cf18182db35477
-      PUBLISH_MANUAL: ${{ inputs.publish }}
+      PUBLISH_MANUAL: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish orbit 0.3.0 manual zip]')) }}
     steps:
       - uses: actions/checkout@v4
       - name: Verify the published beta and create only the manual asset
