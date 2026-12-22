@@ -29,12 +29,16 @@ partial class Orbit {
             SpoonerAction,MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
 
+    // A relative anchor leaves room for the companion's current indicator
+    // strip (ending near 38.5% of its width), without reading its controls or
+    // changing that app. Other layouts may vary; clamp to a fully usable strip.
+    const double SpoonerIndicatorEnd=0.385;
     static Rectangle SpoonerReturnBounds(Rectangle area,Size desired) {
-        int width=Math.Min(desired.Width,Math.Max(1,area.Width));
-        int height=Math.Min(desired.Height,Math.Max(1,area.Height));
-        // Clear the companion status text by one close-button width at the current DPI.
-        int shift=(int)Math.Round(desired.Width*32.0/184);
-        int left=area.Left+Math.Max(0,(area.Width-width)/2-shift);
+        int width=Math.Min(Math.Max(1,desired.Width),Math.Max(1,area.Width));
+        int height=Math.Min(Math.Max(1,desired.Height),Math.Max(1,area.Height));
+        int gap=Math.Max(4,Math.Min(16,(int)Math.Round(8.0*desired.Width/184)));
+        int offset=(int)Math.Round(Math.Max(0,area.Width)*SpoonerIndicatorEnd)+gap;
+        int left=area.Left+Math.Max(0,Math.Min(area.Width-width,offset));
         return new Rectangle(left,area.Bottom-height,width,height);
     }
 

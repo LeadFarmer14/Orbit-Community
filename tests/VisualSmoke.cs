@@ -55,6 +55,8 @@ partial class Orbit {
                 gpu=32+12*Math.Sin(i*.14)+3*Math.Cos(i*1.45),ram=11+i*.01,total=31.8});
             form.CreateControl();
             SaveVisual(form,output,"dashboard.png");
+            SaveSpoonerPlacementPreview(form,output,new Size(2560,720),"spooner-return-placement.png");
+            SaveSpoonerPlacementPreview(form,output,new Size(800,480),"spooner-return-placement-compact.png");
             form.fpsText="51 FPS";
             SaveVisual(form,output,"dashboard-fps-live.png");
             form.fpsText="N/A";
@@ -698,11 +700,24 @@ partial class Orbit {
                 form.SettingsButton().Right<form.HeaderClockBounds().Left,"Deck Edit must precede the gear and clock.");
             var area=new Rectangle(-1920,-160,1000,300);
             var control=SpoonerReturnBounds(area,new Size(245,52));
-            Require(control.Left==area.Left+(area.Width-245)/2-43,"Scaled return offset failed.");
+            Require(control.Left==area.Left+396,"Scaled indicator anchor failed.");
             var standard=SpoonerReturnBounds(area,new Size(184,34));
-            Require(standard.Left==area.Left+(area.Width-184)/2-32,"Return offset failed.");
+            Require(standard.Left==area.Left+393,"Indicator anchor failed at nominal scale.");
+            var wide=new Rectangle(120,1000,2560,720);
+            var wideReturn=SpoonerReturnBounds(wide,new Size(184,34));
+            Require(wideReturn.Left==wide.Left+994&&wideReturn.Bottom==wide.Bottom&&wide.Contains(wideReturn),
+                "Wide companion return did not clear the indicator end by a small gap.");
+            var compact=new Rectangle(-800,0,800,480);
+            var compactReturn=SpoonerReturnBounds(compact,new Size(184,34));
+            Require(compactReturn.Left==compact.Left+316&&compactReturn.Bottom==compact.Bottom&&compact.Contains(compactReturn),
+                "Compact companion return did not retain relative indicator anchor.");
+            var highDpi=SpoonerReturnBounds(wide,new Size(368,68));
+            Require(highDpi.Left==wide.Left+1002&&highDpi.Size==new Size(368,68)&&wide.Contains(highDpi),
+                "High-DPI return strip lost its touch size or anchor gap.");
             var narrow=new Rectangle(-300,0,190,60);
-            Require(narrow.Contains(SpoonerReturnBounds(narrow,new Size(184,34))),"Return control escaped narrow window.");
+            var fallback=SpoonerReturnBounds(narrow,new Size(184,34));
+            Require(narrow.Contains(fallback)&&fallback.Right==narrow.Right&&fallback.Bottom==narrow.Bottom,
+                "Narrow companion return control was not clamped to the nearest complete position.");
             Require(area.Contains(control)&&control.Bottom==area.Bottom,"Spooner return control did not sit flush inside the chosen display.");
         }
     }
@@ -1058,6 +1073,51 @@ partial class Orbit {
                             "Dashboard corners did not respect a small window repaint.");
                     }
                 }
+            }
+        }
+    }
+
+    static void SaveSpoonerPlacementPreview(Orbit owner,string output,Size companionSize,string name){
+        // A synthetic companion footer uses only generic markers. The native
+        // Return/Dismiss controls are actual Orbit UI; no third-party assets,
+        // windows, data, or other process capture are involved.
+        using(var overlay=new SpoonerReturnWindow(owner,System.Diagnostics.Process.GetCurrentProcess(),false,IntPtr.Zero,true)){
+            var companion=new Rectangle(Point.Empty,companionSize);
+            var position=SpoonerReturnBounds(companion,overlay.ClientSize);
+            overlay.ClientSize=position.Size;
+            var screen=SystemInformation.VirtualScreen;
+            overlay.Location=new Point(screen.Left-1800,screen.Top-900);
+            overlay.Show();overlay.PerformLayout();
+            using(var controls=new Bitmap(position.Width,position.Height))
+            using(var footer=new Bitmap(companion.Width,128))
+            using(var g=Graphics.FromImage(footer))
+            using(var captionFont=new Font("Segoe UI",13f,FontStyle.Bold,GraphicsUnit.Pixel))
+            using(var labelFont=new Font("Segoe UI",12f,FontStyle.Regular,GraphicsUnit.Pixel))
+            using(var border=new Pen(Color.FromArgb(90,104,116))){
+                overlay.DrawToBitmap(controls,new Rectangle(Point.Empty,controls.Size));
+                var palette=new System.Collections.Generic.HashSet<int>();
+                for(int y=0;y<controls.Height;y++)for(int x=0;x<controls.Width;x++)
+                    palette.Add(controls.GetPixel(x,y).ToArgb());
+                Require(palette.Count>=3,"Actual return control preview was blank.");
+                g.Clear(Color.FromArgb(15,19,27));
+                TextRenderer.DrawText(g,"SYNTHETIC COMPANION FOOTER  /  ORBIT RETURN PLACEMENT",captionFont,
+                    new Rectangle(18,8,companion.Width-36,23),Color.Gainsboro,
+                    TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(g,"Reference markers only — not a Spooner screenshot",labelFont,
+                    new Rectangle(18,34,companion.Width-36,20),Color.Silver,
+                    TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+                int markerEnd=(int)Math.Round(companion.Width*SpoonerIndicatorEnd);
+                int rowY=footer.Height-position.Height;
+                int indicatorWidth=Math.Min(64,Math.Max(36,markerEnd/4));
+                for(int i=0;i<3;i++){
+                    var block=new Rectangle(markerEnd-(3-i)*indicatorWidth,rowY,indicatorWidth-1,position.Height-1);
+                    g.DrawRectangle(border,block);
+                    TextRenderer.DrawText(g,i==2?"MISL":"• •",labelFont,block,Color.Silver,
+                        TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
+                }
+                // Footer crop preserves the actual full-width x-coordinate.
+                g.DrawImageUnscaled(controls,position.Left,rowY);
+                footer.Save(Path.Combine(output,name),ImageFormat.Png);
             }
         }
     }
