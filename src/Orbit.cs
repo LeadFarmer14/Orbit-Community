@@ -8,7 +8,7 @@ using System.Diagnostics;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Orbit Community")]
-[assembly: AssemblyVersion("0.2.1.0")]
+[assembly: AssemblyVersion("0.3.0.0")]
 
 partial class Orbit {
     volatile string[] drives = FixedDrives().Take(2).ToArray();
@@ -155,7 +155,7 @@ partial class Orbit {
             var updates=new CheckBox{Text="Check GitHub for Orbit updates",Left=20,Top=191,Width=350,Checked=checkOrbitUpdates};
             var checkNow=new Button{Text="Check now",BackColor=line,Left=390,Top=183,Width=135,Height=32};
             var checkStatus=new Label{Text="Installed build: "+orbitVersion.ToString(3)+
-                (installedOrbitBuild.Beta==0?"":"-beta."+installedOrbitBuild.Beta),
+                installedOrbitBuild.ChannelSuffix,
                 ForeColor=dim,Left=20,Top=215,Width=505,Height=20};
             checkNow.Click+=(s,e)=>{
                 checkStatus.Text="Checking GitHub…";

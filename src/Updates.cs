@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyInformationalVersion("0.2.1-beta.5")]
+[assembly: AssemblyInformationalVersion("0.3.0-beta.1")]
 
 partial class Orbit {
     const string OrbitRepo = "https://github.com/LeadFarmer14/Orbit-Community/releases/";
@@ -56,6 +56,8 @@ partial class Orbit {
     sealed class OrbitBuild : IComparable<OrbitBuild> {
         public Version Version;
         public int Beta;
+        public bool BareBeta;
+        public string ChannelSuffix {get{return Beta==0?"":BareBeta?"-beta":"-beta."+Beta;}}
         public int CompareTo(OrbitBuild other){
             int core=Version.CompareTo(other.Version);
             return core!=0?core:(Beta==0?int.MaxValue:Beta).CompareTo(other.Beta==0?int.MaxValue:other.Beta);
@@ -64,14 +66,14 @@ partial class Orbit {
 
     static OrbitBuild ReadOrbitBuild(string tag){
         if(string.IsNullOrEmpty(tag)||tag.Length>64)return null;
-        var m=Regex.Match(tag,@"\Av?([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?)(?:-beta\.([1-9][0-9]*))?\z");
+        var m=Regex.Match(tag,@"\Av?([0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?)(-beta(?:\.([1-9][0-9]*))?)?\z");
         Version version;
-        int beta=0;
+        int beta=m.Groups[2].Success?1:0;
         if(!m.Success||!Version.TryParse(m.Groups[1].Value,out version)||
-            (m.Groups[2].Success&&(!int.TryParse(m.Groups[2].Value,out beta)||beta==int.MaxValue)))return null;
+            (m.Groups[3].Success&&(!int.TryParse(m.Groups[3].Value,out beta)||beta==int.MaxValue)))return null;
         return new OrbitBuild{
             Version=new Version(version.Major,version.Minor,version.Build,Math.Max(0,version.Revision)),
-            Beta=beta
+            Beta=beta,BareBeta=m.Groups[2].Success&&!m.Groups[3].Success
         };
     }
 
