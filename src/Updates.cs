@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyInformationalVersion("0.2.1-beta.3")]
+[assembly: AssemblyInformationalVersion("0.2.1-beta.4")]
 
 partial class Orbit {
     const string OrbitRepo = "https://github.com/LeadFarmer14/Orbit-Community/releases/";
@@ -113,6 +113,10 @@ partial class Orbit {
     }
 
     static HttpWebRequest OrbitRequest(Uri uri,int timeout){
+        // Framework-compiled portable builds may inherit SSL 3.0/TLS 1.0 defaults.
+        // GitHub requires modern HTTPS. Set TLS 1.2 in the Orbit process only;
+        // this changes neither Windows-wide policy nor certificate validation.
+        ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
         var request=(HttpWebRequest)WebRequest.Create(uri);
         request.AllowAutoRedirect=false;
         request.Timeout=timeout;
@@ -163,14 +167,20 @@ partial class Orbit {
         ThreadPool.QueueUserWorkItem(_=>{
             OrbitRelease release=null;
             bool completed=false;
+            string failure="Could not check GitHub. Try again shortly.";
             try{release=FetchOrbitRelease();completed=true;}
-            catch(WebException){}catch(IOException){}catch(SerializationException){}catch(System.Xml.XmlException){}
+            catch(WebException ex){
+                if(ex.Status==WebExceptionStatus.SecureChannelFailure||ex.Status==WebExceptionStatus.TrustFailure)
+                    failure="GitHub secure connection failed.";
+                else if(ex.Status==WebExceptionStatus.Timeout)failure="GitHub check timed out.";
+            }catch(IOException){}catch(SerializationException){}catch(System.Xml.XmlException){}
             try{
                 BeginInvoke((Action)(()=>{
                     orbitCheckRunning=false;
+                    if(!completed)nextOrbitCheck=DateTime.UtcNow.AddMinutes(15);
                     if((checkOrbitUpdates||feedback!=null)&&completed)orbitUpdate=release;
                     if(feedback!=null)
-                        feedback(!completed?"Could not check GitHub. Try again shortly.":release==null?
+                        feedback(!completed?failure:release==null?
                             "No newer build is available.":"Update available: "+release.Tag+". Use the gold wrench.");
                     Invalidate();
                 }));

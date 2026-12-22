@@ -150,7 +150,7 @@ partial class Orbit {
             controls.Add(new Label{Text="Accent",Left=20,Top=78});
             controls.Add(color);
             var ping=new CheckBox{Text="Ping the local router",Checked=routerPing,Left=20,Top=120,Width=255};
-            var slow=new CheckBox{Text="Sample every 2 seconds",Checked=interval==2000,Left=280,Top=235,Width=255};
+            var slow=new CheckBox{Text="Sample every 2 seconds",Checked=interval==2000,Left=280,Top=120,Width=255};
             var fill=new CheckBox{Text="Full screen (F11)",Left=20,Top=158,Width=480,Checked=full};
             var updates=new CheckBox{Text="Check GitHub for Orbit updates",Left=20,Top=191,Width=350,Checked=checkOrbitUpdates};
             var checkNow=new Button{Text="Check now",BackColor=line,Left=390,Top=183,Width=135,Height=32};

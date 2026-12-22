@@ -1,12 +1,12 @@
-# Orbit Community v0.2.1-beta.3
+# Orbit Community v0.2.1-beta.4
 
 ## Discord summary
 
-- Restored the Orbit icon in the Windows taskbar and File Explorer.
-- Added a **Check now** button and installed version in Settings.
+- Fixed update checks on Windows installations with older .NET HTTPS defaults.
+- Fixed an overlapping checkbox in the Settings panel.
 
 ## Update
 
-On **v0.2.1-beta.1** or later, reopen Orbit to check for the gold wrench. If a newer build is listed, tap the wrench to stage the update and reopen automatically. Older **v0.2.0-beta.1** installs require one manual download because they only check for stable releases. If the taskbar shows a cached generic icon after installing, unpin the old shortcut and pin the new executable again.
+If the gold wrench is not available on an older beta, [download the Windows ZIP](https://github.com/LeadFarmer14/Orbit-Community/releases/download/v0.2.1-beta.4/Orbit-Community-win-x64.zip) once and extract it. This build uses TLS 1.2 for its own update requests; it does not change Windows security settings. Open **Settings → Check now** to verify connectivity.
 
 [Public beta guide](https://github.com/LeadFarmer14/Orbit-Community/blob/main/BETA-TEST.md)

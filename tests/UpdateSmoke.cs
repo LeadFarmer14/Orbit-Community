@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Reflection;
 using System.Drawing;
 using System.Threading;
@@ -33,6 +34,11 @@ partial class Orbit {
     }
 
     internal static int RunUpdateSmoke(string[] args){
+        // Reproduce the legacy process default seen in Framework-compiled builds.
+        ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls;
+        var request=OrbitRequest(new Uri(OrbitBetaApi),6000);
+        RequireUpdateSmoke(ServicePointManager.SecurityProtocol==SecurityProtocolType.Tls12&&request.RequestUri.Scheme=="https",
+            "The updater did not select TLS 1.2 before creating its HTTPS request.");
         var installedBeta=ReadOrbitBuild("v0.2.1-beta.1");
         var installedStable=ReadOrbitBuild("v0.2.1");
         var list=new[]{
