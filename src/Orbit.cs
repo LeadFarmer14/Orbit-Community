@@ -8,7 +8,7 @@ using System.Diagnostics;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Orbit Community")]
-[assembly: AssemblyVersion("0.4.2.0")]
+[assembly: AssemblyVersion("0.5.0.0")]
 
 partial class Orbit {
     volatile string[] drives = FixedDrives().Take(2).ToArray();
@@ -70,6 +70,8 @@ partial class Orbit {
         LoadSources();
         LoadFpsSettings();
         InitDeck();
+        InitializeOrbitHotkeys();
+        InitializeVersionBadge();
         KeyDown+=(s,e)=>{
             if(e.KeyCode==Keys.F11)ToggleFull();
             if(e.KeyCode==Keys.Escape){
@@ -170,6 +172,7 @@ partial class Orbit {
             Bounds=window;
         }
         full=!full;
+        LayoutVersionBadge();
     }
 
     void RunOrbitDialog(Action show){
@@ -199,8 +202,7 @@ partial class Orbit {
             var fill=new CheckBox{Text="Full screen (F11)",Left=20,Top=158,Width=480,Checked=full};
             var updates=new CheckBox{Text="Check GitHub for Orbit updates",Left=20,Top=191,Width=350,Checked=checkOrbitUpdates};
             var checkNow=new Button{Text="Check now",BackColor=line,Left=390,Top=183,Width=135,Height=32};
-            var checkStatus=new Label{Text="Installed build: "+orbitVersion.ToString(3)+
-                installedOrbitBuild.ChannelSuffix,
+            var checkStatus=new Label{Text="Installed build: "+OrbitVersionLabel(installedOrbitBuild),
                 ForeColor=dim,Left=20,Top=215,Width=505,Height=20};
             checkNow.Click+=(s,e)=>{
                 checkStatus.Text="Checking GitHub…";
@@ -214,17 +216,23 @@ partial class Orbit {
             var fps=new Button{Text="FPS setup…",BackColor=line,Left=20,Top=238,Width=505,Height=44};
             fps.Click+=(s,e)=>ConfigureFps(dialog);
             controls.Add(fps);
-            var sources=new Button{Left=20,Top=310,Width=150,Height=44,Text="Data sources",BackColor=line};
+            var hotkeys=new Button{Left=20,Top=282,Width=505,Height=34,Text="Hotkeys…",BackColor=line};
+            hotkeys.Click+=(s,e)=>ConfigureOrbitHotkeys(dialog);
+            controls.Add(hotkeys);
+            var sources=new Button{Left=20,Top=330,Width=150,Height=44,Text="Data sources",BackColor=line};
             sources.Click+=(s,e)=>Sources(dialog);
             controls.Add(sources);
-            var ok=new Button{Left=365,Top=310,Width=160,Height=44,Text="Apply",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
-            var cancel=new Button{Left=185,Top=310,Width=160,Height=44,Text="Cancel",BackColor=line,DialogResult=DialogResult.Cancel};
+            var ok=new Button{Left=365,Top=330,Width=160,Height=44,Text="Apply",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
+            var cancel=new Button{Left=185,Top=330,Width=160,Height=44,Text="Cancel",BackColor=line,DialogResult=DialogResult.Cancel};
             controls.AddRange(new Control[]{ok,cancel});dialog.CancelButton=cancel;
             dialog.Height=Math.Min(dialog.Height,Screen.FromControl(this).WorkingArea.Height);
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
             routerPing=ping.Checked;interval=slow.Checked?2000:1000;theme=color.SelectedIndex;ApplyOrbitPalette();
             if(checkOrbitUpdates!=updates.Checked){
                 checkOrbitUpdates=updates.Checked;orbitUpdate=null;nextOrbitCheck=DateTime.MinValue;
+                orbitCheckGeneration++;
+                checkedVersion=OrbitVersionState.NotChecked;
+                UpdateVersionBadge();
                 CheckForOrbitUpdate();
             }
             try{

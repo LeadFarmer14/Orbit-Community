@@ -39,6 +39,38 @@ public static class OrbitUpdateCiReflection {
         }
     }
 
+    public static void VerifyVersionBadge(MethodInfo paint, MethodInfo bounds, FieldInfo state, Form form) {
+        object previous = state.GetValue(form);
+        if (previous == null || previous.ToString() != "Outdated")
+            throw new InvalidOperationException("Published update did not set the badge to Outdated.");
+        try {
+            foreach (int width in new[] { 2560, 800 }) {
+                form.ClientSize = new Size(width, width == 2560 ? 720 : 490);
+                var target = (Rectangle)bounds.Invoke(form, null);
+                if (target.Width < 100 || !form.ClientRectangle.Contains(target))
+                    throw new InvalidOperationException("The version badge was outside the header.");
+                state.SetValue(form, previous);
+                var outdated = VersionDot(paint, form, target);
+                state.SetValue(form, Enum.Parse(state.FieldType, "NotChecked"));
+                var neutral = VersionDot(paint, form, target);
+                if (outdated.R < 210 || outdated.G >= 170 || outdated.B >= 170 || neutral == outdated)
+                    throw new InvalidOperationException("The public updater badge did not render the red state.");
+            }
+        } finally {
+            state.SetValue(form, previous);
+        }
+    }
+
+    static Color VersionDot(MethodInfo paint, Form form, Rectangle target) {
+        using (var bitmap = new Bitmap(form.ClientSize.Width, form.ClientSize.Height))
+        using (var graphics = Graphics.FromImage(bitmap)) {
+            graphics.SetClip(target);
+            using (var e = new PaintEventArgs(graphics, target))
+                paint.Invoke(form, new object[] { e });
+            return bitmap.GetPixel(target.Left + 13, target.Top + (target.Height - 34) / 2 + 24);
+        }
+    }
+
     static int GoldPixels(MethodInfo paint, Form form, Rectangle target) {
         using (var bitmap = new Bitmap(form.ClientSize.Width, form.ClientSize.Height))
         using (var graphics = Graphics.FromImage(bitmap)) {
@@ -91,9 +123,15 @@ try {
     if ($null -eq $update) { throw 'Published source beta did not expose an in-app update.' }
     $offeredTag = $update.GetType().GetField('Tag').GetValue($update)
     if ($offeredTag -cne $toTag) { throw "The source beta offered $offeredTag rather than $toTag." }
-    [OrbitUpdateCiReflection]::VerifyWrench($orbit.GetMethod('OnPaint', $instance),
-        $orbit.GetMethod('UpdateButton', $instance), $orbit.GetField('full', $instance), $field, $form)
-    Write-Output 'The actual installed build painted a gold wrench when an update was available at 2560 and 800 pixels wide.'
+    $badgeState = $orbit.GetField('checkedVersion', $instance)
+    if ($null -ne $badgeState) {
+        [OrbitUpdateCiReflection]::VerifyVersionBadge($orbit.GetMethod('OnPaint', $instance), $orbit.GetMethod('UpdateButton', $instance), $badgeState, $form)
+        Write-Output 'The actual installed build painted its red Outdated version badge at 2560 and 800 pixels wide.'
+    } else {
+        [OrbitUpdateCiReflection]::VerifyWrench($orbit.GetMethod('OnPaint', $instance),
+            $orbit.GetMethod('UpdateButton', $instance), $orbit.GetField('full', $instance), $field, $form)
+        Write-Output 'The actual installed build painted a gold wrench when an update was available at 2560 and 800 pixels wide.'
+    }
     $stage = Join-Path $folder 'stage'
     [IO.Directory]::CreateDirectory($stage) | Out-Null
     $hash = [OrbitUpdateCiReflection]::Stage($orbit.GetMethod('StageOrbitExecutable', $static), $field, $form, [string]$stage)

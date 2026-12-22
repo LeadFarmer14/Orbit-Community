@@ -8,8 +8,14 @@ using System.Windows.Forms;
 
 partial class Orbit {
     const int DeckPageSize=24,DeckPageLimit=24,DeckNameLimit=12;
-    const string DeckMagic="OrbitCommunity Deck 3",LegacyDeckMagic="OrbitCommunity Deck 2";
+    const string DeckMagic="OrbitCommunity Deck 4",PreviousDeckMagic="OrbitCommunity Deck 3",LegacyDeckMagic="OrbitCommunity Deck 2";
     string[] profiles={"Home"};
+    Guid[] pageIds={Guid.NewGuid()};
+
+    void EnsureDeckPageIds(){
+        if(pageIds.Length==profiles.Length)return;
+        pageIds=Enumerable.Range(0,profiles.Length).Select(i=>i<pageIds.Length?pageIds[i]:Guid.NewGuid()).ToArray();
+    }
     readonly string[] legacyProfiles={"Home","Page 2","Page 3"};
 
     static string NormalizePageName(string value){
@@ -24,8 +30,9 @@ partial class Orbit {
             ReadDeckPages(File.ReadAllLines(config));
             return;
         }
-        string previous=Path.Combine(Path.GetDirectoryName(config),"deck-pages-v2.txt");
-        if(File.Exists(previous)){
+        foreach(string file in new[]{"deck-pages-v3.txt","deck-pages-v2.txt"}){
+            string previous=Path.Combine(Path.GetDirectoryName(config),file);
+            if(!File.Exists(previous))continue;
             ReadDeckPages(File.ReadAllLines(previous));
             return;
         }
@@ -47,29 +54,39 @@ partial class Orbit {
             if(i>0&&name==defaultName&&!page.Any(tile=>tile.kind.Length!=0||tile.label.Length!=0||tile.target.Length!=0||tile.icon.Length!=0))continue;
             pageNames.Add(name);retained.AddRange(page);
         }
-        profiles=pageNames.ToArray();tiles=retained.ToArray();
+        profiles=pageNames.ToArray();tiles=retained.ToArray();pageIds=profiles.Select(_=>Guid.NewGuid()).ToArray();
     }
 
     void ReadDeckPages(string[] lines){
         int count;
-        if(lines.Length<2||(lines[0]!=DeckMagic&&lines[0]!=LegacyDeckMagic)||!int.TryParse(lines[1],out count)||count<1||count>DeckPageLimit||
+        if(lines.Length<2||(lines[0]!=DeckMagic&&lines[0]!=PreviousDeckMagic&&lines[0]!=LegacyDeckMagic)||!int.TryParse(lines[1],out count)||count<1||count>DeckPageLimit||
             lines.Length!=2+count*(DeckPageSize+1))throw new InvalidDataException();
         var names=new string[count];
+        var ids=new Guid[count];
+        var seen=new HashSet<Guid>();
         var restored=new Tile[count*DeckPageSize];
         int at=2;
         for(int i=0;i<count;i++){
-            names[i]=NormalizePageName(Encoding.UTF8.GetString(Convert.FromBase64String(lines[at++])));
+            string line=lines[at++];
+            if(lines[0]==DeckMagic){
+                int separator=line.IndexOf('|');
+                if(separator<1||!Guid.TryParseExact(line.Substring(separator+1),"N",out ids[i])||
+                    ids[i]==Guid.Empty||!seen.Add(ids[i]))throw new InvalidDataException();
+                line=line.Substring(0,separator);
+            }else ids[i]=Guid.NewGuid();
+            names[i]=NormalizePageName(Encoding.UTF8.GetString(Convert.FromBase64String(line)));
             if(names[i]==null)throw new InvalidDataException();
             for(int j=0;j<DeckPageSize;j++)restored[i*DeckPageSize+j]=Tile.Decode(lines[at++]);
         }
-        profiles=names;tiles=restored;
+        profiles=names;tiles=restored;pageIds=ids;
     }
 
     IEnumerable<string> EncodeDeckPages(){
+        EnsureDeckPageIds();
         yield return DeckMagic;
         yield return profiles.Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
         for(int i=0;i<profiles.Length;i++){
-            yield return Convert.ToBase64String(Encoding.UTF8.GetBytes(profiles[i]));
+            yield return Convert.ToBase64String(Encoding.UTF8.GetBytes(profiles[i]))+"|"+pageIds[i].ToString("N");
             for(int j=0;j<DeckPageSize;j++)yield return tiles[i*DeckPageSize+j].Encode();
         }
     }
@@ -103,15 +120,17 @@ partial class Orbit {
             if(f.ShowDialog(this)!=DialogResult.OK||!ok.Enabled)return;
             string label=NormalizePageName(name.Text);
             if(label==null)return;
-            var previousNames=profiles;var previousTiles=tiles;int previousBank=bank;
+            EnsureDeckPageIds();
+            var previousNames=profiles;var previousTiles=tiles;var previousIds=pageIds;int previousBank=bank;
             if(add){
                 profiles=profiles.Concat(new[]{label}).ToArray();
+                pageIds=pageIds.Concat(new[]{Guid.NewGuid()}).ToArray();
                 tiles=tiles.Concat(EmptyPage()).ToArray();bank=profiles.Length-1;
             }else{
                 profiles=(string[])profiles.Clone();profiles[bank]=label;
             }
             if(!SaveDeck(add?"Page added":"Page renamed")){
-                profiles=previousNames;tiles=previousTiles;bank=previousBank;RefreshWork();Invalidate();
+                profiles=previousNames;tiles=previousTiles;pageIds=previousIds;bank=previousBank;RefreshWork();Invalidate();
             }
         }
     }

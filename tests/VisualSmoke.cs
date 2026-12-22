@@ -32,6 +32,13 @@ partial class Orbit {
         CheckFestiveTheme();
         CheckFestiveSettings();
         CheckSpoonerDetection();
+        CheckSpoonerTaskSwitch();
+        CheckVersionBadge();
+        CheckOrbitHotkeys();
+        CheckDashboardCorners();
+        CheckDashboardFpsFooter();
+        CheckDeckArtworkBudget();
+        CheckHeaderClockSizing();
         using(var form=new Orbit()){
             form.FormBorderStyle=FormBorderStyle.None;
             form.ClientSize=new Size(1920,550);
@@ -47,6 +54,21 @@ partial class Orbit {
                 gpu=32+12*Math.Sin(i*.14)+3*Math.Cos(i*1.45),ram=11+i*.01,total=31.8});
             form.CreateControl();
             SaveVisual(form,output,"dashboard.png");
+            form.fpsText="51 FPS";
+            SaveVisual(form,output,"dashboard-fps-live.png");
+            form.fpsText="N/A";
+            form.ClientSize=new Size(2560,720);
+            SaveVisual(form,output,"dashboard-2560x720.png");
+            form.ClientSize=new Size(1920,550);
+            form.checkedVersion=OrbitVersionState.Current;
+            SaveVisual(form,output,"version-current.png");
+            form.checkedVersion=OrbitVersionState.Outdated;
+            form.orbitUpdate=new OrbitRelease{Tag="v0.4.3-beta",Digest=new string('c',64)};
+            SaveVisual(form,output,"version-outdated.png");
+            form.ClientSize=new Size(740,480);
+            SaveVisual(form,output,"version-outdated-compact.png");
+            form.ClientSize=new Size(1920,550);
+            form.checkedVersion=OrbitVersionState.NotChecked;form.orbitUpdate=null;
             form.deck=true;
             form.profiles=new[]{"Home"};
             form.tiles[6]=new Tile("CPU load","CPU load");
@@ -93,6 +115,17 @@ partial class Orbit {
     static void CheckFpsSetup(){
         var fresh=ParseFpsSettings(new[]{"legacy-setting"});
         Require(!fresh.Enabled&&!fresh.Foreground&&fresh.Tool=="","Legacy config silently opted into FPS capture.");
+        var selectedWithoutProvider=new FpsConfig{Apps=new[]{"Game.exe"}};
+        var savedOff=ParseFpsSettings(WriteFpsSettings(selectedWithoutProvider));
+        Require(!savedOff.Enabled&&savedOff.Tool==""&&savedOff.Apps.SequenceEqual(new[]{"Game.exe"}),
+            "A remembered game silently enabled FPS without an approved provider.");
+        Require(FpsSaveCaption(false)=="Save with FPS off"&&FpsSaveCaption(true)=="Enable and save FPS"&&
+            FpsSetupGuidance(false,false,false,false,1).Contains("Tracking is OFF")&&
+            FpsSetupError(true,false,false,false,1).Contains("PresentMon required")&&
+            FpsSetupError(true,true,false,false,1).Contains("missing")&&
+            FpsSetupError(true,true,true,false,0).Contains("Select")&&
+            FpsSetupError(true,true,true,false,1)==""&&FpsSetupError(true,true,true,true,0)=="",
+            "FPS setup failed to distinguish disabled, provider missing, target missing, and ready states.");
         string tool=Path.Combine(Path.GetPathRoot(Path.GetTempPath()),"OrbitSmoke","PresentMon-2.6.1-x64.exe");
         var enabled=new FpsConfig{Enabled=true,Foreground=false,Tool=tool,Digest=new string('a',64),Apps=new[]{"Game.exe"}};
         var persisted=ParseFpsSettings(WriteFpsSettings(enabled));
@@ -158,22 +191,31 @@ partial class Orbit {
                 if(dialog==null)return;
                 timer.Stop();
                 try{
-                    Button save=null;CheckBox enable=null;CheckedListBox list=null;
+                    Button save=null;CheckBox enable=null;CheckedListBox list=null;Label status=null;
                     bool download=false,find=false,browse=false;
                     foreach(Control control in dialog.Controls){
                         if(control.Text=="Download official CLI")download=true;
                         if(control.Text=="Find")find=true;
                         if(control.Text=="Browse")browse=true;
-                        if(control.Text=="Save FPS setup")save=control as Button;
+                        if(control.Name=="FpsSave")save=control as Button;
+                        if(control.Name=="FpsSetupStatus")status=control as Label;
                         if(control is CheckBox)enable=(CheckBox)control;
                         if(control is CheckedListBox)list=(CheckedListBox)control;
                     }
-                    Require(download&&find&&browse&&save!=null&&enable!=null&&list!=null&&list.Enabled&&!enable.Checked,
-                        "Fresh FPS setup did not expose the novice workflow or default to opt-out.");
-                    enable.Checked=true;save.PerformClick();
-                    bool explains=false;
-                    foreach(Control control in dialog.Controls)if(control.Text=="Choose or find PresentMon first.")explains=true;
-                    Require(explains&&!form.fpsConfig.Enabled,"Invalid setup was saved instead of explaining the missing provider.");
+                    Require(download&&find&&browse&&save!=null&&status!=null&&enable!=null&&list!=null&&list.Enabled&&!enable.Checked&&
+                        save.Text=="Save with FPS off"&&status.Text.Contains("Tracking is OFF"),
+                        "Fresh FPS setup did not clearly expose the disabled state or default to opt-out.");
+                    list.Items.Add(new FrameApp(0,"Game.exe","Synthetic game",IntPtr.Zero),false);
+                    list.SetItemChecked(list.Items.Count-1,true);
+                    Require(save.Text=="Save with FPS off"&&status.Text.Contains("Tracking is OFF")&&!form.fpsConfig.Enabled&&
+                        form.FpsCaption().Contains("PRESENTMON REQUIRED"),
+                        "Selecting a game without a provider gave the misleading impression FPS started.");
+                    enable.Checked=true;
+                    Require(save.Text=="Enable and save FPS"&&status.Text.Contains("PresentMon required"),
+                        "Enabling FPS didn't guide the user to the missing provider.");
+                    save.PerformClick();
+                    Require(status.Text.Contains("PresentMon required")&&!form.fpsConfig.Enabled,
+                        "Invalid setup was saved instead of explaining the missing provider.");
                     error=null;
                 }catch(Exception ex){error=ex.Message;}
                 finally{dialog.Close();}
@@ -223,7 +265,15 @@ partial class Orbit {
 
     static void CheckDeckGif(Orbit form){
         string temp=Path.Combine(Path.GetTempPath(),"OrbitGifSmoke-"+Guid.NewGuid().ToString("N")+".gif");
+        string png=Path.ChangeExtension(temp,".png");
+        Action<Color> savePng=color=>{
+            using(var bitmap=new Bitmap(96,96))
+            using(var graphics=Graphics.FromImage(bitmap)){
+                graphics.Clear(color);bitmap.Save(png,ImageFormat.Png);
+            }
+        };
         try{
+            savePng(Color.LimeGreen);
             File.WriteAllBytes(temp,new byte[]{0x47,0x49,0x46,0x38,0x39,0x61,0x01,0x00,0x01,0x00,0x80,0x00,0x00,0xff,0x00,0x00,0x00,0x00,0xff,0x21,0xff,0x0b,0x4e,0x45,0x54,0x53,0x43,0x41,0x50,0x45,0x32,0x2e,0x30,0x03,0x01,0x00,0x00,0x00,0x21,0xf9,0x04,0x04,0x04,0x00,0x00,0x00,0x2c,0x00,0x00,0x00,0x00,0x01,0x00,0x01,0x00,0x00,0x02,0x02,0x44,0x01,0x00,0x21,0xf9,0x04,0x04,0x06,0x00,0x00,0x00,0x2c,0x00,0x00,0x00,0x00,0x01,0x00,0x01,0x00,0x00,0x02,0x02,0x4c,0x01,0x00,0x3b});
             using(var probe=ReadDeckArt(temp,DeckArtBudget)){
                 Require(probe!=null&&probe.IsMoving&&probe.Delays.Length==2,"A two-frame GIF did not decode.");
@@ -235,9 +285,10 @@ partial class Orbit {
             using(var still=ReadDeckArt(temp,6))
                 Require(still!=null&&!still.IsMoving,"GIFs above the budget must use the first frame when it fits.");
             form.tiles[0]=new Tile("Website","Example","https://example.com",temp);
+            form.tiles[1]=new Tile("Website","Static artwork","https://example.com",png);
             form.InvalidateDeckMedia();form.RefreshWork();
             var wait=System.Diagnostics.Stopwatch.StartNew();
-            while(form.FindDeckArt(form.tiles[0])==null&&wait.ElapsedMilliseconds<7500){
+            while((form.FindDeckArt(form.tiles[0])==null||form.FindDeckArt(form.tiles[1])==null)&&wait.ElapsedMilliseconds<7500){
                 Application.DoEvents();System.Threading.Thread.Sleep(20);form.RefreshWork();
             }
             Require(form.deckAnimationTimer!=null&&form.deckAnimationTimer.Enabled,
@@ -246,13 +297,95 @@ partial class Orbit {
                 Require(!form.deckAnimationTimer.Enabled,"An open dialog did not pause the GIF timer.");
             });
             Require(form.deckAnimationTimer.Enabled,"Closing the dialog did not resume its GIF.");
+            Require(form.FindDeckArt(form.tiles[1])!=null,"The static Deck artwork did not load.");
+            Func<int,Color> firstPixel=slot=>{
+                using(var sample=new Bitmap(form.ClientSize.Width,form.ClientSize.Height))
+                using(var graphics=Graphics.FromImage(sample)){
+                    form.OnPaint(new PaintEventArgs(graphics,form.ClientRectangle));
+                    var art=MeasureTile(form.Cell(slot),form.tiles[slot],false).Art;
+                    return sample.GetPixel(art.Left+art.Width/2,art.Top+art.Height/2);
+                }
+            };
+            Color warmGif=firstPixel(0),warmPng=firstPixel(1);
+            Require(warmGif.ToArgb()!=form.panel.ToArgb()&&warmPng.G>warmPng.R+45,"Reference frame missed synthetic artwork.");
+            var gifObject=form.FindDeckArt(form.tiles[0]);
+            var pngObject=form.FindDeckArt(form.tiles[1]);
+            for(int pass=0;pass<4;pass++){
+                form.HandleHeaderClick(form.HeaderButton(0).Location);
+                Require(!form.deck&&form.deckAnimationTimer!=null&&!form.deckAnimationTimer.Enabled,
+                    "Dashboard did not suspend GIF animation.");
+                form.HandleHeaderClick(form.HeaderButton(1).Location);
+                // Deliberately no DoEvents or wait: test the first Deck paint.
+                Require(form.deck&&form.FindDeckArt(form.tiles[0])==gifObject&&form.FindDeckArt(form.tiles[1])==pngObject&&
+                    firstPixel(0).ToArgb()==warmGif.ToArgb()&&firstPixel(1).ToArgb()==warmPng.ToArgb(),
+                    "Warm Deck return flashed a placeholder instead of the last GIF frame or PNG.");
+            }
+            form.ShowDeckPage(1);form.ShowDeckPage(0);
+            Require(firstPixel(1).ToArgb()==warmPng.ToArgb(),"Changing Deck pages discarded a warm cache entry.");
             form.WindowState=FormWindowState.Minimized;form.RefreshWork();
-            Require(!form.deckAnimationTimer.Enabled&&form.visibleMedia==null,
-                "Minimizing did not stop animation and release the active artwork.");
+            Require(!form.deckAnimationTimer.Enabled&&form.FindDeckArt(form.tiles[0])==gifObject,
+                "Minimizing did not stop animation while retaining warm artwork.");
             form.WindowState=FormWindowState.Normal;form.deck=false;form.RefreshWork();
-            Require(!form.deckAnimationTimer.Enabled&&form.visibleMedia==null,
-                "Dashboard must not retain Deck animation.");
-        }finally{File.Delete(temp);}
+            savePng(Color.OrangeRed);
+            File.SetLastWriteTimeUtc(png,DateTime.UtcNow.AddMinutes(2));
+            form.HandleHeaderClick(form.HeaderButton(1).Location);
+            wait.Restart();
+            while((form.FindDeckArt(form.tiles[1])==pngObject||form.FindDeckArt(form.tiles[1])==null)&&wait.ElapsedMilliseconds<7500){
+                Application.DoEvents();System.Threading.Thread.Sleep(20);form.RefreshWork();
+            }
+            var newPng=firstPixel(1);
+            Require(newPng.R>newPng.G+45,"An updated artwork file did not replace the warm bitmap.");
+            form.HandleHeaderClick(form.HeaderButton(0).Location);
+            File.Delete(png);
+            form.HandleHeaderClick(form.HeaderButton(1).Location);
+            wait.Restart();
+            while(form.FindDeckArt(form.tiles[1])!=null&&wait.ElapsedMilliseconds<7500){
+                Application.DoEvents();System.Threading.Thread.Sleep(20);form.RefreshWork();
+            }
+            Require(form.FindDeckArt(form.tiles[1])==null,"Deleted artwork stayed cached instead of falling back.");
+        }finally{File.Delete(temp);File.Delete(png);}
+    }
+
+    static void CheckDeckArtworkBudget(){
+        using(var form=new Orbit()){
+            int half=DeckArtBudget/2;
+            const string active=@"SC:\active.png",cold=@"SC:\cold.png",fresh=@"SC:\fresh.png";
+            using(var placeholder=new Bitmap(1,1)){
+                form.deckArtCache.Add(active,new DeckArt{Image=new Bitmap(placeholder),Cost=half,LastUse=2});
+                form.deckArtCache.Add(cold,new DeckArt{Image=new Bitmap(placeholder),Cost=half,LastUse=1});
+            }
+            form.deckArtCost=DeckArtBudget;form.deckArtActive.Add(active);form.deckArtActive.Add(fresh);
+            form.RequestDeckArt(new[]{active,fresh});
+            Require(form.deckArtCache.ContainsKey(active)&&!form.deckArtCache.ContainsKey(cold)&&
+                form.deckArtCost+form.requestedMedia.Budget<=DeckArtBudget,
+                "Deck cache evicted the active tile or exceeded its decoded/pending budget.");
+            form.DisposeDeckMedia();
+            Require(form.deckArtCache.Count==0&&form.deckArtCost==0,"Closing did not release cached Deck bitmaps.");
+        }
+    }
+
+    static void CheckHeaderClockSizing(){
+        using(var form=new Orbit()){
+            foreach(int width in new[]{740,800,1000,1120,1440,2560}){
+                form.ClientSize=new Size(width,720);
+                var date=form.HeaderDatePart();var time=form.HeaderTimePart();
+                using(var df=new Font("Segoe UI",form.HeaderDateSize,FontStyle.Bold,GraphicsUnit.Pixel))
+                using(var tf=new Font("Segoe UI",form.HeaderTimeSize,FontStyle.Bold,GraphicsUnit.Pixel)){
+                    const TextFormatFlags flags=TextFormatFlags.NoPadding|TextFormatFlags.SingleLine;
+                    var bounds=new Size(int.MaxValue,100);
+                    int dateWidth=TextRenderer.MeasureText("WED SEP 30",df,bounds,flags).Width;
+                    int timeWidth=TextRenderer.MeasureText("23:59:59",tf,bounds,flags).Width;
+                    Require(dateWidth<=date.Width&&timeWidth<=time.Width&&
+                        !date.IntersectsWith(time)&&!time.IntersectsWith(form.UpdateButton())&&
+                        !date.IntersectsWith(form.SettingsButton()),
+                        "The clock did not fit at "+width+": date "+dateWidth+"/"+date.Width+", time "+
+                        timeWidth+"/"+time.Width+"; bounds "+date+" / "+time+" / "+form.UpdateButton()+" / "+form.SettingsButton());
+                }
+                form.deck=true;
+                Require(date==form.HeaderDatePart()&&time==form.HeaderTimePart(),"Switching pages moved the clock or date.");
+                form.deck=false;
+            }
+        }
     }
 
     static void CheckEmptyDeckTiles(){
@@ -378,8 +511,9 @@ partial class Orbit {
                 form.editing=true;
                 var third=new Tile("Website","Third","https://example.org","second.png");
                 form.tiles[2]=third;
-                var media=new DeckArtRequest(new[]{DeckArtKey(first),DeckArtKey(third)});
-                form.requestedMedia=media;form.visibleMedia=new DeckArtBatch(media);
+                var media=new Bitmap(1,1);
+                form.deckArtCache.Add(DeckArtKey(first),new DeckArt{Image=media,Cost=4});
+                form.deckArtCost=4;
                 var startPoint=form.Cell(0).Location;var endPoint=form.Cell(2).Location;
                 form.OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,startPoint.X,startPoint.Y,0));
                 form.OnMouseMove(new MouseEventArgs(MouseButtons.Left,0,endPoint.X,endPoint.Y,0));
@@ -389,8 +523,7 @@ partial class Orbit {
                 form.CancelDrag();
                 Require(!form.dragging&&!form.slideTimer.Enabled&&!File.Exists(form.config),"Cancel must discard preview.");
                 drag(0,2);
-                form.RefreshDeckMedia(true);
-                Require(form.requestedMedia==media&&form.visibleMedia!=null,"Reorder cleared icons.");
+                Require(form.FindDeckArt(first)==media,"Reorder cleared a cached icon.");
                 Require(form.tiles[0]==other&&form.tiles[1]==third&&form.tiles[2]==first,"Insertion failed.");
                 drag(2,0);
                 Require(form.tiles[0]==first&&form.tiles[1]==other&&form.tiles[2]==third,"Reverse insertion failed.");
@@ -423,21 +556,23 @@ partial class Orbit {
             var lines=new[]{LegacyDeckMagic,"1",Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("Home"))}
                 .Concat(Enumerable.Repeat(legacyTile(new[]{"Website","Example","https://example.com",""}),DeckPageSize)).ToArray();
             form.ReadDeckPages(lines);
-            Require(form.tiles[0].label=="Example"&&form.EncodeDeckPages().First()==DeckMagic,"Deck v2 did not migrate to v3.");
+            Require(form.tiles[0].label=="Example"&&form.EncodeDeckPages().First()==DeckMagic,"Deck v2 did not migrate to v4.");
             foreach(var size in new[]{new Size(740,480),new Size(1280,720),new Size(2560,720)}){
                 form.ClientSize=size;
                 if(size.Width==2560)Require(form.Columns==8,"The 2560 x 720 Deck must retain its 8 x 3 grid.");
                 form.deck=false;
                 var controls=Enumerable.Range(0,4).Select(form.HeaderButton).Concat(new[]{form.SettingsButton()}).ToArray();
-                Require(form.UpdateNotice().IsEmpty,"Update notice visible without a release.");
-                form.orbitUpdate=new OrbitRelease{Tag="test"};
-                var notice=form.UpdateNotice();
-                Require(size.Width!=2560||notice.Width>=142,"Missing wide update banner.");
-                Require(notice.IsEmpty||(notice.Left>controls[4].Right&&notice.Right<form.HeaderClockBounds().Left),"Update banner overlaps navigation.");
+                var badge=form.UpdateButton();
+                Require(badge.Width>=108&&badge.Left>form.HeaderClockBounds().Right&&
+                    form.HeaderClockBounds().Left>controls[4].Right,"Version badge/clock overlaps navigation.");
                 using(var canvas=new Bitmap(form.W,form.HeaderBottom))
                 using(var graphics=Graphics.FromImage(canvas))form.OnPaint(new PaintEventArgs(graphics,new Rectangle(0,0,form.W,form.HeaderBottom)));
                 form.HandleHeaderClick(controls[3].Location);
-                Require(form.deck&&form.editing,"Edit Deck must open the editor.");
+                Require(!form.deck&&!form.editing,"The hidden Dashboard Edit slot accepted a click.");
+                form.HandleHeaderClick(controls[1].Location);
+                Require(form.deck&&!form.editing,"Deck did not open at the same header position.");
+                form.HandleHeaderClick(controls[3].Location);
+                Require(form.deck&&form.editing,"Deck Edit must open the editor.");
                 form.HandleHeaderClick(controls[3].Location);
                 Require(form.deck&&!form.editing,"Done must finish editing.");
                 Require(controls.SequenceEqual(Enumerable.Range(0,4).Select(form.HeaderButton).Concat(new[]{form.SettingsButton()})),"Navigation moved on Deck.");
@@ -545,6 +680,154 @@ partial class Orbit {
             "GPU name did not stay scoped to the actual telemetry provider.");
     }
 
+    static void CheckOrbitHotkeys(){
+        var chord=new OrbitChord(OrbitModCtrl|OrbitModShift,Keys.D3);
+        Require(ValidOrbitChord(chord)&&!ValidOrbitChord(new OrbitChord(OrbitModAlt,Keys.Tab))&&
+            !ValidOrbitChord(new OrbitChord(OrbitModCtrl|OrbitModAlt,Keys.F12))&&
+            !ValidOrbitChord(new OrbitChord(OrbitModCtrl,Keys.C)),
+            "Hotkey chord rules allowed a reserved or single-modifier editing shortcut.");
+        using(var form=new Orbit()){
+            form.profiles=new[]{"Home","Games","Tools"};
+            form.tiles=EmptyPage().Concat(EmptyPage()).Concat(EmptyPage()).ToArray();
+            form.EnsureDeckPageIds();
+            var games=form.DirectDeckHotkeyTarget(1);
+            var rows=new[]{games+"|6|51","deck|6|51","unknown|6|50","dashboard|6|27"};
+            var shortcuts=form.ReadOrbitHotkeys(rows);
+            Require(shortcuts.Count==1&&shortcuts[games].Equals(chord),"Duplicate, malformed or unknown hotkeys were accepted.");
+            form.profiles[1]="Renamed";
+            var saved=form.EncodeDeckPages().ToArray();
+            var reordered=saved.Take(2).Concat(saved.Skip(2+DeckPageSize+1).Take(DeckPageSize+1))
+                .Concat(saved.Skip(2).Take(DeckPageSize+1)).Concat(saved.Skip(2+2*(DeckPageSize+1))).ToArray();
+            form.ReadDeckPages(reordered);
+            var roundTrip=form.ReadOrbitHotkeys(form.EncodeOrbitHotkeys(shortcuts));
+            Require(roundTrip.ContainsKey(games)&&form.HotkeyDeckPage(games)==0&&form.profiles[0]=="Renamed",
+                "A page hotkey followed a title/index instead of the persisted ID.");
+            form.bank=2;form.deck=false;
+            form.orbitHotkeyIds[9000]=games;
+            var input=Message.Create(form.Handle,0x0312,(IntPtr)9000,IntPtr.Zero);
+            form.WndProc(ref input);
+            Require(form.deck&&form.bank==0,"WM_HOTKEY did not open the selected page.");
+            form.orbitHotkeyIds[9001]="dashboard";
+            form.editing=true;input=Message.Create(form.Handle,0x0312,(IntPtr)9001,IntPtr.Zero);form.WndProc(ref input);
+            Require(form.deck&&form.editing,"A queued global shortcut interrupted Deck edit.");
+            form.editing=false;form.orbitModalDepth++;
+            form.WndProc(ref input);Require(form.deck,"A queued global shortcut interrupted a dialog.");
+            form.orbitModalDepth--;
+            form.WndProc(ref input);Require(!form.deck,"Dashboard hotkey did not switch tabs.");
+            Require(StepOrbitDeckPage(0,-1,3)==2&&StepOrbitDeckPage(2,1,3)==0,
+                "Page hotkeys did not wrap in Deck order.");
+            reordered[1]="2";
+            form.ReadDeckPages(reordered.Take(2).Concat(reordered.Skip(2+DeckPageSize+1)).ToArray());
+            Require(form.HotkeyDeckPage(games)<0&&form.ReadOrbitHotkeys(rows.Take(1)).Count==0,
+                "A shortcut for a deleted page was retargeted.");
+        }
+        using(var a=new Form())
+        using(var b=new Form()){
+            bool registered=false;
+            for(int v=(int)Keys.F6;v<=(int)Keys.F11&&!registered;v++){
+                var key=new OrbitChord(OrbitModCtrl|OrbitModAlt,(Keys)v);
+                if(!RegisterOrbitChord(a.Handle,9002,key))continue;
+                registered=true;
+                try{Require(!RegisterOrbitChord(b.Handle,9003,key),"Windows accepted two competing hotkeys.");}
+                finally{UnregisterHotKey(a.Handle,9002);}
+                try{Require(RegisterOrbitChord(b.Handle,9003,key),"Unregistering did not release the global hotkey.");}
+                finally{UnregisterHotKey(b.Handle,9003);}
+            }
+            Require(registered,"Windows runner did not offer a free test hotkey.");
+        }
+    }
+
+    static void CheckVersionBadge(){
+        using(var form=new Orbit()){
+            form.checkOrbitUpdates=true;
+            form.checkedVersion=OrbitVersionState.NotChecked;
+            form.UpdateVersionBadge();
+            Require(!form.VersionBadgeActionable&&form.VersionBadgeText()=="NOT CHECKED",
+                "ORBIT marked itself current before checking.");
+            form.checkOrbitUpdates=false;
+            Require(form.VersionBadgeText()=="CHECKS OFF","Disabled checks were not explained.");
+            form.checkOrbitUpdates=true;
+            foreach(int width in new[]{740,800,1000,1120,1440,2560}){
+                form.ClientSize=new Size(width,720);
+                foreach(bool full in new[]{false,true}){
+                    form.full=full;form.LayoutVersionBadge();
+                    var r=form.UpdateButton();
+                    var clock=form.HeaderClockBounds();
+                    var nav=Enumerable.Range(0,4).Select(form.HeaderButton).Concat(new[]{form.SettingsButton()}).ToArray();
+                    Require(form.versionBadge.Bounds==r&&r.Width>=108&&r.Height>=43&&form.ClientRectangle.Contains(r)&&
+                        nav.All(button=>button.Width>=44&&!button.IntersectsWith(clock)&&!button.IntersectsWith(r)),
+                        "The version badge broke clock or touch navigation geometry.");
+                    foreach(OrbitVersionState state in new[]{OrbitVersionState.NotChecked,OrbitVersionState.Checking,
+                        OrbitVersionState.Unavailable,OrbitVersionState.Ahead,OrbitVersionState.Current,OrbitVersionState.Outdated}){
+                        form.checkedVersion=state;
+                        form.orbitUpdate=state==OrbitVersionState.Outdated?new OrbitRelease{Tag="v0.4.3-beta",Digest=new string('c',64)}:null;
+                        form.UpdateVersionBadge();
+                        Require(form.versionBadge.AccessibleName.Contains(installedVersionLabel)&&
+                            form.versionBadge.AccessibleName.Contains(form.VersionBadgeText())&&
+                            form.versionTip.GetToolTip(form.versionBadge)==form.versionBadge.AccessibleName,
+                            "The version/status was missing from accessibility or tooltip text.");
+                        bool actionable=state==OrbitVersionState.Outdated;
+                        Require(form.versionBadge.TabStop==actionable&&
+                            form.versionBadge.AccessibleRole==(actionable?AccessibleRole.PushButton:AccessibleRole.StaticText)&&
+                            (!actionable||form.versionBadge.AccessibleName.Contains("v0.4.3-beta")),
+                            "Only an update should expose the version badge as an actionable control.");
+                        int calls=0;
+                        form.InvokeVersionBadge(()=>calls++);
+                        Require(calls==(actionable?1:0),"The update confirmation callback was not correctly gated.");
+                        using(var canvas=new Bitmap(r.Width,r.Height))
+                        using(var graphics=Graphics.FromImage(canvas)){
+                            form.DrawVersionBadge(graphics,new Rectangle(Point.Empty,r.Size),false,false);
+                            Color expected=state==OrbitVersionState.Current?versionGreen:
+                                state==OrbitVersionState.Outdated?versionRed:form.dim;
+                            var pixel=canvas.GetPixel(13,(r.Height-34)/2+24);
+                            Require(pixel.ToArgb()==expected.ToArgb(),"The rendered dot did not reflect release status.");
+                            int labelWidth=TextRenderer.MeasureText(installedVersionLabel,form.VersionBadgeFont(r.Width<118?13:15),
+                                new Size(int.MaxValue,r.Height),TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;
+                            int statusWidth=TextRenderer.MeasureText(form.VersionBadgeText(),form.VersionBadgeFont(r.Width<118?10:11),
+                                new Size(int.MaxValue,r.Height),TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;
+                            Require(labelWidth<=r.Width-20&&statusWidth<=r.Width-27,"Badge version or state text clipped.");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    static void CheckSpoonerTaskSwitch(){
+        Require(OwnsTaskSwitchPresentation(true,true,true),
+            "A Spooner view on Orbit's display should exclude Orbit from task switching.");
+        Require(!OwnsTaskSwitchPresentation(true,true,false)&&
+            !OwnsTaskSwitchPresentation(true,false,true)&&!OwnsTaskSwitchPresentation(false,true,true),
+            "A different display, companion close/hide, or minimized Orbit should restore task switching.");
+        Require(!ShouldFinishPresentation(true,true,false)&&!ShouldFinishPresentation(true,false,true)&&
+            !ShouldFinishPresentation(false,true,true)&&ShouldFinishPresentation(true,true,true),
+            "Unrelated foreground changes must not return to Deck; deliberate Orbit activation should.");
+        const int appWindow=0x40000,toolWindow=0x80,unrelated=0x20000,topMost=8;
+        Require(TaskSwitchPresentation.SwitchStyle(appWindow|unrelated,true,0)==(toolWindow|unrelated)&&
+            TaskSwitchPresentation.SwitchStyle(toolWindow|unrelated|topMost,false,appWindow)==
+            (appWindow|unrelated|topMost),"Spooner presentation changed unrelated extended window styles.");
+        using(var owner=new Form{StartPosition=FormStartPosition.Manual}){
+            owner.Bounds=new Rectangle(57,92,640,260);
+            var handle=owner.Handle;
+            var beforeBounds=owner.Bounds;
+            var beforeStyle=TaskSwitchPresentation.ReadStyle(handle);
+            var scope=new TaskSwitchPresentation(owner);
+            scope.SetPresented(true);
+            Require(owner.Handle==handle,"Marking the window for task switching recreated its HWND.");
+            Require(owner.Bounds==beforeBounds,"Marking the window for task switching changed its bounds.");
+            Require(!owner.Visible&&owner.ShowInTaskbar,"Marking the window for task switching changed its WinForms visibility settings.");
+            Require(TaskSwitchPresentation.ReadStyle(handle)==TaskSwitchPresentation.SwitchStyle(beforeStyle,true,0),
+                "The native HWND task-switch style did not change as intended.");
+            // A covered companion / unrelated foreground app is still in the
+            // same presentation; repeating sync must not change the saved style.
+            scope.SetPresented(OwnsTaskSwitchPresentation(true,true,true));
+            scope.SetPresented(false); // Return, dismiss, hidden companion, or exit.
+            scope.SetPresented(false);
+            Require(owner.Handle==handle&&owner.Bounds==beforeBounds&&TaskSwitchPresentation.ReadStyle(handle)==beforeStyle,
+                "Leaving Spooner did not restore the original main window task-switcher state.");
+        }
+    }
+
     static void CheckSpoonerDetection(){
         string temp=Path.Combine(Path.GetTempPath(),"Orbit-spooner-smoke-"+Guid.NewGuid().ToString("N"));
         try{
@@ -633,6 +916,88 @@ partial class Orbit {
                     "Settings did not apply and persist the Christmas preset.");
             }
         }finally{Directory.Delete(temp,true);}
+    }
+
+    static void CheckDashboardFpsFooter(){
+        using(var form=new Orbit()){
+            form.deck=false;
+            form.fpsConfig.Enabled=false;
+            form.fpsConfig.Tool="";
+            foreach(int width in new[]{740,1920}){
+                form.ClientSize=new Size(width,550);
+                form.fpsText="N/A";
+                Require(form.FpsCaption().Contains("PRESENTMON REQUIRED"),"Unavailable FPS lost its setup guidance.");
+                var withCaption=form.FpsFooterReadout(true);
+                form.fpsText="51 FPS";
+                form.frameDetail="Capturing";
+                Require(form.FpsCaption()=="","A valid FPS reading repeated its provider name.");
+                var onlyNumber=form.FpsFooterReadout(false);
+                Require(withCaption.Location==onlyNumber.Location&&withCaption.Width==onlyNumber.Width&&
+                    onlyNumber.Bottom==form.H&&withCaption.Bottom<onlyNumber.Bottom,
+                    "The numeric FPS readout was not centered in the existing Dashboard footer.");
+            }
+        }
+    }
+
+    static void CheckDashboardCorners(){
+        using(var form=new Orbit()){
+            form.deck=false;
+            foreach(int width in new[]{740,800,1920,2560}){
+                form.ClientSize=new Size(width,width>=1440?720:480);
+                var mark=form.BrandMarkBounds();
+                Require(mark.X>=form.UiMargin+3&&mark.Y>=10&&form.HeaderBottom-mark.Bottom>=10&&
+                    mark.Right<=form.HeaderButton(0).Left-8&&form.HeaderBottom-form.HeaderButton(0).Bottom>=8,
+                    "League mark or Dashboard header had cramped edge or navigation spacing.");
+                foreach(int accent in new[]{4,ChristmasAccent}){
+                    form.theme=accent;form.ApplyOrbitPalette();
+                    int gap=width>=1440?20:12,margin=form.UiMargin;
+                    int body=form.H-form.HeaderBottom-form.FooterHeight-gap,top=body*59/100;
+                    int panelWidth=form.W-2*margin,card=(panelWidth-2*gap)/3,half=(panelWidth-gap)/2;
+                    var cards=new[]{
+                        new Rectangle(margin,form.HeaderBottom,card,top),
+                        new Rectangle(margin+card+gap,form.HeaderBottom,card,top),
+                        new Rectangle(margin+2*(card+gap),form.HeaderBottom,panelWidth-2*(card+gap),top),
+                        new Rectangle(margin,form.HeaderBottom+top+gap,half,body-top),
+                        new Rectangle(margin+half+gap,form.HeaderBottom+top+gap,panelWidth-half-gap,body-top)
+                    };
+                    int inkColor=form.gold.ToArgb();
+                    using(var canvas=new Bitmap(form.W,form.H))
+                    using(var graphics=Graphics.FromImage(canvas)){
+                        form.OnPaint(new PaintEventArgs(graphics,form.ClientRectangle));
+                        foreach(var r in cards){
+                            int arm=Math.Min(width>=1440?24:16,Math.Min(r.Width,r.Height)/4);
+                            int stroke=width>=1440?2:1;
+                            for(int y=0;y<arm;y++)for(int x=0;x<arm;x++){
+                                bool edge=(y<stroke||x<stroke);
+                                // The card title can legitimately use gold in the
+                                // corner's inner quadrant; only sample the frame.
+                                if(!edge&&x>stroke&&y>stroke)continue;
+                                Require((canvas.GetPixel(r.Left+x,r.Top+y).ToArgb()==inkColor)==edge&&
+                                    (canvas.GetPixel(r.Right-1-x,r.Top+y).ToArgb()==inkColor)==edge&&
+                                    (canvas.GetPixel(r.Left+x,r.Bottom-1-y).ToArgb()==inkColor)==edge&&
+                                    (canvas.GetPixel(r.Right-1-x,r.Bottom-1-y).ToArgb()==inkColor)==edge,
+                                    "Dashboard corner marks did not mirror exactly at "+width+" / "+accent+
+                                    " / "+r+" / "+x+","+y+"; "+canvas.GetPixel(r.Left+x,r.Top+y)+
+                                    ", "+canvas.GetPixel(r.Right-1-x,r.Top+y)+", "+
+                                    canvas.GetPixel(r.Left+x,r.Bottom-1-y)+", "+canvas.GetPixel(r.Right-1-x,r.Bottom-1-y));
+                            }
+                            Require(canvas.GetPixel(r.Left+arm,r.Top).ToArgb()!=inkColor&&
+                                canvas.GetPixel(r.Right-1-arm,r.Bottom-1).ToArgb()!=inkColor,
+                                "A corner mark exceeded its arm length.");
+                        }
+                    }
+                    var clip=new Rectangle(cards[0].Left,cards[0].Top,12,6);
+                    using(var partial=new Bitmap(form.W,form.H))
+                    using(var g=Graphics.FromImage(partial)){
+                        g.SetClip(clip);
+                        form.OnPaint(new PaintEventArgs(g,clip));
+                        Require(partial.GetPixel(clip.Left,clip.Top).ToArgb()==inkColor&&
+                            partial.GetPixel(clip.Right,clip.Top).A==0&&partial.GetPixel(clip.Left,clip.Bottom).A==0,
+                            "Dashboard corners did not respect a small window repaint.");
+                    }
+                }
+            }
+        }
     }
 
     static void SaveVisual(Orbit form,string output,string name){

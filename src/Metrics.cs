@@ -115,9 +115,10 @@ partial class Orbit : Form {
  static bool Has(Reading mask,Reading bits){return (mask&bits)!=0;}
  void RefreshWork(){
   if(!runtimeStarted||closing)return;
+  SyncOrbitHotkeys();
   bool shown=RenderingVisible;
   RefreshGraphTimer();
-  RefreshDeckMedia(shown&&deck);
+  RefreshDeckMedia(DeckMediaShown());
   if(shown&&!deck)QueueHardwareDiscovery();
   Reading needed=NeededReadings(shown);
   UpdateFrameVisibility(Has(needed,Reading.Fps));

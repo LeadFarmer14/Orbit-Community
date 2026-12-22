@@ -7,7 +7,7 @@ using System.Windows.Forms;
 partial class Orbit {
     int UiMargin { get { return W>=1440?28:14; } }
     const int DeckBarGap=14;
-    int HeaderBottom { get { return deck?HeaderTop+HeaderHeight+DeckBarGap:(W>=1440?74:63); } }
+    int HeaderBottom { get { return deck?HeaderTop+HeaderHeight+DeckBarGap:(W>=1440?79:67); } }
     int FooterHeight { get { return deck?HeaderBottom:(W>=1440?61:51); } }
 
     void UiText(string text,Rectangle rect,int pixels,Color color,bool bold=false,bool right=false){
@@ -61,52 +61,14 @@ partial class Orbit {
 
     Rectangle UpdateButton(){
         int right=full?FullControl(false).Left-HeaderGap:W-UiMargin;
-        int width=W>=1440?42:36;
+        int width=W>=1440?138:108;
         return new Rectangle(right-width,HeaderTop,width,HeaderHeight);
     }
 
     Rectangle HeaderClockBounds(){
-        int width=W>=1440?258:W>=1120?214:92;
+        int width=W>=1440?292:W>=1120?226:92;
         int right=UpdateButton().Left-11;
         return new Rectangle(right-width,HeaderTop,width,HeaderHeight);
-    }
-
-    Rectangle UpdateNotice(){
-        if(orbitUpdate==null)return Rectangle.Empty;
-        var clockArea=HeaderClockBounds();
-        int available=clockArea.Left-SettingsButton().Right-2*HeaderGap;
-        if(available<68)return Rectangle.Empty;
-        int width=Math.Min(166,available);
-        return new Rectangle(clockArea.Left-HeaderGap-width,HeaderTop+(HeaderHeight-32)/2,width,32);
-    }
-
-    void DrawUpdateWrench(){
-        if(orbitUpdate==null)return;
-        var notice=UpdateNotice();
-        if(paintClip.IntersectsWith(notice)){
-            Box(notice.X,notice.Y,notice.Width,notice.Height,gold);
-            HeaderText(notice.Width>=142?"UPDATE AVAILABLE":"UPDATE",notice,12,BackColor,true,TextFormatFlags.HorizontalCenter);
-        }
-        var r=UpdateButton();
-        if(!paintClip.IntersectsWith(r))return;
-        Box(r.X,r.Y,r.Width,r.Height,panel);
-        int x=r.X+(r.Width-18)/2,y=r.Y+(r.Height-18)/2;
-        if(notice.IsEmpty){
-            y=r.Y+3;
-            var badge=new Rectangle(r.X,r.Bottom-18,r.Width,18);
-            Box(badge.X,badge.Y,badge.Width,badge.Height,gold);
-            HeaderText("NEW",badge,10,BackColor,true,TextFormatFlags.HorizontalCenter);
-        }
-        using(var pen=new Pen(gold,2)){
-            pen.StartCap=pen.EndCap=LineCap.Round;
-            pen.LineJoin=LineJoin.Round;
-            g.DrawLines(pen,new[]{
-                new Point(x+1,y+15),new Point(x+8,y+8),new Point(x+8,y+4),
-                new Point(x+11,y+1),new Point(x+15,y+1),new Point(x+12,y+4),
-                new Point(x+14,y+6),new Point(x+17,y+3),new Point(x+17,y+7),
-                new Point(x+14,y+10),new Point(x+10,y+10),new Point(x+3,y+17),new Point(x+1,y+15)
-            });
-        }
     }
 
     void HeaderText(string value,Rectangle r,int size,Color color,bool bold,TextFormatFlags horizontal){
@@ -147,34 +109,40 @@ partial class Orbit {
         }finally{g.Restore(state);}
     }
 
+    Rectangle BrandMarkBounds(){
+        int height=W>=1440?54:W>=1000?42:35;
+        int x=UiMargin+(W>=1440?8:W>=1000?5:3);
+        int y=W>=1440?10:W>=1000?12:14;
+        return new Rectangle(x,y,(height*509+725)/726,height);
+    }
+
     void DrawBrand(){
         int x=UiMargin;
         var bounds=new Rectangle(x,0,BrandReserve-7,HeaderBottom);
         if(!paintClip.IntersectsWith(bounds))return;
 
+        var mark=BrandMarkBounds();
+        DrawLeagueMark(mark.X,mark.Y,mark.Height);
         if(W>=1440){
-            DrawLeagueMark(x+2,5,62);
-            HeaderText("THE LEAGUE",new Rectangle(x+68,13,222,49),
+            HeaderText("THE LEAGUE",new Rectangle(x+71,13,222,49),
                 35,leagueTitleGold,true,TextFormatFlags.Left);
-            Box(x+304,16,1,42,Color.FromArgb(90,leagueTitleGold));
+            Box(x+304,17,1,40,Color.FromArgb(90,leagueTitleGold));
             HeaderText("O R B I T",new Rectangle(x+337,17,137,34),
                 25,ink,true,TextFormatFlags.Left);
             HeaderText("PC COMMAND CENTER",new Rectangle(x+337,46,137,19),
                 12,ink,true,TextFormatFlags.Left);
         }else if(W>=1000){
-            DrawLeagueMark(x+1,10,44);
-            HeaderText("THE LEAGUE",new Rectangle(x+43,13,146,37),
+            HeaderText("THE LEAGUE",new Rectangle(x+45,13,144,37),
                 23,leagueTitleGold,true,TextFormatFlags.Left);
-            Box(x+189,15,1,33,Color.FromArgb(90,leagueTitleGold));
+            Box(x+189,16,1,32,Color.FromArgb(90,leagueTitleGold));
             HeaderText("O R B I T",new Rectangle(x+205,15,98,24),
                 17,ink,true,TextFormatFlags.Left);
             HeaderText("PC COMMAND CENTER",new Rectangle(x+205,35,98,15),
                 8,ink,true,TextFormatFlags.Left);
         }else{
-            DrawLeagueMark(x+1,14,35);
-            HeaderText("THE LEAGUE",new Rectangle(x+31,12,77,20),
+            HeaderText("THE LEAGUE",new Rectangle(x+32,12,76,20),
                 11,leagueTitleGold,true,TextFormatFlags.Left);
-            HeaderText("O R B I T",new Rectangle(x+31,31,77,20),
+            HeaderText("O R B I T",new Rectangle(x+32,31,76,20),
                 13,ink,true,TextFormatFlags.Left);
         }
     }
@@ -205,6 +173,21 @@ partial class Orbit {
         }
     }
 
+    int HeaderDateSize {get{return W>=1440?23:W>=1120?18:12;}}
+    int HeaderTimeSize {get{return W>=1440?23:18;}}
+    Rectangle HeaderTimePart(){
+        var r=HeaderClockBounds();
+        if(W>=1120){
+            int width=W>=1440?116:89;
+            return new Rectangle(r.Right-width,r.Top,width,r.Height);
+        }
+        return new Rectangle(r.X,r.Top+18,r.Width,23);
+    }
+    Rectangle HeaderDatePart(){
+        var r=HeaderClockBounds();
+        if(W>=1120)return new Rectangle(r.Left,r.Top,HeaderTimePart().Left-r.Left-21,r.Height);
+        return new Rectangle(r.X,r.Y+2,r.Width,16);
+    }
     void DrawHeaderClock(){
         var r=HeaderClockBounds();
         if(!paintClip.IntersectsWith(r))return;
@@ -212,31 +195,22 @@ partial class Orbit {
         var culture=System.Globalization.CultureInfo.InvariantCulture;
         string date=now.ToString("ddd MMM dd",culture).ToUpperInvariant();
         string time=now.ToString("HH:mm:ss",culture);
-        if(W>=1120){
-            int size=W>=1440?19:16;
-            int timeWidth=W>=1440?100:88;
-            var timeRect=new Rectangle(r.Right-timeWidth,r.Top,timeWidth,r.Height);
-            var dateRect=new Rectangle(r.Left,r.Top,r.Width-timeWidth-21,r.Height);
-            HeaderText(date,dateRect,size,ink,true,TextFormatFlags.Right);
-            Box(timeRect.Left-11,r.Top+13,1,r.Height-26,line);
-            HeaderText(time,timeRect,size,ink,true,TextFormatFlags.Right);
-        }else{
-            var top=new Rectangle(r.X,r.Y+2,r.Width,17);
-            var bottom=new Rectangle(r.X,r.Y+18,r.Width,23);
-            HeaderText(date,top,11,dim,true,TextFormatFlags.Right);
-            HeaderText(time,bottom,17,ink,true,TextFormatFlags.Right);
-        }
+        var timeRect=HeaderTimePart();
+        HeaderText(date,HeaderDatePart(),HeaderDateSize,W>=1120?ink:dim,true,TextFormatFlags.Right);
+        if(W>=1120)Box(timeRect.Left-11,r.Top+13,1,r.Height-26,line);
+        HeaderText(time,timeRect,HeaderTimeSize,ink,true,TextFormatFlags.Right);
     }
 
     void DrawOrbitHeader(){
         DrawBrand();
-        DrawHeaderTab(0,"DASHBOARD",!deck);
+        DrawHeaderTab(0,HeaderButton(0).Width<67?"STATS":"DASHBOARD",!deck);
         DrawHeaderTab(1,"DECK",deck);
         DrawHeaderTab(2,HeaderButton(2).Width>=112?"SPOONER SYSTEMS":"SPOONER",false);
-        DrawHeaderTab(3,editing?"DONE":deck||HeaderButton(3).Width<75?"EDIT":"EDIT DECK",editing);
+        if(deck)DrawHeaderTab(3,editing?"DONE":"EDIT",editing);
         DrawSettingsGear();
         DrawHeaderClock();
-        DrawUpdateWrench();
+        var status=UpdateButton();
+        if(paintClip.IntersectsWith(status))DrawVersionBadge(g,status,false,false);
         if(full){
             var minimize=FullControl(false);var close=FullControl(true);
             if(paintClip.IntersectsWith(minimize))Center("−",minimize,18,dim);
@@ -245,25 +219,53 @@ partial class Orbit {
     }
 
     void HandleHeaderClick(Point point){
-        if(orbitUpdate!=null&&(UpdateButton().Contains(point)||UpdateNotice().Contains(point))){RunOrbitDialog(OfferOrbitUpdate);return;}
+        if(UpdateButton().Contains(point)){InvokeVersionBadge(OfferOrbitUpdate);return;}
         if(full&&FullControl(true).Contains(point)){Close();return;}
         if(full&&FullControl(false).Contains(point)){WindowState=FormWindowState.Minimized;return;}
         if(HeaderButton(0).Contains(point)||HeaderButton(1).Contains(point)){
             deck=HeaderButton(1).Contains(point);editing=false;note="";
         }else if(HeaderButton(2).Contains(point))RunOrbitDialog(OpenSpoonerCompanion);
-        else if(HeaderButton(3).Contains(point)){editing=!deck||!editing;deck=true;note="";}
+        else if(deck&&HeaderButton(3).Contains(point)){editing=!editing;note="";}
         else if(SettingsButton().Contains(point))RunOrbitDialog(Settings);
         RefreshWork();
         Invalidate();
     }
 
     void PanelFrame(Rectangle r){
+        if(r.Width<=0||r.Height<=0)return;
         using(var brush=new LinearGradientBrush(r,C("1A2231"),panel,LinearGradientMode.ForwardDiagonal))
             g.FillRectangle(brush,r);
-        Box(r.X,r.Y,r.Width,1,line);
-        Box(r.X,r.Y,Math.Min(80,r.Width/3),2,gold);
-        Box(r.X,r.Y,2,Math.Min(23,r.Height),gold);
-        Box(r.Right-20,r.Bottom-1,20,1,Color.FromArgb(130,gold));
+        // One subtle rectangular border, with the same short gold bracket at
+        // each corner. FillRectangles align to whole pixels at either scale.
+        using(var edge=new SolidBrush(line)){
+            g.FillRectangle(edge,r.Left,r.Top,r.Width,1);
+            g.FillRectangle(edge,r.Left,r.Bottom-1,r.Width,1);
+            g.FillRectangle(edge,r.Left,r.Top,1,r.Height);
+            g.FillRectangle(edge,r.Right-1,r.Top,1,r.Height);
+        }
+        int arm=Math.Min(W>=1440?24:16,Math.Min(r.Width,r.Height)/4);
+        if(arm<2)return;
+        // The live charts repaint the center only; don't allocate or paint
+        // accent brushes when those dirty rectangles miss all four corners.
+        if(paintClip.Top>=r.Top+arm&&paintClip.Bottom<=r.Bottom-arm)return;
+        int stroke=Math.Min(arm,W>=1440?2:1);
+        var smooth=g.SmoothingMode;
+        try{
+            g.SmoothingMode=SmoothingMode.None;
+            using(var accent=new SolidBrush(gold)){
+                PanelCorner(accent,r.Left,r.Top,arm,stroke,false,false);
+                PanelCorner(accent,r.Right,r.Top,arm,stroke,true,false);
+                PanelCorner(accent,r.Left,r.Bottom,arm,stroke,false,true);
+                PanelCorner(accent,r.Right,r.Bottom,arm,stroke,true,true);
+            }
+        }finally{g.SmoothingMode=smooth;}
+    }
+
+    void PanelCorner(Brush accent,int x,int y,int arm,int stroke,bool right,bool bottom){
+        int left=right?x-arm:x,top=bottom?y-arm:y;
+        if(!paintClip.IntersectsWith(new Rectangle(left,top,arm,arm)))return;
+        g.FillRectangle(accent,left,bottom?y-stroke:y,arm,stroke);
+        g.FillRectangle(accent,right?x-stroke:x,top,stroke,arm);
     }
 
     void DrawReading(Rectangle r,string title,string value,string aside,string footerLabel,string footerValue,Func<Data,double> read){
@@ -355,6 +357,10 @@ partial class Orbit {
         }
     }
 
+    Rectangle FpsFooterReadout(bool hasCaption){
+        return new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight-(hasCaption?17:0));
+    }
+
     void DrawDashboard(){
         int margin=UiMargin,gap=W>=1440?20:12;
         int avail=H-HeaderBottom-FooterHeight-gap, h=avail*59/100;
@@ -382,8 +388,11 @@ partial class Orbit {
         NetworkCard(net);
         StorageCard(new Rectangle(net.Right+gap,y,width-half-gap,lower));
         if(paintClip.Bottom<=H-FooterHeight)return;
-        Center(fpsText,new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight-17),W>=1440?24:19,gold);
-        Center(FpsCaption(),new Rectangle(W/2-130,H-23,260,19),11,dim);
+        string fpsStatus=FpsCaption();
+        Center(fpsText,FpsFooterReadout(fpsStatus.Length!=0),W>=1440?24:19,gold);
+        if(fpsStatus.Length!=0)Center(fpsStatus,new Rectangle(W/2-130,H-23,260,19),11,dim);
+        if(DateTime.Now<until&&note!="")
+            UiText(note,new Rectangle(margin,H-FooterHeight,Math.Max(0,W/2-140-margin),FooterHeight),12,dim,true);
         UiText(full?"ESC  /  EXIT FULL SCREEN":"F11  /  FULL SCREEN",
             new Rectangle(W/2+135,H-FooterHeight,Math.Max(0,W/2-135-margin),FooterHeight),13,dim,true,true);
     }
