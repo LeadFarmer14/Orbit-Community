@@ -35,7 +35,7 @@ partial class Orbit : Form {
  Graphics g; Dictionary<string,Font> fonts=new Dictionary<string,Font>();
  class Data {
  public double cpu=-1,gpu=-1,ram=-1,total,vr=-1,vt,heat=-1,power=-1,down=-1,up=-1,ping=-1;
- public string net="Connecting",health="Checking drives",gpuSource="GPU";
+ public string net="Connecting",health="Checking drives",gpuSource="GPU",gpuModel="";
  public string[] driveNames=new string[0];
  public double[] free={-1,-1},size={0,0};
  }
@@ -90,6 +90,7 @@ partial class Orbit : Form {
  void RefreshWork(){
   if(!runtimeStarted||closing)return;
   bool shown=RenderingVisible;
+  if(shown&&!deck)QueueHardwareDiscovery();
   Reading needed=NeededReadings(shown);
   SetFrameDemand(Has(needed,Reading.Fps)?frameTool:"");
   Reading mask=needed&~Reading.Fps;
@@ -141,6 +142,7 @@ partial class Orbit : Form {
  void Sample(){
   bool nvmlInitialized=false,nvmlTried=false;
   IntPtr device=IntPtr.Zero;
+  string gpuModel="";
   var vram=new ulong[3];
   var watch=Stopwatch.StartNew();
   long idle=0,total=0,rx=0,tx=0,networkAt=0,nextAdapter=0,nextDisk=0,nextHealth=0,nextPing=0,nextEngine=0;
@@ -189,12 +191,13 @@ partial class Orbit : Form {
       nvmlTried=true;
       try{nvmlInitialized=nvmlInit_v2()==0;if(nvmlInitialized&&nvmlDeviceGetHandleByIndex_v2(0,out device)!=0)device=IntPtr.Zero;}
       catch(DllNotFoundException){}catch(EntryPointNotFoundException){}catch(BadImageFormatException){}
+      if(device!=IntPtr.Zero)gpuModel=ReadNvmlModel(device);
      }
      if(device!=IntPtr.Zero&&(plan.Gpu==0||plan.Gpu==2)){
       n.gpuSource="GPU • NVIDIA";
       try{
        ulong rates;uint temp,mw;
-       if(Has(mask,Reading.Gpu)&&nvmlDeviceGetUtilizationRates(device,out rates)==0)n.gpu=(uint)rates;
+       if(Has(mask,Reading.Gpu)&&nvmlDeviceGetUtilizationRates(device,out rates)==0){n.gpu=(uint)rates;n.gpuModel=gpuModel;}
        if(Has(mask,Reading.Temperature)&&nvmlDeviceGetTemperature(device,0,out temp)==0)n.heat=temp;
        if(Has(mask,Reading.GpuDetails)){
         if(nvmlDeviceGetPowerUsage(device,out mw)==0)n.power=mw/1000.0;
