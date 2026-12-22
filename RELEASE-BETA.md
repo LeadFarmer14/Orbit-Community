@@ -1,18 +1,20 @@
-# Orbit Community v0.5.2-beta
+# Orbit Community v0.6.0-beta
 
 ## Discord summary
-- A gold wrench and UPDATE AVAILABLE button make it easier to spot and open an update.
-- The Spooner Return to Orbit control sits more evenly between the bottom indicators and status text.
 
-## Manual download
-[Download ORBIT-App-win-x64.zip](https://github.com/LeadFarmer14/Orbit-Community/releases/download/v0.5.2-beta/ORBIT-App-win-x64.zip), extract it, and open **ORBIT App → Orbit.exe**. The separate flat `Orbit-Community-win-x64.zip` is kept for in-app updaters.
+- Build Deck buttons with a guided editor, then move, copy, or undo changes and manage entire pages.
+- Save reusable button and page presets, back up your Deck, and navigate by keyboard or with page buttons.
+- Customize tiles with ORBIT icons, local image drops, and icon-only layouts. In-app dialogs now match ORBIT.
 
-## Upgrade
-In v0.5.1-beta, select the red **OUTDATED** label beside the clock to review the update. Use **Settings → Check now** if the release has not yet been offered. In v0.5.2-beta, future updates use the gold wrench button. Your saved Deck and preferences remain in the local Orbit Community profile.
+## Download and update
 
-## Beta checks still open
-Physical multi-monitor Spooner/ORBIT switching, keyboard hotkeys while gaming, and touchscreen taps and dragging at different Windows scaling settings. Longer matched gameplay and PresentMon impact tests remain open for v0.5.x; prior samples do not establish this version’s performance. The executable is unsigned while SignPath setup is pending.
+[Download ORBIT-App-win-x64.zip](https://github.com/LeadFarmer14/Orbit-Community/releases/download/v0.6.0-beta/ORBIT-App-win-x64.zip), extract it, and open **ORBIT App → Orbit.exe**. The separate flat `Orbit-Community-win-x64.zip` is for the in-app updater.
 
-[Public beta guide](https://github.com/LeadFarmer14/Orbit-Community/blob/main/BETA-TEST.md)
+Already on v0.5.2-beta? Select the gold **Update available** wrench near the clock. Orbit checks automatically; **Settings → Check now** is also available. Your saved layout stays on your PC. Take a backup in Settings before trying a new beta.
 
-Orbit Community is licensed under GPL-3.0-only. [Corresponding source](https://github.com/LeadFarmer14/Orbit-Community/tree/v0.5.2-beta) includes the license and build instructions. PresentMon and Spooner Systems are optional and not included.
+## Tested and still open
+
+- Windows CI covers all 29 guided action choices, including configuration, persistence, and routing. Disposable local app/script fixtures actually ran; other external actions were intercepted in the test harness.
+- Physical touch and DPI, real keyboard/third-party action behavior, Spooner and game focus on a real multi-monitor setup, and matched extended gameplay/PresentMon performance still need testing. The app is not code-signed.
+
+Orbit Community is licensed under GPL-3.0-only. [Corresponding source](https://github.com/LeadFarmer14/Orbit-Community/tree/v0.6.0-beta) includes the license and build instructions. PresentMon and Spooner Systems are optional and not included.
