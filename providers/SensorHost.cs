@@ -42,7 +42,31 @@ static class SensorHost {
                 ex is TypeLoadException||ex is MissingMethodException||ex is MissingFieldException)return true;
         return false;
     }
-    static int Main() {
+    static int Main(string[] args) {
+        // Deterministic packaging/IPC check, explicitly selected only by the
+        // smoke harness. Production ORBIT never supplies this argument.
+        if(args.Length==1&&args[0]=="--protocol-check")return ProtocolCheck();
+        if(args.Length!=0)return 2;
+        return ReadHardwareLoop();
+    }
+    static int ProtocolCheck(){
+        var json=new DataContractJsonSerializer(typeof(Node));
+        while(true){
+            Task<string> request=Task.Factory.StartNew(()=>Console.ReadLine());
+            if(!request.Wait(10000)||request.Result!="read")return 0;
+            var root=new Node{Text="Protocol check",Children=new List<Node>{
+                new Node{Text="Fixture",HardwareId="/test/0",Children=new List<Node>{
+                    new Node{Text="Protocol temperature",SensorId="/test/0/temperature/0",Type="Temperature",RawValue=42}
+                }}
+            }};
+            using(var payload=new MemoryStream()){
+                json.WriteObject(payload,root);
+                Console.WriteLine(Convert.ToBase64String(payload.ToArray()));
+                Console.Out.Flush();
+            }
+        }
+    }
+    static int ReadHardwareLoop() {
         // No motherboard/controller probing or SMBus fan control by default.
         // Some protected readings need a separately authorized driver; never install one.
         // Upstream diagnostics must never share the framed stdout response.

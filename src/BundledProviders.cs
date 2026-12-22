@@ -60,7 +60,7 @@ partial class Orbit {
             sensorFolder=null;
         }
     }
-    void StartSensorProcess(){
+    void StartSensorProcess(bool protocolCheck=false){
         string root=ProviderRoot();CreateProviderDirectory(root);
         sensorFolder=Path.Combine(root,"sensor-"+Guid.NewGuid().ToString("N"));
         CreateProviderDirectory(sensorFolder);
@@ -79,7 +79,7 @@ partial class Orbit {
             }
         }
         string exe=Path.Combine(sensorFolder,"Orbit.SensorHost.exe");
-        sensorProcess=new Process{StartInfo=new ProcessStartInfo(exe){
+        sensorProcess=new Process{StartInfo=new ProcessStartInfo(exe,protocolCheck?"--protocol-check":""){
             WorkingDirectory=sensorFolder,UseShellExecute=false,CreateNoWindow=true,
             RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true
         }};
@@ -88,17 +88,17 @@ partial class Orbit {
         sensorProcess.ErrorDataReceived+=(s,e)=>{if(e.Data!=null&&e.Data.StartsWith("Provider failed: ",StringComparison.Ordinal))sensorDiagnostic=e.Data;};
         sensorProcess.BeginErrorReadLine();
     }
-    LhmSnapshot ReadBundledSensors(){
+    LhmSnapshot ReadBundledSensors(bool protocolCheck=false){
         lock(sensorProcessLock){
             try{
-                if(sensorProcess==null||sensorProcess.HasExited){StopSensorProcess();StartSensorProcess();}
+                if(sensorProcess==null||sensorProcess.HasExited){StopSensorProcess();StartSensorProcess(protocolCheck);}
                 sensorProcess.StandardInput.WriteLine("read");sensorProcess.StandardInput.Flush();
                 var process=sensorProcess;
                 var response=Task.Factory.StartNew(()=>ReadProviderLine(process.StandardOutput));
                 if(!response.Wait(8000))throw new IOException("Sensor request timed out.");
                 return ParseAdvancedSnapshot(Convert.FromBase64String(response.Result));
             }catch(Exception ex){
-                if(sensorDiagnostic=="")sensorDiagnostic=ex.GetType().FullName;
+                if(sensorDiagnostic=="")sensorDiagnostic=ex.GetBaseException().GetType().FullName;
                 StopSensorProcess();
                 return new LhmSnapshot(new LhmSensor[0],"Hardware readings unavailable on this PC. Unsupported sensors remain N/A.");
             }
