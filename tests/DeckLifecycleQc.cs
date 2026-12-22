@@ -1,0 +1,265 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading;
+using System.Windows.Forms;
+
+internal static class OrbitDeckLifecycleQc {
+    [STAThread] public static int Main(){
+        // A copied, isolated test executable is the only app that this smoke
+        // launches. It writes one harmless marker beside itself and exits.
+        if(Path.GetFileName(Assembly.GetExecutingAssembly().Location).Equals("LifecycleMarker.exe",StringComparison.OrdinalIgnoreCase)){
+            File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"app-marker.txt"),"launched"+Environment.NewLine);
+            return 0;
+        }
+        Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+        Orbit.CheckDeckButtonLifecycle();
+        return 0;
+    }
+}
+
+partial class Orbit {
+    // Used ONLY by the instrumented disposable test copy of Deck.cs.
+    // No production binary contains this source or these spies.
+    readonly List<Tuple<byte,bool>> qcKeys=new List<Tuple<byte,bool>>();
+    readonly List<ProcessStartInfo> qcStarts=new List<ProcessStartInfo>();
+    readonly List<string> qcSpooner=new List<string>();
+    bool qcOrbitFocused;
+    string qcNativeError="";
+    string qcSafeApp="",qcSafeScript="";
+    void QcKey(byte key,bool up){qcKeys.Add(Tuple.Create(key,up));}
+    IntPtr QcForegroundWindow(){return qcOrbitFocused?Handle:IntPtr.Zero;}
+    void QcLaunchSpooner(Tile tile){qcSpooner.Add(tile.target);}
+    void QcStartProcess(ProcessStartInfo start){
+        qcStarts.Add(start);
+        if(start.FileName==qcSafeApp||start.FileName==qcSafeScript){
+            // Exact synthetic paths only, never URL, third-party app, or
+            // user's files. The two fixtures contain no external behavior.
+            try{
+                using(var process=Process.Start(start)){
+                    if(process!=null&&!process.WaitForExit(10000)){process.Kill();qcNativeError="Marker fixture timed out.";}
+                    else if(process!=null&&process.ExitCode!=0)qcNativeError="Marker fixture failed.";
+                }
+            }catch(Exception ex){qcNativeError=ex.Message;}
+        }
+    }
+    void ResetQcDispatch(){qcKeys.Clear();qcStarts.Clear();qcSpooner.Clear();qcOrbitFocused=false;qcNativeError="";}
+    static void QCRequire(bool pass,string reason){if(!pass)throw new InvalidOperationException(reason);}
+    static T QcControl<T>(Control owner,string name) where T:Control{
+        var matches=owner.Controls.Find(name,true);
+        QCRequire(matches.Length==1&&matches[0] is T,"Missing or duplicate named editor control "+name);
+        return (T)matches[0];
+    }
+    static void QcRecord(DeckButtonEditor editor,Keys keys){
+        QcControl<Button>(editor,"DeckRecordShortcut").PerformClick();
+        var method=typeof(DeckButtonEditor).GetMethod("ProcessCmdKey",BindingFlags.Instance|BindingFlags.NonPublic);
+        object[] parameters={new Message(),keys};
+        QCRequire((bool)method.Invoke(editor,parameters),"Shortcut recording did not consume the chord.");
+    }
+    static void PumpQc(int milliseconds){
+        var timer=Stopwatch.StartNew();
+        do{Application.DoEvents();Thread.Sleep(10);}while(timer.ElapsedMilliseconds<milliseconds);
+    }
+    void QcTap(int index){
+        ShowDeckPage(index/DeckPageSize);
+        deck=true;editing=false;
+        var cell=Cell(index%DeckPageSize);
+        var click=new MouseEventArgs(MouseButtons.Left,1,cell.X+cell.Width/2,cell.Y+cell.Height/2,0);
+        DeckPointerDown(click);DeckPointerUp(click);
+    }
+    static int QcMediaKey(DeckChoice choice){
+        switch(choice.Id){
+            case "play":return 179;case "previous":return 177;case "next":return 176;case "mute":return 173;
+            case "down":return 174;case "up":return 175;
+            default:if(choice.Kind.IndexOf("stop",StringComparison.OrdinalIgnoreCase)>=0)return 178;
+                throw new InvalidOperationException("New media action requires a QC key expectation: "+choice.Id);
+        }
+    }
+    static void CheckDeckButtonLifecycle(){
+        string folder=Path.Combine(Path.GetTempPath(),"OrbitDeckLifecycle-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try{
+            string marker=Path.Combine(folder,"LifecycleMarker.exe"),doc=Path.Combine(folder,"sample.txt"),
+                script=Path.Combine(folder,"harmless.cmd"),spooner=Path.Combine(folder,"SpoonerSystems.exe"),
+                image=Path.Combine(folder,"test.gif");
+            File.Copy(Assembly.GetExecutingAssembly().Location,marker);
+            File.WriteAllText(doc,"Unopened synthetic document.");
+            File.WriteAllText(script,"@echo off\r\necho executed>>\"%~dp0script-marker.txt\"\r\nexit /b 0\r\n");
+            File.WriteAllBytes(spooner,new byte[]{0});
+            using(var icon=new Bitmap(20,20)){
+                using(var drawing=Graphics.FromImage(icon))drawing.Clear(Color.Teal);
+                icon.Save(image,ImageFormat.Gif);
+            }
+            using(var owner=new Orbit()){
+                owner.config=Path.Combine(folder,"deck-pages-v4.txt");
+                owner.profiles=new[]{"Home","Second","Target"};
+                owner.pageIds=owner.profiles.Select(p=>Guid.NewGuid()).ToArray();
+                owner.tiles=owner.profiles.SelectMany(p=>EmptyPage()).ToArray();
+                owner.qcSafeApp=marker;owner.qcSafeScript=script;
+                owner.bank=0;owner.deck=true;owner.editing=true;owner.ClientSize=new Size(1280,720);
+                owner.PersistDeckLayout();
+                int slot=0;
+                foreach(var choice in deckChoices){
+                    QCRequire(slot<owner.tiles.Length,"Not enough fixture slots.");
+                    int index=slot++;owner.bank=index/DeckPageSize;
+                    string raw="", expected="";
+                    switch(choice.Input.ToString()){
+                        case "App":raw=marker;break;
+                        case "File":raw=doc;break;
+                        case "Folder":raw=folder;break;
+                        case "Web":raw="example.test/lifecycle";break;
+                        case "Script":raw=script;break;
+                        case "Spooner":raw=spooner;break;
+                        case "Shortcut":raw="ControlKey+F";break;
+                        case "Page":raw=owner.pageIds[2].ToString("N");break;
+                    }
+                    string error;
+                    QCRequire(ValidateEditorInput(choice,raw,out expected,out error),choice.Title+" fixture validation failed: "+error);
+                    var before=owner.tiles[index].Encode();
+                    using(var editor=new DeckButtonEditor(owner,owner.tiles[index],owner.profiles[owner.bank],index%DeckPageSize+1,
+                        new Size(1280,720),96,value=>owner.TryCommitEditorTile(index,value))){
+                        editor.Show();Application.DoEvents();
+                        var save=QcControl<Button>(editor,"DeckSave");
+                        QCRequire(!save.Enabled,"Blank editor enables Save without an action.");
+                        var category=QcControl<ComboBox>(editor,"DeckActionCategory");
+                        category.SelectedItem=choice.Group;
+                        var list=QcControl<ListBox>(editor,"DeckActionList");
+                        QCRequire(list.Items.Contains(choice),"Action not present in expected category: "+choice.Title);
+                        list.SelectedItem=choice;
+                        var source=QcControl<TextBox>(editor,"DeckSource");
+                        var label=QcControl<TextBox>(editor,"DeckLabel");
+                        var feedback=QcControl<Label>(editor,"DeckFeedback");
+                        string input=choice.Input.ToString();
+                        bool needsSource=input!="None"&&input!="Preset"&&input!="Page";
+                        QCRequire(source.Visible==needsSource,"Wrong setup field for "+choice.Title);
+                        if(needsSource){
+                            save.PerformClick();
+                            QCRequire(editor.Result==null&&editor.Visible&&owner.tiles[index].Encode()==before&&feedback.Text.Length>0,
+                                "Incomplete button saved or no guidance for "+choice.Title);
+                            if(input=="Shortcut"){
+                                QcRecord(editor,Keys.Control|Keys.F);
+                                QCRequire(source.ReadOnly&&source.Text.Contains("Ctrl"),"Shortcut was not recorded.");
+                            }else{
+                                source.Text="not a valid selection";save.PerformClick();
+                                QCRequire(editor.Result==null&&owner.tiles[index].Encode()==before,"Invalid input saved for "+choice.Title);
+                                if(input=="Web"){
+                                    source.Text="https://user:pass@example.test/";
+                                    save.PerformClick();
+                                    QCRequire(editor.Result==null&&owner.tiles[index].Encode()==before,"Credential URL was saved!");
+                                }
+                                source.Text=raw;
+                            }
+                        }else if(input=="Page"){
+                            QCRequire(!save.Enabled,"Page button can be saved without a destination.");
+                            QcControl<ComboBox>(editor,"DeckPageTarget").SelectedIndex=2;
+                        }
+                        label.Text="QC "+choice.Id;
+                        QcControl<ComboBox>(editor,"DeckLabelPosition").SelectedIndex=2;
+                        QcControl<TextBox>(editor,"DeckSecondLabel").Text="TEST";
+                        QCRequire(QcControl<Panel>(editor,"DeckLivePreview").Visible,"Live preview missing for "+choice.Title);
+                        save.PerformClick();
+                        QCRequire(editor.Result!=null&&owner.tiles[index].kind==choice.Kind&&owner.tiles[index].target==expected&&
+                            owner.tiles[index].label=="QC "+choice.Id&&owner.tiles[index].alignment==TileAlignment.Center&&owner.tiles[index].subtitle=="TEST",
+                            "Guided editor did not commit intended action/style: "+choice.Title+" / "+feedback.Text);
+                    }
+                    var committed=owner.tiles[index].Encode();
+                    using(var editor=new DeckButtonEditor(owner,owner.tiles[index],owner.profiles[owner.bank],index%DeckPageSize+1,
+                        new Size(740,480),96,value=>owner.TryCommitEditorTile(index,value))){
+                        editor.Show();Application.DoEvents();
+                        QcControl<TextBox>(editor,"DeckLabel").Text="Canceled edit";
+                        QcControl<Button>(editor,"DeckCancel").PerformClick();
+                        QCRequire(editor.Result==null&&owner.tiles[index].Encode()==committed,"Cancel mutated "+choice.Title);
+                    }
+                    // Actual on-disk parser is exercised after every save.
+                    var parsed=ParseDeckBackup(ReadDeckBackup(owner.config),owner.actions);
+                    QCRequire(parsed.Tiles[index].Encode()==committed,"Saved button does not round-trip through strict backup parser: "+choice.Title);
+                    Console.WriteLine("CREATE / INVALID / SAVE / CANCEL / DISK: "+choice.Title);
+                }
+                // Restart-style loading with a newly constructed application.
+                using(var restarted=new Orbit()){
+                    restarted.config=owner.config;restarted.LoadDeckLayout();
+                    QCRequire(restarted.pageIds.SequenceEqual(owner.pageIds)&&restarted.tiles.Select(t=>t.Encode()).SequenceEqual(owner.tiles.Select(t=>t.Encode())),
+                        "Fresh ORBIT instance lost a created action or appearance.");
+                }
+                int media=Array.FindIndex(deckChoices,c=>c.Group==MediaGroup);
+                string original=owner.tiles[media].Encode();byte[] oldFile=File.ReadAllBytes(owner.config);
+                string good=owner.config,blocked=Path.Combine(folder,"blocked");
+                File.WriteAllText(blocked,"File, not directory.");
+                owner.config=Path.Combine(blocked,"deck-pages-v4.txt");
+                using(var editor=new DeckButtonEditor(owner,owner.tiles[media],"Home",media+1,
+                    new Size(1280,720),96,value=>owner.TryCommitEditorTile(media,value))){
+                    editor.Show();Application.DoEvents();
+                    QcControl<TextBox>(editor,"DeckLabel").Text="Must not save";
+                    QcControl<Button>(editor,"DeckSave").PerformClick();
+                    QCRequire(editor.Visible&&editor.Result==null&&owner.tiles[media].Encode()==original,"Failed Save mutated tile or closed dialog.");
+                    QcControl<Button>(editor,"DeckCancel").PerformClick();
+                }
+                owner.config=good;QCRequire(File.ReadAllBytes(good).SequenceEqual(oldFile),"Failed Save changed persisted layout.");
+                Console.WriteLine("REOPEN AND REAL WRITE FAILURE: passed.");
+
+                // Actual click route, instrumented narrowly at external native
+                // sinks only. Page/widget actions are unmodified.
+                for(int i=0;i<deckChoices.Length;i++){
+                    var choice=deckChoices[i];
+                    owner.ResetQcDispatch();
+                    owner.QcTap(i);
+                    if(choice.Group==MediaGroup){
+                        byte key=(byte)QcMediaKey(choice);
+                        QCRequire(owner.qcKeys.SequenceEqual(new[]{Tuple.Create(key,false),Tuple.Create(key,true)}),
+                            "Wrong/duplicate media key dispatch for "+choice.Title);
+                    }else if(choice.Input.ToString()=="Shortcut"){
+                        QCRequire(owner.qcKeys.SequenceEqual(new[]{Tuple.Create((byte)17,false),Tuple.Create((byte)70,false),
+                            Tuple.Create((byte)70,true),Tuple.Create((byte)17,true)}),"Wrong keyboard chord sequence.");
+                        owner.ResetQcDispatch();owner.qcOrbitFocused=true;owner.QcTap(i);
+                        QCRequire(owner.qcKeys.Count==0,"Shortcut sent to focused ORBIT instead of refusing.");
+                    }else if(choice.Kind==SpoonerAction){
+                        QCRequire(owner.qcSpooner.Count==1&&owner.qcSpooner[0]==spooner,"Spooner route/target mismatch.");
+                    }else if(choice.Group==WidgetsGroup){
+                        QCRequire(owner.qcKeys.Count==0&&owner.qcStarts.Count==0&&owner.qcSpooner.Count==0,"Read-only widget executed an external action.");
+                        var data=new Data{cpu=37,gpu=64,heat=59,ram=21,up=2,down=10,free=new double[]{100,200}};
+                        string reading=owner.Value(choice.Kind,data);
+                        QCRequire(!string.IsNullOrWhiteSpace(reading),"Widget value unavailable despite test model.");
+                        if(choice.Kind!="Clock"&&choice.Kind!="Live FPS"){
+                            var missing=owner.Value(choice.Kind,new Data());
+                            QCRequire(missing=="—"||missing.IndexOf("N/A",StringComparison.OrdinalIgnoreCase)>=0,
+                                "Missing widget data represented as numeric or fabricated: "+choice.Kind+" / "+missing);
+                        }
+                    }else if(choice.Kind=="Next Deck page"||choice.Kind=="Previous Deck page"||choice.Kind=="Go to Deck page"){
+                        int initial=i/DeckPageSize,expected=choice.Kind=="Go to Deck page"?2:
+                            choice.Kind=="Next Deck page"?(initial+1)%owner.profiles.Length:(initial+owner.profiles.Length-1)%owner.profiles.Length;
+                        QCRequire(owner.bank==expected&&owner.qcStarts.Count==0&&owner.qcKeys.Count==0,"Page navigation wrong or external action triggered.");
+                    }else{
+                        QCRequire(owner.qcStarts.Count==1&&owner.qcStarts[0].FileName==owner.tiles[i].target,
+                            "Wrong/duplicate process dispatch for "+choice.Title);
+                    }
+                    QCRequire(owner.qcNativeError=="","Actual fixture process failed: "+owner.qcNativeError);
+                    Console.WriteLine("ACTIVATE: "+choice.Title+" (native sink intercepted except disposable app/script and internal navigation/widgets)");
+                }
+                PumpQc(250);
+                QCRequire(File.ReadAllLines(Path.Combine(folder,"app-marker.txt")).Length==1&&
+                    File.ReadAllLines(Path.Combine(folder,"script-marker.txt")).Length==1,
+                    "Isolated app or script did not run exactly once.");
+                // Replay real editing lifecycle around the newly-created button.
+                owner.ShowDeckPage(0);
+                int copyTo=DeckPageSize*2+10,moveTo=copyTo+1;
+                QCRequire(owner.CaptureDeckTile(media,false)&&owner.PasteDeckTile(copyTo,false)&&owner.tiles[copyTo].Encode()==original&&
+                    !Object.ReferenceEquals(owner.tiles[media],owner.tiles[copyTo]),"Cross-page copy lost style or shared instance.");
+                QCRequire(owner.CaptureDeckTile(copyTo,true)&&owner.PasteDeckTile(moveTo,false)&&owner.tiles[copyTo].kind==""&&
+                    owner.tiles[moveTo].Encode()==original,"Cross-page cut/paste lifecycle failed.");
+                QCRequire(owner.UndoDeckTileEdit()&&owner.tiles[copyTo].Encode()==original&&owner.tiles[moveTo].kind=="","Cut undo did not restore the button.");
+                QCRequire(owner.CommitDeckTileReplacement(copyTo,new Tile(),"Cleared for QC")&&owner.tiles[copyTo].kind==""&&
+                    owner.UndoDeckTileEdit()&&owner.tiles[copyTo].Encode()==original,"Clear/undo lifecycle failed.");
+                Console.WriteLine("COPY / CUT / PASTE / CLEAR / UNDO on newly-created button: passed.");
+                // Synthetic source data and real process fixtures are isolated;
+                // do not claim physical touch, OS media, website, actual game,
+                // or native common-dialog behavior from this smoke.
+            }
+        }finally{if(Directory.Exists(folder))Directory.Delete(folder,true);}
+        Console.WriteLine("Deck lifecycle QC passed.");
+    }
+}
