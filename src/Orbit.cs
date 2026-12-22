@@ -72,10 +72,12 @@ partial class Orbit {
         InitDeck();
         InitializeOrbitHotkeys();
         InitializeVersionBadge();
+        InitializeDeckAccessibility();
         InitializeFullscreenShell();
         KeyDown+=(s,e)=>{
             if(e.KeyCode==Keys.F11)ToggleFull();
             if(e.KeyCode==Keys.Escape){
+                ClearDeckKeyboardFocus();
                 if(tilePointer){CancelDrag();return;}
                 if(editing)editing=false;
                 else if(deck)deck=false;

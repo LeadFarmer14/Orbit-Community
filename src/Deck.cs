@@ -72,6 +72,7 @@ partial class Orbit {
  }
  void InvalidateSlot(int slot){if(deck&&slot>=0)Invalidate(Cell(slot));}
  void DeckPointerDown(MouseEventArgs e){
+ ClearDeckKeyboardFocus();
  downPoint=e.Location;dragMoved=false;
  int hit=deck?Hit(e.Location):-1;
  tilePointer=hit>=0;
@@ -179,7 +180,7 @@ partial class Orbit {
  }
  bool SaveDeck(string message="Layout saved"){
  InvalidateDeckMedia();RefreshWork();
- try{PersistDeckLayout();Notify(message);return true;}
+ try{PersistDeckLayout();Notify(message);NotifyDeckAccessibilityChanged();return true;}
  catch(Exception ex){MessageBox.Show(this,ex.Message,"Could not save layout");return false;}}
  void Notify(string msg){note=msg;until=DateTime.Now.AddSeconds(3);Invalidate();}
 
@@ -279,6 +280,7 @@ partial class Orbit {
         g.Restore(state);
     }
     DrawDeckFooter();
+    DrawDeckKeyboardFocus();
  }
  void DrawDeckTile(int i,Rectangle r,bool lifted){
  var t=tiles[bank*DeckPageSize+i];int index=Array.IndexOf(actions,t.kind);

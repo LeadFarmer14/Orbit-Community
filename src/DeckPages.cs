@@ -175,7 +175,7 @@ partial class Orbit {
 
     void ShowDeckPage(int index){
         if(index<0||index>=profiles.Length)return;
-        bank=index;note="";RefreshWork();Invalidate();
+        bank=index;note="";RefreshWork();Invalidate();NotifyDeckAccessibilityChanged();
     }
 
     void DrawDeckFooter(){

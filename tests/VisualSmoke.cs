@@ -29,6 +29,7 @@ partial class Orbit {
         CheckDeckAppearance();
         CheckEmptyDeckTiles();
         CheckDeckDrag();
+        CheckDeckAccessibility();
         CheckHardwareIdentity();
         CheckFestiveTheme();
         CheckFestiveSettings();
