@@ -8,8 +8,8 @@ using System.Windows.Forms;
 
 partial class Orbit {
     const int DeckPresetLimit=24,DeckPresetNameLimit=32,DeckPresetMaxBytes=4*1024*1024;
-    const string DeckPresetMagic="OrbitCommunity Deck Presets 1";
-    string DeckPresetFile {get{return Path.Combine(Path.GetDirectoryName(config),"deck-presets-v1.txt");}}
+    const string DeckPresetMagic="OrbitCommunity Deck Presets 2",LegacyDeckPresetMagic="OrbitCommunity Deck Presets 1";
+    string DeckPresetFile {get{return Path.Combine(Path.GetDirectoryName(config),"deck-presets-v2.txt");}}
 
     sealed class DeckPreset {
         internal readonly string Name;
@@ -26,7 +26,8 @@ partial class Orbit {
         var copied=source.Select(t=>{
             string encoded=t.Encode();
             if(encoded.Length>32768||(!string.IsNullOrEmpty(t.kind)&&!actions.Contains(t.kind))||
-                t.target.Any(char.IsControl)||t.icon.Any(char.IsControl))throw new InvalidDataException("Unsupported preset button data.");
+                t.target.Any(char.IsControl)||t.icon.Any(char.IsControl)||
+                (t.kind==DeckGoToPageAction&&!ValidDeckPageTarget(t.target)))throw new InvalidDataException("Unsupported preset button data.");
             return Tile.Decode(encoded);
         }).ToArray();
         if(copied.Length!=DeckPageSize)throw new InvalidDataException("Invalid preset page size.");
@@ -34,11 +35,12 @@ partial class Orbit {
     }
     List<DeckPreset> ReadDeckPresets(){
         var result=new List<DeckPreset>();
-        if(!File.Exists(DeckPresetFile))return result;
-        if(new FileInfo(DeckPresetFile).Length>DeckPresetMaxBytes)throw new InvalidDataException("Preset file exceeds its size limit.");
-        var rows=File.ReadAllLines(DeckPresetFile);
+        string file=File.Exists(DeckPresetFile)?DeckPresetFile:Path.Combine(Path.GetDirectoryName(config),"deck-presets-v1.txt");
+        if(!File.Exists(file))return result;
+        if(new FileInfo(file).Length>DeckPresetMaxBytes)throw new InvalidDataException("Preset file exceeds its size limit.");
+        var rows=File.ReadAllLines(file);
         int count;
-        if(rows.Length<2||rows[0]!=DeckPresetMagic||!int.TryParse(rows[1],out count)||count<0||count>DeckPresetLimit||
+        if(rows.Length<2||(rows[0]!=DeckPresetMagic&&rows[0]!=LegacyDeckPresetMagic)||!int.TryParse(rows[1],out count)||count<0||count>DeckPresetLimit||
             rows.Length!=2+count*(DeckPageSize+1))throw new InvalidDataException("Invalid preset file.");
         for(int i=0;i<count;i++){
             int offset=2+i*(DeckPageSize+1);
@@ -145,6 +147,7 @@ partial class Orbit {
             f.Controls.AddRange(new Control[]{label,input,cancel,save});f.AcceptButton=save;f.CancelButton=cancel;
             input.TextChanged+=(sender,args)=>save.Enabled=NormalizePresetName(input.Text)!=null;
             save.Enabled=NormalizePresetName(input.Text)!=null;f.ActiveControl=input;input.SelectAll();
+            OrbitChrome.Apply(f,parent as Form??this,BackColor,ink,gold);
             return f.ShowDialog(parent)==DialogResult.OK?NormalizePresetName(input.Text):null;
         }
     }
@@ -157,6 +160,7 @@ partial class Orbit {
             var cancel=new Button{Name="CancelPresetAction",Text="Cancel",Left=140,Top=120,Width=135,Height=40,DialogResult=DialogResult.Cancel,BackColor=gold,ForeColor=panel};
             var yes=new Button{Name="ConfirmPresetAction",Text=action,Left=287,Top=120,Width=135,Height=40,DialogResult=DialogResult.Yes,BackColor=line,ForeColor=ink};
             f.Controls.AddRange(new Control[]{label,cancel,yes});f.AcceptButton=cancel;f.CancelButton=cancel;f.ActiveControl=cancel;
+            OrbitChrome.Apply(f,parent as Form??this,BackColor,ink,gold);
             return f.ShowDialog(parent)==DialogResult.Yes;
         }
     }
@@ -164,10 +168,10 @@ partial class Orbit {
         if(!CanManageDeckPages())return;
         List<DeckPreset> presets;
         try{presets=ReadDeckPresets();}
-        catch(InvalidDataException){MessageBox.Show(parent,"Invalid preset file. It was kept unchanged.","Deck presets");return;}
-        catch(IOException){MessageBox.Show(parent,"Could not read presets. The existing file was kept.","Deck presets");return;}
-        catch(UnauthorizedAccessException){MessageBox.Show(parent,"Could not read presets. The existing file was kept.","Deck presets");return;}
-        catch(FormatException){MessageBox.Show(parent,"Invalid preset file. It was kept unchanged.","Deck presets");return;}
+        catch(InvalidDataException){OrbitDialog.Show(parent,"Invalid preset file. It was kept unchanged.","Deck presets");return;}
+        catch(IOException){OrbitDialog.Show(parent,"Could not read presets. The existing file was kept.","Deck presets");return;}
+        catch(UnauthorizedAccessException){OrbitDialog.Show(parent,"Could not read presets. The existing file was kept.","Deck presets");return;}
+        catch(FormatException){OrbitDialog.Show(parent,"Invalid preset file. It was kept unchanged.","Deck presets");return;}
         using(var font=new Font("Segoe UI",11))
         using(var f=new Form{Name="DeckPresetManagerDialog",Text="ORBIT Deck presets",StartPosition=FormStartPosition.CenterParent,
             ClientSize=new Size(486,397),FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,
@@ -229,6 +233,7 @@ partial class Orbit {
             };
             f.Controls.AddRange(new Control[]{intro,list,save,rename,remove,load,replace,status,done});f.AcceptButton=done;f.CancelButton=done;refresh(0,null);
             f.Height=Math.Min(f.Height,Screen.FromControl(this).WorkingArea.Height);
+            OrbitChrome.Apply(f,parent as Form??this,BackColor,ink,gold);
             f.ShowDialog(parent);
         }
     }

@@ -13,23 +13,26 @@ partial class Orbit {
  int pressed=-1,bank;
  string note="";
  DateTime until;
- string config=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OrbitCommunity","deck-pages-v4.txt");
+ string config=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"OrbitCommunity","deck-pages-v5.txt");
  enum TileAlignment { Bottom,Top,Center }
  class Tile {
  public string kind,label,target,icon,subtitle="";
  public TileAlignment alignment=TileAlignment.Bottom;
  public int fontSize;
  public int? textColor;
- public bool animateGif=true;
+ public bool animateGif=true,hideLabels;
+ public string builtInGlyph="";
  public Tile(string k="",string l="",string t="",string i=""){kind=k;label=l;target=t;icon=i;}
  public string Encode(){
  var style=((int)alignment).ToString(System.Globalization.CultureInfo.InvariantCulture);
  var size=fontSize.ToString(System.Globalization.CultureInfo.InvariantCulture);
  var color=textColor.HasValue?textColor.Value.ToString("X8",System.Globalization.CultureInfo.InvariantCulture):"";
- return string.Join("|",new[]{kind,label,target,icon,style,size,color,subtitle,animateGif?"1":"0"}.Select(x=>Convert.ToBase64String(Encoding.UTF8.GetBytes(x))));}
+ IEnumerable<string> data=new[]{kind,label,target,icon,style,size,color,subtitle,animateGif?"1":"0"};
+ if(hideLabels||builtInGlyph!="")data=data.Concat(new[]{hideLabels?"1":"0",builtInGlyph});
+ return string.Join("|",data.Select(x=>Convert.ToBase64String(Encoding.UTF8.GetBytes(x))));}
  public static Tile Decode(string line){
  var fields=line.Split('|');
- if(fields.Length!=4&&fields.Length!=8&&fields.Length!=9)throw new InvalidDataException("Invalid button data.");
+ if(fields.Length!=4&&fields.Length!=8&&fields.Length!=9&&fields.Length!=11)throw new InvalidDataException("Invalid button data.");
  var a=fields.Select(x=>Encoding.UTF8.GetString(Convert.FromBase64String(x))).ToArray();
  var t=new Tile(a[0],a[1],a[2],a[3]);
  if(a.Length>=8){
@@ -40,18 +43,22 @@ partial class Orbit {
       t.textColor=n|unchecked((int)0xff000000);
   t.subtitle=a[7].Length<=26?a[7]:a[7].Substring(0,26);
   t.animateGif=a.Length<9||a[8]!="0";
+  if(a.Length==11){
+     t.hideLabels=a[9]=="1";
+     if(KnownDeckGlyph(a[10]))t.builtInGlyph=a[10];
+  }
  }
  return t;}
  }
  Tile[] tiles=EmptyPage();
- string[] actions={"Play / pause","Previous track","Next track","Mute","Volume down","Volume up","Open file or app","Open folder","Website","Run script","Keyboard shortcut","CPU load","GPU load","GPU temperature","Memory used","Live FPS","Clock","First drive free","Second drive free","Download speed","Upload speed",SpoonerAction};
+ string[] actions=new[]{"Play / pause","Previous track","Next track","Mute","Volume down","Volume up","Open file or app","Open folder","Website","Run script","Keyboard shortcut","CPU load","GPU load","GPU temperature","Memory used","Live FPS","Clock","First drive free","Second drive free","Download speed","Upload speed",SpoonerAction,MediaStopAction}.Concat(DeckNavigationKinds).ToArray();
  string[] glyphs={"\uE768","\uE892","\uE893","\uE74F","\uE993","\uE995","\uE8A7","\uE8B7","\uE774","\uE756","\uE765"};
  void InitDeck(){
  for(int i=0;i<6;i++)tiles[i]=new Tile(actions[i],actions[i]);
  try{LoadDeckLayout();}catch{
   config+=".recovery";
   try{if(File.Exists(config))ReadDeckPages(File.ReadAllLines(config));}catch{config+=".new";}
-  MessageBox.Show("Could not load the original button layout. It has been preserved separately.");
+  OrbitDialog.Show("Could not load the original button layout. It has been preserved separately.");
  }
 
  MouseCaptureChanged+=(s,e)=>{if(!Capture&&tilePointer)CancelDrag();};
@@ -186,7 +193,7 @@ partial class Orbit {
  bool SaveDeck(string message="Layout saved"){
  InvalidateDeckMedia();RefreshWork();
  try{PersistDeckLayout();Notify(message);NotifyDeckAccessibilityChanged();return true;}
- catch(Exception ex){MessageBox.Show(this,ex.Message,"Could not save layout");return false;}}
+ catch(Exception ex){OrbitDialog.Show(this,ex.Message,"Could not save layout");return false;}}
  void Notify(string msg){note=msg;until=DateTime.Now.AddSeconds(3);Invalidate();}
 
  static readonly int[] deckColumnOptions={4,6,8,12};
@@ -227,6 +234,8 @@ partial class Orbit {
  internal int Size;
  }
  static TileLayout MeasureTile(Rectangle rect,Tile tile,bool empty){
+ if(tile.hideLabels&&!empty)return new TileLayout{Art=Rectangle.Inflate(rect,-8,-8),Title=Rectangle.Empty,
+    Second=Rectangle.Empty,Size=tile.fontSize==0?16:tile.fontSize};
  var inside=rect;inside.Inflate(-Math.Min(8,rect.Width/12),-Math.Min(7,rect.Height/12));
  int wanted=tile.fontSize==0?Math.Max(12,Math.Min(22,rect.Height/7)):tile.fontSize;
  bool second=!empty&&tile.subtitle.Length!=0;
@@ -298,24 +307,28 @@ partial class Orbit {
    return;
  }
  if(index<0&&!editing)return;
- bool widget=index>=11&&t.kind!=SpoonerAction;
+ bool widget=DeckIsWidget(t.kind);
  DrawDeckTileContent(t,r,index,index>=0&&!widget&&t.icon!=""?FindDeckArt(t):null,widget?Value(t.kind,d):"");
  }
  void DrawDeckTileContent(Tile t,Rectangle r,int index,Image image,string widgetValue){
  var bounds=MeasureTile(r,t,index<0);
  if(index<0)Center("+",bounds.Art,Math.Min(34,bounds.Art.Height),dim);
- else if(index>=11&&t.kind!=SpoonerAction)Center(widgetValue,bounds.Art,Math.Max(10,Math.Min(38,Math.Min(r.Width/6,bounds.Art.Height/2))),gold);
+ else if(DeckIsWidget(t.kind))Center(widgetValue,bounds.Art,Math.Max(10,Math.Min(38,Math.Min(r.Width/6,bounds.Art.Height/2))),gold);
  else{
    if(image!=null){
      var fit=ContainImage(bounds.Art,image.Size);
      if(!fit.IsEmpty)g.DrawImage(image,fit);
-   }else{
+   }else if(t.builtInGlyph!="")DrawDeckGlyph(g,bounds.Art,t.builtInGlyph,gold);
+   else if(t.kind==MediaStopAction)DrawDeckGlyph(g,bounds.Art,"stop",gold);
+   else if(IsDeckPageNavigation(t.kind))DrawDeckNavigationArt(t,bounds.Art,null);
+   else{
      int size=Math.Max(9,Math.Min(128,Math.Min(bounds.Art.Height,bounds.Art.Width)*8/10));string key="glyph_"+size;
      Font font;
      if(!fonts.TryGetValue(key,out font))fonts[key]=font=new Font("Segoe MDL2 Assets",size,GraphicsUnit.Pixel);
      TextRenderer.DrawText(g,t.kind==SpoonerAction?"\uE8A7":glyphs[index],font,bounds.Art,gold,alignment);
    }
  }
+ if(index>=0&&t.hideLabels)return;
  Color labelColor=index<0?dim:t.textColor.HasValue?Color.FromArgb(t.textColor.Value):ink;
  if(index>=0&&t.alignment==TileAlignment.Center){
    var shadow=bounds.Title;shadow.Offset(1,1);
@@ -327,12 +340,14 @@ partial class Orbit {
  [DllImport("user32.dll")]static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
  void Key(byte k,bool up){keybd_event(k,0,(uint)((up?2:0)+(k>=0xAD&&k<=0xB3?1:0)),UIntPtr.Zero);}
  void Execute(Tile t){
- try{if(t.kind==SpoonerAction){LaunchSpooner(t);return;}
+ try{if(TryExecuteDeckNavigation(t))return;
+ if(t.kind==SpoonerAction){LaunchSpooner(t);return;}
+ byte media=DeckMediaVirtualKey(t.kind);
+ if(media!=0){Key(media,false);Key(media,true);Notify(t.label);return;}
  int i=Array.IndexOf(actions,t.kind);
  if(i<0&&t.kind!="")throw new InvalidOperationException("This action is not supported. Choose a replacement in Edit.");
- if(i<0||i>=11)return;
- if(i<6){byte k=new byte[]{179,177,176,173,174,175}[i];Key(k,false);Key(k,true);}
- else if(i==10){if(GetForegroundWindow()==Handle){Notify("Focus the target app first, then tap the shortcut");return;}
+ if(i<0||DeckIsWidget(t.kind))return;
+ if(i==10){if(GetForegroundWindow()==Handle){Notify("Focus the target app first, then tap the shortcut");return;}
  var keys=t.target.Split('+').Select(x=>(byte)(Keys)Enum.Parse(typeof(Keys),x)).ToArray();
  foreach(var k in keys)Key(k,false);foreach(var k in keys.Reverse())Key(k,true);}
  else if(i==9){
@@ -354,9 +369,9 @@ partial class Orbit {
  Notify(t.label);}
  catch(Exception ex){
  int slot=Array.IndexOf(tiles,t);
- if(slot>=0&&MessageBox.Show(this,"This button could not run. Edit it to choose a new file, folder or action?\n\n"+ex.Message,"Button unavailable",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
+ if(slot>=0&&OrbitDialog.Show(this,"This button could not run. Edit it to choose a new file, folder or action?\n\n"+ex.Message,"Button unavailable",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
      RunOrbitDialog(()=>EditTile(slot));
- else if(slot<0)MessageBox.Show(this,ex.Message,"Button unavailable");
+ else if(slot<0)OrbitDialog.Show(this,ex.Message,"Button unavailable");
  }}
 
  void EditTile(int n){

@@ -5,7 +5,7 @@ using System.Linq;
 using System.Windows.Forms;
 
 partial class Orbit {
-    enum DeckInput { None, App, File, Folder, Web, Shortcut, Script, Spooner, Preset }
+    enum DeckInput { None, App, File, Folder, Web, Shortcut, Script, Spooner, Preset, Page }
 
     sealed class DeckChoice {
         internal readonly string Id,Kind,Title,Group,Detail;
@@ -17,14 +17,15 @@ partial class Orbit {
     }
 
     const string MediaGroup="Media",OpenGroup="Open",WindowsGroup="Windows",IntegrationsGroup="Integrations",WidgetsGroup="Live widgets";
-    static readonly string[] editorGroups={"All actions",MediaGroup,OpenGroup,WindowsGroup,IntegrationsGroup,WidgetsGroup};
-    static readonly DeckChoice[] deckChoices={
+    static readonly string[] editorGroups={"All actions",MediaGroup,OpenGroup,WindowsGroup,IntegrationsGroup,WidgetsGroup,NavigationGroup};
+    static readonly DeckChoice[] deckChoices=new DeckChoice[]{
         new DeckChoice("play","Play / pause","Play / pause",MediaGroup,DeckInput.None,"Play or pause the active media player."),
         new DeckChoice("previous","Previous track","Previous track",MediaGroup,DeckInput.None,"Go back to the previous track in your media player."),
         new DeckChoice("next","Next track","Next track",MediaGroup,DeckInput.None,"Skip to the next track in your media player."),
         new DeckChoice("mute","Mute","Toggle mute",MediaGroup,DeckInput.None,"Mute or unmute your Windows audio."),
         new DeckChoice("down","Volume down","Volume down",MediaGroup,DeckInput.None,"Lower your Windows audio volume. Nothing else to set up."),
         new DeckChoice("up","Volume up","Volume up",MediaGroup,DeckInput.None,"Raise your Windows audio volume. Nothing else to set up."),
+        new DeckChoice("stop",MediaStopAction,"Stop media",MediaGroup,DeckInput.None,"Stop playback in an app that supports the Windows media Stop command."),
         new DeckChoice("app","Open file or app","Launch an app",OpenGroup,DeckInput.App,"Pick a Start menu shortcut or browse to an app you already installed."),
         new DeckChoice("file","Open file or app","Open a file",OpenGroup,DeckInput.File,"Open a document, picture, or other file in its usual Windows app."),
         new DeckChoice("folder","Open folder","Open a folder",OpenGroup,DeckInput.Folder,"Open a local folder in File Explorer."),
@@ -44,7 +45,7 @@ partial class Orbit {
         new DeckChoice("drive2","Second drive free","Second drive free",WidgetsGroup,DeckInput.None,"Show free space on the second monitored drive."),
         new DeckChoice("download","Download speed","Download speed",WidgetsGroup,DeckInput.None,"Show incoming network traffic from Windows."),
         new DeckChoice("upload","Upload speed","Upload speed",WidgetsGroup,DeckInput.None,"Show outgoing network traffic from Windows.")
-    };
+    }.Concat(DeckPageNavigationChoices()).ToArray();
 
     static string EditorPresetTarget(DeckChoice choice){
         if(choice.Id=="taskmgr")return Path.Combine(Environment.SystemDirectory,"Taskmgr.exe");
@@ -101,13 +102,14 @@ partial class Orbit {
         if(c==null){error="Choose an action first.";return false;}
         switch(c.Input){
             case DeckInput.None:value="";break;
+            case DeckInput.Page:
+                if(!ValidDeckPageTarget(value))error="Choose an existing Deck page.";
+                break;
             case DeckInput.Web:
                 if(!value.Contains("://")&&value.Contains(".")&&!value.Any(char.IsWhiteSpace)&&
                     !value.Contains("\\")&&!value.StartsWith("/",StringComparison.Ordinal))
                     value="https://"+value;
-                Uri uri;
-                if(!Uri.TryCreate(value,UriKind.Absolute,out uri)||string.IsNullOrEmpty(uri.Host)||
-                    (uri.Scheme!="http"&&uri.Scheme!="https"))error="Enter a website address, such as example.com.";
+                if(!BackupWebAddress(value))error="Enter an HTTP or HTTPS website address, such as example.com, without a username or password.";
                 break;
             case DeckInput.Preset:
                 value=EditorPresetTarget(c);
@@ -135,6 +137,15 @@ partial class Orbit {
                 break;
         }
         return error==null;
+    }
+
+    static bool ValidDeckEditorImage(string path){
+        try{
+            if(!BackupIconPath(path)||!IsLocalLinkAvailable(path,false))return false;
+            long size=new FileInfo(path).Length;
+            return size>0&&size<=DeckArtFileLimit;
+        }catch(IOException){}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
+        return false;
     }
 
     static List<string> DiscoverDeckAppShortcuts(){

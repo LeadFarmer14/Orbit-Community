@@ -15,16 +15,16 @@ partial class Orbit {
         readonly Dictionary<string,string> remembered=new Dictionary<string,string>();
         readonly Label current,detail,sourceLabel,setupHint,feedback,imageHint;
         readonly TextBox search,label,source,second;
-        readonly ComboBox category,position;
+        readonly ComboBox category,position,pageTarget;
         readonly ListBox list;
         readonly FlowLayoutPanel setup,looks;
-        readonly Button browse,apps,detect,download,record,image,resetImage,color,resetColor,remove,cancel,save;
-        readonly CheckBox animate,autoSize;
+        readonly Button browse,apps,detect,download,record,image,resetImage,chooseGlyph,color,resetColor,remove,cancel,save;
+        readonly CheckBox animate,autoSize,showLabels;
         readonly NumericUpDown pixels;
         readonly Panel live,swatch;
         readonly int setupWidth,looksWidth;
         DeckChoice action;
-        string icon,recordedShortcut="";
+        string icon,recordedShortcut="",builtInGlyph;
         int? tint;
         bool changing,autoLabel,recording,closed;
 
@@ -40,7 +40,7 @@ partial class Orbit {
         int S(int pixels){return Math.Max(1,(int)Math.Round(pixels*scale));}
 
         internal DeckButtonEditor(Orbit owner,Tile old,string page,int slot,Size working,float dpi,Func<Tile,string> commit=null){
-            this.owner=owner;this.commit=commit;icon=old.icon;tint=old.textColor;
+            this.owner=owner;this.commit=commit;icon=old.icon;tint=old.textColor;builtInGlyph=old.builtInGlyph;
             // A second monitor or a hosted test screen can have less space
             // than the requested layout. Fit the actual owner screen first;
             // otherwise Windows can shrink the HWND after controls are placed.
@@ -56,7 +56,7 @@ partial class Orbit {
             StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.FixedDialog;
             MaximizeBox=false;MinimizeBox=false;ShowInTaskbar=false;
             AutoScaleMode=AutoScaleMode.None;
-            var chrome=SizeFromClientSize(Size.Empty);
+            var chrome=new Size(0,OrbitChrome.TitleHeight(scale*96f));
             ClientSize=new Size(Math.Min(S(1110),Math.Max(280,working.Width-chrome.Width-24)),
                 Math.Min(S(618),Math.Max(220,working.Height-chrome.Height-24)));
             int edge=S(13),gap=S(10),head=S(57),foot=S(56);
@@ -101,6 +101,8 @@ partial class Orbit {
 
             sourceLabel=Add(setup,TextLabel("",bold,owner.ink),setupWidth,S(25));
             source=Add(setup,Input("Source",1024),setupWidth,S(32));
+            pageTarget=Add(setup,Choice("Destination Deck page",new string[0]),setupWidth,S(32));
+            pageTarget.Name="DeckPageTarget";pageTarget.Visible=false;
             browse=Add(setup,Command("Browse…","DeckBrowse"),setupWidth,S(35));
             apps=Add(setup,Command("Find installed apps…","DeckFindApps"),setupWidth,S(35));
             detect=Add(setup,Command("Find Spooner Systems…","DeckFindSpooner"),setupWidth,S(35));
@@ -112,6 +114,9 @@ partial class Orbit {
             live=Add(looks,new Panel{BackColor=owner.BackColor,Name="DeckLivePreview",AccessibleName="Live Deck button preview"},
                 looksWidth,S(127));
             live.Paint+=(s,e)=>PaintTile(e.Graphics,live.ClientRectangle);
+            live.AllowDrop=true;
+            showLabels=Add(looks,new CheckBox{Text="Show labels on tile",Checked=!old.hideLabels,Name="DeckShowLabels",
+                AccessibleName="Show button labels on the tile"},looksWidth,S(30));
             Add(looks,TextLabel("Label placement",bold,owner.ink),looksWidth,S(21));
             position=Add(looks,Choice("Label placement",new[]{"Bottom","Top","Center over icon"}),looksWidth,S(30));
             Add(looks,TextLabel("Second label (optional)",bold,owner.ink),looksWidth,S(22));
@@ -134,7 +139,8 @@ partial class Orbit {
             image=Command("Choose image…","DeckChooseImage");
             resetImage=Command("Use default icon","DeckDefaultIcon");
             var imageRow=Add(looks,Row(looksWidth,S(36),image,resetImage,true),looksWidth,S(36));
-            imageHint=Add(looks,TextLabel("Images fit without cropping. GIF previews show a still.",regular,owner.dim),looksWidth,S(44));
+            chooseGlyph=Add(looks,Command("Built-in ORBIT icons…","DeckBuiltInIcons"),looksWidth,S(34));
+            imageHint=Add(looks,TextLabel("Drop an image on the preview. Images fit without cropping.",regular,owner.dim),looksWidth,S(56));
             animate=Add(looks,new CheckBox{Text="Animate GIF on Deck",Checked=old.animateGif,Name="DeckAnimateGif"},looksWidth,S(35));
             imageRow.Tag="media";
 
@@ -172,8 +178,18 @@ partial class Orbit {
             };
             label.TextChanged+=(s,e)=>{if(!changing)autoLabel=false;live.Invalidate();};
             source.TextChanged+=(s,e)=>{if(!changing){feedback.Text="";live.Invalidate();}};
+            pageTarget.SelectedIndexChanged+=(s,e)=>{
+                if(changing||action==null||action.Input!=DeckInput.Page)return;
+                int index=pageTarget.SelectedIndex;
+                source.Text=index>=0&&index<owner.pageIds.Length?owner.pageIds[index].ToString("N"):"";
+                save.Enabled=index>=0;
+                if(autoLabel&&index>=0)SetLabel("Go to "+owner.profiles[index]);
+                live.Invalidate();
+            };
             second.TextChanged+=(s,e)=>live.Invalidate();position.SelectedIndexChanged+=(s,e)=>live.Invalidate();
-            autoSize.CheckedChanged+=(s,e)=>{pixels.Enabled=!autoSize.Checked;live.Invalidate();};
+            autoSize.CheckedChanged+=(s,e)=>SyncLabelControls();
+            showLabels.CheckedChanged+=(s,e)=>SyncLabelControls();
+            SyncLabelControls();
             pixels.ValueChanged+=(s,e)=>live.Invalidate();
             color.Click+=(s,e)=>{
                 using(var pickerColor=new ColorDialog{FullOpen=true,Color=swatch.BackColor})
@@ -182,9 +198,19 @@ partial class Orbit {
             resetColor.Click+=(s,e)=>{tint=null;UpdateColor();};
             image.Click+=(s,e)=>{
                 using(var pickerImage=new OpenFileDialog{Title="Choose a Deck image",Filter="Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif",RestoreDirectory=true})
-                    if(pickerImage.ShowDialog(this)==DialogResult.OK){icon=pickerImage.FileName;SyncImage(imageRow);}
+                    if(pickerImage.ShowDialog(this)==DialogResult.OK)SelectImage(pickerImage.FileName,imageRow);
             };
-            resetImage.Click+=(s,e)=>{icon="";SyncImage(imageRow);};
+            resetImage.Click+=(s,e)=>{icon="";builtInGlyph="";SyncImage(imageRow);};
+            chooseGlyph.Click+=(s,e)=>{
+                string choice=owner.PickDeckGlyph(this,builtInGlyph);
+                if(choice!=null){builtInGlyph=choice;icon="";SyncImage(imageRow);}
+            };
+            live.DragEnter+=(s,e)=>e.Effect=ImageAllowed()&&DroppedImage(e.Data)!=null?DragDropEffects.Copy:DragDropEffects.None;
+            live.DragDrop+=(s,e)=>{
+                string selected=DroppedImage(e.Data);
+                if(ImageAllowed()&&selected!=null)SelectImage(selected,imageRow);
+                else Report("Drop one local PNG, JPG, BMP or GIF image.");
+            };
             browse.Click+=(s,e)=>BrowseSource();
             apps.Click+=(s,e)=>FindApp();
             detect.Click+=(s,e)=>FindSpoonerCopy();
@@ -192,7 +218,7 @@ partial class Orbit {
             record.Click+=(s,e)=>{recording=true;source.Focus();Report("Press the shortcut now. Esc stops recording.");};
             save.Click+=(s,e)=>SaveButton();
             remove.Click+=(s,e)=>{
-                if(MessageBox.Show(this,"Remove this button from the Deck?","Remove Deck button",MessageBoxButtons.YesNo,
+                if(OrbitDialog.Show(this,"Remove this button from the Deck?","Remove Deck button",MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 Commit(new Tile());
             };
@@ -202,6 +228,7 @@ partial class Orbit {
                 if(!string.IsNullOrEmpty(issue)){setupHint.Text=issue+". Choose a replacement if needed.";setupHint.Visible=true;}
                 if(action==null)search.Focus();else label.Focus();
             };
+            OrbitChrome.Apply(this,owner,owner.BackColor,owner.ink,owner.gold,scale*96f);
         }
 
         Panel Block(int x,int y,int w,int h){
@@ -272,11 +299,16 @@ partial class Orbit {
             if(action!=null)remembered.TryGetValue(action.Id,out saved);
             recordedShortcut=input==DeckInput.Shortcut?saved??"":"";
             source.Text=input==DeckInput.Shortcut?EditorShortcutDisplay(recordedShortcut):saved??"";
+            if(input==DeckInput.Page){
+                owner.EnsureDeckPageIds();pageTarget.Items.Clear();pageTarget.Items.AddRange(owner.profiles);
+                pageTarget.SelectedIndex=owner.DeckNavigationTarget(source.Text);
+            }
             changing=was;
             bool needsSource=input!=DeckInput.None&&input!=DeckInput.Preset;
-            sourceLabel.Visible=source.Visible=needsSource;
+            sourceLabel.Visible=needsSource;source.Visible=needsSource&&input!=DeckInput.Page;
+            pageTarget.Visible=input==DeckInput.Page;pageTarget.TabStop=input==DeckInput.Page;
             source.ReadOnly=input==DeckInput.Shortcut;
-            source.TabStop=needsSource;
+            source.TabStop=needsSource&&input!=DeckInput.Page;
             browse.Visible=input==DeckInput.App||input==DeckInput.File||input==DeckInput.Folder||input==DeckInput.Script||input==DeckInput.Spooner;
             apps.Visible=input==DeckInput.App;
             detect.Visible=download.Visible=input==DeckInput.Spooner;
@@ -290,37 +322,66 @@ partial class Orbit {
                 case DeckInput.Script: field="Trusted local script";pickerText="Choose script…";help="Choose an existing .ps1, .cmd, or .bat. It will not run from this editor.";break;
                 case DeckInput.Shortcut: field="Keys to send";help="Select Record shortcut, then press your keys. Testing a shortcut is separate from recording it.";break;
                 case DeckInput.Spooner: field="Spooner Systems app";pickerText="Browse for Spooner…";help="Select an existing SpoonerSystems.exe from the extracted official package.";break;
+                case DeckInput.Page: field="Destination Deck page";help=pageTarget.SelectedIndex<0?"Choose a page to link to this button. Missing pages can be relinked here.":"The link follows this page when renamed or moved.";break;
                 case DeckInput.Preset: help="Windows supplies this destination. Nothing to browse for.";break;
             }
             current.Text=action==null?"Choose an action":action.Title;
             detail.Text=action==null?"Search or browse the action list to get started.":action.Detail;
             sourceLabel.Text=field;source.AccessibleName=field;source.AccessibleDescription=help;browse.Text=pickerText;
             setupHint.Text=help;setupHint.Visible=help!="";
-            save.Enabled=action!=null;
+            save.Enabled=action!=null&&(input!=DeckInput.Page||pageTarget.SelectedIndex>=0);
             if(action==null)Report("Choose an action to start.");else Report("");
             SyncImage(imageRow);
         }
         bool ImageAllowed(){return action!=null&&action.Group!=WidgetsGroup;}
         void SyncImage(Panel imageRow){
             bool allow=ImageAllowed();
-            imageRow.Visible=imageHint.Visible=allow;
-            resetImage.Enabled=icon!="";
+            imageRow.Visible=imageHint.Visible=chooseGlyph.Visible=allow;
+            resetImage.Enabled=icon!=""||builtInGlyph!="";
             image.Text=icon==""?"Choose image…":"Change image…";
             animate.Visible=allow&&EditorExtension(icon)==".gif";
-            imageHint.Text=icon==""?"Orbit supplies an icon automatically.":"Images fit without cropping. GIF previews show a still.";
+            imageHint.Text=builtInGlyph!=""?"ORBIT icon: "+DeckGlyphName(builtInGlyph)+". Drop an image to replace it.":
+                icon==""?"Orbit supplies an icon. Drop a local image on the preview to use your own.":
+                    "Images fit without cropping. GIF previews show a still.";
             RequestPreview(allow?icon:"");
             live.Invalidate();
         }
+        void SyncLabelControls(){
+            bool show=showLabels.Checked;
+            position.Enabled=second.Enabled=autoSize.Enabled=color.Enabled=resetColor.Enabled=show;
+            pixels.Enabled=show&&!autoSize.Checked;
+            label.AccessibleDescription=show?"Shown on the tile.":"Kept for accessibility and for when labels are shown again.";
+            live.Invalidate();
+        }
+        static string DroppedImage(IDataObject data){
+            try{
+                if(data==null||!data.GetDataPresent(DataFormats.FileDrop,false))return null;
+                var files=data.GetData(DataFormats.FileDrop,false) as string[];
+                return files!=null&&files.Length==1&&BackupIconPath(files[0])?files[0]:null;
+            }catch(System.Runtime.InteropServices.ExternalException){return null;}
+        }
+        bool SelectImage(string candidate,Panel imageRow){
+            if(!ValidDeckEditorImage(candidate)){
+                Report("Choose one accessible local PNG, JPG, BMP or GIF (8 MB or less).");
+                return false;
+            }
+            icon=candidate;builtInGlyph="";Report("");SyncImage(imageRow);return true;
+        }
+
         void UpdateColor(){swatch.BackColor=tint.HasValue?Color.FromArgb(tint.Value):owner.ink;live.Invalidate();}
 
         Tile DraftTile(string target){
             return new Tile(action==null?"":action.Kind,label.Text.Trim()==""?(action==null?"":action.Title):label.Text.Trim(),target,icon){
                 alignment=(TileAlignment)Math.Max(0,position.SelectedIndex),
-                fontSize=autoSize.Checked?0:(int)pixels.Value,textColor=tint,subtitle=second.Text.Trim(),animateGif=animate.Checked};
+                fontSize=autoSize.Checked?0:(int)pixels.Value,textColor=tint,subtitle=second.Text.Trim(),animateGif=animate.Checked,
+                hideLabels=!showLabels.Checked,builtInGlyph=builtInGlyph};
         }
         void SaveButton(){
             recording=false;
             string target,error;
+            if(action!=null&&action.Input==DeckInput.Page&&owner.DeckNavigationTarget(source.Text)<0){
+                Report("Choose an existing Deck page.");pageTarget.Focus();return;
+            }
             if(!ValidateEditorInput(action,action!=null&&action.Input==DeckInput.Shortcut?recordedShortcut:source.Text,out target,out error)){
                 Report(error);
                 if(source.Visible)source.Focus();
@@ -377,6 +438,7 @@ partial class Orbit {
                 searchApps.TextChanged+=(s,e)=>refresh();refresh();
                 choices.DoubleClick+=(s,e)=>{if(choices.SelectedIndex>=0)ok.PerformClick();};
                 pick.Controls.AddRange(new Control[]{searchApps,choices,ok,stop});pick.AcceptButton=ok;pick.CancelButton=stop;
+                OrbitChrome.Apply(pick,this,owner.BackColor,owner.ink,owner.gold,scale*96f);
                 if(pick.ShowDialog(this)==DialogResult.OK&&choices.SelectedIndex>=0)SelectedPath(shown[choices.SelectedIndex]);
             }
         }

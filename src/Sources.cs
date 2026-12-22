@@ -66,6 +66,7 @@ partial class Orbit {
             f.Controls.Add(new Label{Left=20,Top=226,Width=534,Height=115,ForeColor=dim,Text="CPU and memory come directly from Windows. Temperature, power and video memory require a compatible NVIDIA driver. Windows 3D measures engine activity across all graphics adapters. Missing readings appear as a dash."});
             var ok=new Button{Text="Save sources",Left=364,Top=360,Width=188,Height=44,BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
             f.Controls.Add(ok);
+            OrbitChrome.Apply(f,parent as Form??this,BackColor,ink,gold);
             if(f.ShowDialog(parent)!=DialogResult.OK)return;
             gpuMode=gpu.SelectedIndex;
             networkId=net.SelectedIndex==0?"":all[net.SelectedIndex-1].Id;
@@ -75,7 +76,7 @@ partial class Orbit {
             RefreshWork();
             Invalidate();
             try{Directory.CreateDirectory(Path.GetDirectoryName(sourceFile));File.WriteAllLines(sourceFile,new[]{gpuMode.ToString(),networkId}.Concat(drives));}
-            catch(Exception ex){MessageBox.Show(ex.Message,"Sources could not be saved");}
+            catch(Exception ex){OrbitDialog.Show(ex.Message,"Sources could not be saved");}
         }
     }
 }

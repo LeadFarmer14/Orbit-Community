@@ -18,7 +18,7 @@ partial class Orbit {
         CheckFullscreenShell();
         CheckGraphMotion();
         if(args.Length>0&&args[0]=="--deck-only"){
-            CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckDeckPageRemoval();CheckEmptyDeckTiles();CheckDeckTileOperations();CheckDeckAccessibility();CheckDeckRecoveryIntegration();CheckDeckPresets();CheckButtonPresets();
+            CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckDeckPageRemoval();CheckEmptyDeckTiles();CheckDeckTileOperations();CheckDeckAccessibility();CheckDeckRecoveryIntegration();CheckDeckPresets();CheckButtonPresets();CheckDeckAppearanceP1();CheckDeckNavigation();
             Console.WriteLine("Deck checks passed");return;
         }
         CheckFpsDialog();
@@ -42,6 +42,9 @@ partial class Orbit {
         CheckSpoonerTaskSwitch();
         CheckVersionBadge(output);
         CheckDeckButtonEditor(output);
+        CheckDeckAppearanceP1(output);
+        CheckDeckNavigation(output);
+        CheckBrandedDialogs(output);
         CheckOrbitHotkeys();
         CheckDashboardCorners();
         CheckDashboardFpsFooter();
@@ -627,7 +630,7 @@ partial class Orbit {
             var lines=new[]{LegacyDeckMagic,"1",Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("Home"))}
                 .Concat(Enumerable.Repeat(legacyTile(new[]{"Website","Example","https://example.com",""}),DeckPageSize)).ToArray();
             form.ReadDeckPages(lines);
-            Require(form.tiles[0].label=="Example"&&form.EncodeDeckPages().First()==DeckMagic,"Deck v2 did not migrate to v4.");
+            Require(form.tiles[0].label=="Example"&&form.EncodeDeckPages().First()==DeckMagic,"Deck v2 did not migrate to v5.");
             foreach(var size in new[]{new Size(740,480),new Size(1280,720),new Size(2560,720)}){
                 form.ClientSize=size;
                 if(size.Width==2560)Require(form.Columns==8,"The 2560 x 720 Deck must retain its 8 x 3 grid.");
@@ -1169,7 +1172,7 @@ partial class Orbit {
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out NativeBounds bounds);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd,IntPtr dc,uint flags);
 
-        static void TryPreview(IntPtr dialog,string path){
+        internal static void TryPreview(IntPtr dialog,string path){
             NativeBounds rect;
             if(!GetWindowRect(dialog,out rect))return;
             int width=rect.Right-rect.Left,height=rect.Bottom-rect.Top;
@@ -1187,33 +1190,20 @@ partial class Orbit {
             GetWindowText(hwnd,buffer,buffer.Capacity);return buffer.ToString();
         }
         public static bool Choose(string caption,int command){
-            bool found=false;
-            EnumThreadWindows(GetCurrentThreadId(),(window,unused)=>{
-                if(Text(window)!=caption)return true;
-                var button=GetDlgItem(window,command);
-                if(button==IntPtr.Zero)return true;
-                found=PostMessage(window,0x0111,new IntPtr(command),button);
-                return !found;
-            },IntPtr.Zero);
-            return found;
+            var dialog=Application.OpenForms.OfType<OrbitDialog>().FirstOrDefault(d=>d.Text==caption);
+            if(dialog==null)return false;
+            var result=(DialogResult)command;
+            var button=dialog.Controls.Find("OrbitDialog"+result,true).OfType<Button>().FirstOrDefault();
+            if(button==null)return false;
+            button.PerformClick();return true;
         }
-
         public static bool Cancel(string tag,string preview,bool fallback){
-            bool saw=false;
-            EnumThreadWindows(GetCurrentThreadId(),(hwnd,unused)=>{
-                bool exact=Text(hwnd)=="Orbit update available";
-                var kind=new System.Text.StringBuilder(32);
-                if(!exact&&(!fallback||GetClassName(hwnd,kind,kind.Capacity)==0||kind.ToString()!="#32770"))return true;
-                var no=GetDlgItem(hwnd,7);
-                if(no==IntPtr.Zero)return true;
-                EnumChildWindows(hwnd,(child,arg)=>{
-                    if(Text(child).Contains("Install Orbit "+tag+"?"))saw=true;
-                    return true;
-                },IntPtr.Zero);
-                if(exact&&saw)try{TryPreview(hwnd,preview);}catch(System.Runtime.InteropServices.ExternalException){}
-                PostMessage(hwnd,0x0111,new IntPtr(7),no);
-                return false;
-            },IntPtr.Zero);
+            var dialog=Application.OpenForms.OfType<OrbitDialog>().FirstOrDefault(d=>d.Text=="Orbit update available");
+            if(dialog==null&&fallback)dialog=Application.OpenForms.OfType<OrbitDialog>().FirstOrDefault();
+            if(dialog==null)return false;
+            bool saw=dialog.Text=="Orbit update available"&&dialog.MessageText.Contains("Install Orbit "+tag+"?");
+            if(saw)try{TryPreview(dialog.Handle,preview);}catch(System.Runtime.InteropServices.ExternalException){}
+            ((Button)dialog.CancelButton).PerformClick();
             return saw;
         }
     }
@@ -1225,7 +1215,7 @@ partial class Orbit {
     }
 
     static void CheckDeckButtonEditor(string output){
-        Require(deckChoices.Select(c=>c.Kind).Distinct().Count()==22&&
+        Require(deckChoices.Select(c=>c.Kind).Distinct().Count()==26&&DeckNavigationKinds.All(kind=>deckChoices.Any(c=>c.Kind==kind))&&
             FilterDeckChoices(MediaGroup,"volume").Length==2&&
             FilterDeckChoices(editorGroups[0],"PresentMon").Any(c=>c.Kind=="Live FPS"),
             "Deck action search lost an existing action or source description.");
@@ -1262,7 +1252,9 @@ partial class Orbit {
                             ", visible "+save.Visible+"/"+cancel.Visible+".");
                         Require(!EditorControl<TextBox>(editor,"DeckSource").Visible&&
                             !EditorControl<Button>(editor,"DeckBrowse").Visible,"A simple media action showed a source field.");
-                        cancel.PerformClick();
+                        var chromeClose=EditorControl<Button>(editor,OrbitChrome.CloseName);
+                        Require(editor.FormBorderStyle==FormBorderStyle.None&&chromeClose.Visible&&chromeClose.AccessibilityObject.Name=="Close dialog", "Deck editor has no accessible custom close.");
+                        if(dpi==144f)chromeClose.PerformClick();else cancel.PerformClick();
                         Require(editor.Result==null&&old.Encode()==encoded,"Cancel changed a tile or its appearance.");
                     }
                 }
@@ -1275,7 +1267,8 @@ partial class Orbit {
                     var save=EditorControl<Button>(editor,"DeckSave");
                     foreach(var choice in deckChoices){
                         list.SelectedItem=choice;
-                        var expectsInput=choice.Input!=DeckInput.None&&choice.Input!=DeckInput.Preset;
+                        var expectsInput=choice.Input!=DeckInput.None&&choice.Input!=DeckInput.Preset&&choice.Input!=DeckInput.Page;
+                        Require(EditorControl<ComboBox>(editor,"DeckPageTarget").Visible==(choice.Input==DeckInput.Page),"Page navigation showed the wrong contextual input.");
                         Require(field.Visible==expectsInput&&(!expectsInput||!string.IsNullOrEmpty(field.AccessibleName)&&field.AccessibleName!="Target"),
                             "The catalog action did not expose the right setup controls for "+choice.Title+".");
                     }
@@ -1345,6 +1338,66 @@ partial class Orbit {
                 SaveDeckEditorPreview(owner,new Tile("Website","Project homepage","https://example.com"),new Size(740,480),output,"editor-compact.png");
             }
         }finally{if(Directory.Exists(folder))Directory.Delete(folder,true);}
+    }
+
+    static void CheckDeckNavigation(string output=null){
+        using(var form=new Orbit()){
+            string path=Path.Combine(Path.GetTempPath(),"OrbitNavSmoke-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(path);
+            try{
+                form.config=Path.Combine(path,"deck-pages-v4.txt");form.deck=true;form.bank=0;
+                form.profiles=new[]{"Home","Studio","Tools"};form.pageIds=new[]{Guid.NewGuid(),Guid.NewGuid(),Guid.NewGuid()};
+                form.tiles=EmptyPage().Concat(EmptyPage()).Concat(EmptyPage()).ToArray();
+                Guid id=form.pageIds[1];
+                var direct=new Tile(DeckGoToPageAction,"Studio",id.ToString("N"));
+                form.Execute(new Tile(DeckPreviousPageAction,"Back"));
+                Require(form.bank==2,"Previous Deck page did not wrap.");
+                form.Execute(new Tile(DeckNextPageAction,"Next"));
+                Require(form.bank==0,"Next Deck page did not wrap.");
+                form.Execute(direct);
+                Require(form.bank==1,"Direct navigation did not resolve a stable page ID.");
+                form.editing=true;
+                form.Execute(new Tile(DeckNextPageAction,"Next"));
+                Require(form.bank==1,"Navigation executed in Edit mode.");
+                Require(form.RenameDeckPage("Renamed")&&form.MoveDeckPage(1)&&form.bank==2,"Test page mutation failed.");
+                form.editing=false;form.bank=0;
+                form.Execute(direct);
+                Require(form.bank==2&&form.profiles[2]=="Renamed","Navigation did not follow page rename/reorder.");
+                form.orbitModalDepth++;
+                form.Execute(new Tile(DeckNextPageAction,"Next"));
+                Require(form.bank==2,"Navigation ran over a modal.");form.orbitModalDepth--;
+                form.editing=true;form.tiles[0]=direct;form.PersistDeckLayout();
+                form.ReadDeckPages(File.ReadAllLines(form.config));
+                Require(form.tiles[0].target==id.ToString("N")&&form.DeckNavigationTarget(form.tiles[0].target)==2,"Page target failed persisted ID roundtrip.");
+                Require(form.RemoveDeckPage(id),"Test target removal failed.");
+                var invalid=new Tile(DeckGoToPageAction,"Missing",Guid.NewGuid().ToString("N"));
+                form.editing=false;form.bank=0;form.Execute(invalid);
+                Require(form.bank==0&&form.note.Contains("Page unavailable"),"Unknown target navigated to a different page.");
+                form.Execute(direct);
+                Require(form.bank==0&&form.DeckLinkStatus(direct).Contains("Page unavailable"),"Deleted target was not flagged for relink.");
+                Require(!ValidDeckPageTarget("0")&&!ValidDeckPageTarget(Guid.Empty.ToString("N")),"Invalid target was accepted.");
+                var decoded=DecodeBackupTile(direct.Encode(),form.actions);
+                Require(decoded.target==direct.target,"A valid but absent GUID failed safe backup roundtrip.");
+                bool rejected=false;try{DecodeBackupTile(new Tile(DeckGoToPageAction,"Bad","not a guid").Encode(),form.actions);}
+                catch(InvalidDataException){rejected=true;}
+                Require(rejected,"Invalid page navigation target was accepted by backup.");
+                // Select a named destination through the actual ordinary editor.
+                using(var editor=new DeckButtonEditor(form,direct,"Home",1,new Size(740,480),96)){
+                    editor.Show();Application.DoEvents();
+                    var combo=EditorControl<ComboBox>(editor,"DeckPageTarget");
+                    var raw=EditorControl<TextBox>(editor,"DeckSource");
+                    var save=EditorControl<Button>(editor,"DeckSave");
+                    Require(combo.Visible&&!raw.Visible&&combo.SelectedIndex<0&&!save.Enabled,"Deleted page did not expose a contextual picker for relink.");
+                    combo.SelectedIndex=1;
+                    Require(save.Enabled&&form.bank==0,"Choosing destination changed page before save.");
+                    save.PerformClick();
+                    Require(editor.Result!=null&&editor.Result.target==form.pageIds[1].ToString("N")&&form.bank==0,
+                        "Ordinary editor failed to save named destination GUID without navigation.");
+                }
+                if(output!=null)SaveDeckEditorPreview(form,new Tile(DeckGoToPageAction,"Open Tools",form.pageIds[1].ToString("N")),
+                    new Size(1280,720),output,"editor-page-navigation.png");
+            }finally{Directory.Delete(path,true);}
+        }
     }
 
     static void SaveDeckEditorPreview(Orbit owner,Tile tile,Size working,string output,string name){

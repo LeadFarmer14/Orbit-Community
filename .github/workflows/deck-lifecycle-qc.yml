@@ -1,0 +1,23 @@
+name: Deck lifecycle QC
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/DeckLifecycleQc.cs'
+      - 'tests/deck-lifecycle-qc.ps1'
+      - '.github/workflows/deck-lifecycle-qc.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unchanged production application
+        shell: cmd
+        run: build.cmd
+      - name: Exercise real editor, lifecycle persistence and safe action routes
+        shell: powershell
+        run: .\tests\deck-lifecycle-qc.ps1

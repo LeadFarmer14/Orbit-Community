@@ -60,14 +60,16 @@ partial class Orbit {
     }
     static Tile DecodeBackupTile(string line,string[] known){
         string[] fields=line.Split('|');
-        if(fields.Length!=4&&fields.Length!=8&&fields.Length!=9)throw new InvalidDataException("Unknown button format.");
-        var f=fields.Select((s,i)=>BackupField(s,i==2||i==3?1024:i==0?80:i==6?8:i==1||i==7?26:3)).ToArray();
+        if(fields.Length!=4&&fields.Length!=8&&fields.Length!=9&&fields.Length!=11)throw new InvalidDataException("Unknown button format.");
+        var f=fields.Select((s,i)=>BackupField(s,i==2||i==3?1024:i==0?80:i==6?8:i==1||i==7||i==10?26:3)).ToArray();
         string kind=f[0],target=f[2],icon=f[3];
         if(kind!=""&&!known.Contains(kind))throw new InvalidDataException("This backup uses an unsupported button action.");
         if(kind==""&&(f[1]!=""||target!=""||icon!=""))throw new InvalidDataException("An empty button has unexpected data.");
         if(icon!=""&&!BackupIconPath(icon))throw new InvalidDataException("Unsupported image reference. Use a local image on a drive, not a network, device or relative path.");
+        if(kind==DeckGoToPageAction&&!ValidDeckPageTarget(target))throw new InvalidDataException("Invalid Deck page reference.");
         if(target!=""){
             if(kind=="Website"){if(!BackupWebAddress(target))throw new InvalidDataException("Invalid website address.");}
+            else if(kind==DeckGoToPageAction){if(!ValidDeckPageTarget(target))throw new InvalidDataException("Invalid Deck page reference.");}
             else if(kind=="Keyboard shortcut"){if(!BackupShortcut(target))throw new InvalidDataException("Invalid keyboard shortcut.");}
             else if(kind=="Open file or app"||kind=="Open folder"||kind=="Run script"||kind==SpoonerAction){
                 if(!BackupLocalPath(target))throw new InvalidDataException("The linked file must use an absolute local drive path.");
@@ -82,14 +84,16 @@ partial class Orbit {
             if(!int.TryParse(f[4],NumberStyles.None,CultureInfo.InvariantCulture,out align)||align<0||align>2||
                 !int.TryParse(f[5],NumberStyles.None,CultureInfo.InvariantCulture,out size)||(size!=0&&(size<9||size>40))||
                 f[6]!=""&&(f[6].Length!=8||!int.TryParse(f[6],NumberStyles.HexNumber,CultureInfo.InvariantCulture,out color))||
-                fields.Length==9&&f[8]!="0"&&f[8]!="1")throw new InvalidDataException("Invalid button appearance.");
+                (fields.Length>=9&&f[8]!="0"&&f[8]!="1")||
+                (fields.Length==11&&((f[9]!="0"&&f[9]!="1")||(f[10]!=""&&(!KnownDeckGlyph(f[10])||icon!="")))))
+                throw new InvalidDataException("Invalid button appearance.");
         }
         return Tile.Decode(line);
     }
     static DeckBackupLayout ParseDeckBackup(string[] lines,string[] known){
         int count;
         bool v1=lines.Length==3*DeckPageSize&&!lines[0].StartsWith("OrbitCommunity Deck",StringComparison.Ordinal);
-        bool v4=!v1&&lines.Length>0&&lines[0]==DeckMagic;
+        bool v4=!v1&&lines.Length>0&&(lines[0]==DeckMagic||lines[0]==GuidDeckMagic);
         if(v1)count=3;
         else if(lines.Length<2||(!v4&&lines[0]!=PreviousDeckMagic&&lines[0]!=LegacyDeckMagic)||
             !int.TryParse(lines[1],NumberStyles.None,CultureInfo.InvariantCulture,out count)||count<1||count>DeckPageLimit||
@@ -152,7 +156,7 @@ partial class Orbit {
     }
     bool ExportDeckBackup(IWin32Window owner,bool required){
         const string privacy="The backup includes your button names, linked file and image paths, website addresses (including possible private URL tokens), and keyboard shortcuts. It does not include the linked files, artwork, account settings, or navigation hotkeys. Keep it private. ORBIT does not upload it.";
-        if(MessageBox.Show(owner,privacy+(required?"\n\nSave a recovery copy before replacing your Deck.":"\n\nChoose where to save your backup."),"Local Deck backup",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return false;
+        if(OrbitDialog.Show(owner,privacy+(required?"\n\nSave a recovery copy before replacing your Deck.":"\n\nChoose where to save your backup."),"Local Deck backup",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return false;
         using(var save=new SaveFileDialog{Filter="ORBIT Deck backup (*.orbitdeck)|*.orbitdeck",DefaultExt="orbitdeck",AddExtension=true,
             FileName="ORBIT-Deck-"+DateTime.Now.ToString("yyyyMMdd-HHmmss",CultureInfo.InvariantCulture)+".orbitdeck",Title="Save a new local Deck backup",OverwritePrompt=true}){
             if(save.ShowDialog(owner)!=DialogResult.OK)return false;
@@ -162,7 +166,7 @@ partial class Orbit {
                 ParseDeckBackup(rows,actions);
                 WriteDeckBackup(save.FileName,rows);
                 return true;
-            }catch(Exception ex){MessageBox.Show(owner,"Backup not saved. Choose a new file name; verify linked paths in Edit.\n\n"+ex.Message,"Could not save backup",MessageBoxButtons.OK,MessageBoxIcon.Warning);return false;}
+            }catch(Exception ex){OrbitDialog.Show(owner,"Backup not saved. Choose a new file name; verify linked paths in Edit.\n\n"+ex.Message,"Could not save backup",MessageBoxButtons.OK,MessageBoxIcon.Warning);return false;}
         }
     }
     bool CommitDeckBackup(DeckBackupLayout proposed){
@@ -175,7 +179,7 @@ partial class Orbit {
     bool ReviewAndCommitDeckBackup(IWin32Window owner,DeckBackupLayout proposed,Func<bool> saveRecovery){
         string summary=proposed.Names.Length+" page(s), "+proposed.Filled+" configured button(s).\n\n"+
             "Pages: "+string.Join(", ",proposed.Names)+"\n\nReplace all current Deck pages? Nothing runs during restore. Only use backups you trust; inspect links and scripts before tapping imported buttons. Missing artwork and files may need relinking. Navigation hotkeys stay local and unmatched page shortcuts are removed.";
-        if(MessageBox.Show(owner,summary,"Review Deck backup",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,
+        if(OrbitDialog.Show(owner,summary,"Review Deck backup",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,
             MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return false;
         return saveRecovery()&&CommitDeckBackup(proposed);
     }
@@ -185,16 +189,16 @@ partial class Orbit {
             try{
                 var proposed=ParseDeckBackup(ReadDeckBackup(open.FileName),actions);
                 if(ReviewAndCommitDeckBackup(owner,proposed,()=>ExportDeckBackup(owner,true)))
-                    MessageBox.Show(owner,"Deck restored. Use Check links / relink to review your buttons.","Deck backup");
-            }catch(Exception ex){MessageBox.Show(owner,"Nothing was restored. The existing Deck is unchanged.\n\n"+ex.Message,"Could not read backup",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+                    OrbitDialog.Show(owner,"Deck restored. Use Check links / relink to review your buttons.","Deck backup");
+            }catch(Exception ex){OrbitDialog.Show(owner,"Nothing was restored. The existing Deck is unchanged.\n\n"+ex.Message,"Could not read backup",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
         }
     }
     void ResetDeckBackup(IWin32Window owner){
-        if(MessageBox.Show(owner,"Reset all Deck pages to one Home page with the six media buttons? Your other ORBIT preferences and linked files will not be deleted. A recovery backup is required.","Reset Deck",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        if(OrbitDialog.Show(owner,"Reset all Deck pages to one Home page with the six media buttons? Your other ORBIT preferences and linked files will not be deleted. A recovery backup is required.","Reset Deck",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
         if(!ExportDeckBackup(owner,true))return;
         var defaults=EmptyPage();for(int i=0;i<6;i++)defaults[i]=new Tile(actions[i],actions[i]);
         if(CommitDeckBackup(new DeckBackupLayout{Names=new[]{"Home"},Ids=new[]{Guid.NewGuid()},Tiles=defaults}))
-            MessageBox.Show(owner,"Deck reset. Use Restore backup to recover the previous layout.","Deck backup");
+            OrbitDialog.Show(owner,"Deck reset. Use Restore backup to recover the previous layout.","Deck backup");
     }
     static bool IsLocalLinkAvailable(string path,bool directory){
         if(!BackupLocalPath(path))return false;
@@ -214,6 +218,7 @@ partial class Orbit {
     string DeckLinkStatus(Tile t){
         if(t.kind=="")return "";
         if(!actions.Contains(t.kind))return "Unsupported action; choose a replacement action";
+        if(t.kind==DeckGoToPageAction&&DeckNavigationTarget(t.target)<0)return "Page unavailable; choose a destination page again";
         if(t.kind=="Open file or app"||t.kind=="Open folder"||t.kind=="Run script"||t.kind==SpoonerAction){
             if(t.kind!=SpoonerAction||t.target!=""){
                 if(!IsLocalLinkAvailable(t.target,t.kind=="Open folder"))return "Linked file or folder unavailable; choose its location again";
@@ -250,6 +255,7 @@ partial class Orbit {
                 refresh();
             };
             close.DialogResult=DialogResult.OK;f.CancelButton=close;f.Controls.AddRange(new Control[]{list,title,edit,close});refresh();
+            OrbitChrome.Apply(f,owner,BackColor,ink,gold);
             f.ShowDialog(owner);
         }
     }
@@ -262,10 +268,11 @@ partial class Orbit {
             var relink=new Button{Left=18,Top=166,Width=484,Height=42,Text="Check links / relink…",BackColor=line};
             var reset=new Button{Left=18,Top=216,Width=484,Height=42,Text="Reset Deck to defaults…",BackColor=line};
             var done=new Button{Left=352,Top=270,Width=150,Height=38,Text="Done",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
-            save.Click+=(s,e)=>{if(ExportDeckBackup(f,false))MessageBox.Show(f,"Deck backup saved.","Deck backup");};
+            save.Click+=(s,e)=>{if(ExportDeckBackup(f,false))OrbitDialog.Show(f,"Deck backup saved.","Deck backup");};
             restore.Click+=(s,e)=>RestoreDeckBackup(f);reset.Click+=(s,e)=>ResetDeckBackup(f);relink.Click+=(s,e)=>ReviewDeckLinks(f);
             f.CancelButton=done;f.Controls.AddRange(new Control[]{title,save,restore,relink,reset,done});
             f.Height=Math.Min(f.Height,Screen.FromControl(owner).WorkingArea.Height);
+            OrbitChrome.Apply(f,owner,BackColor,ink,gold);
             f.ShowDialog(owner);
         }
     }
