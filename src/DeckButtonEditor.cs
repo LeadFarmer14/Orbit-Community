@@ -192,7 +192,7 @@ partial class Orbit {
             record.Click+=(s,e)=>{recording=true;source.Focus();Report("Press the shortcut now. Esc stops recording.");};
             save.Click+=(s,e)=>SaveButton();
             remove.Click+=(s,e)=>{
-                if(MessageBox.Show(this,"Remove this button from the Deck?","Remove Deck button",MessageBoxButtons.YesNo,
+                if(OrbitDialog.Show(this,"Remove this button from the Deck?","Remove Deck button",MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 Commit(new Tile());
             };

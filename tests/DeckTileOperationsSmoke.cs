@@ -141,24 +141,7 @@ partial class Orbit {
         }finally{if(Directory.Exists(directory))Directory.Delete(directory,true);}
     }
     static class TilePromptSmoke {
-        delegate bool WindowProbe(IntPtr hwnd,IntPtr unused);
-        [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint thread,WindowProbe probe,IntPtr unused);
-        [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd,StringBuilder text,int length);
-        [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr hwnd,int id);
-        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd,uint msg,IntPtr wParam,IntPtr lParam);
-        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
-        internal static bool Cancel(string caption){return Choose(caption,7);}
-        internal static bool Accept(string caption){return Choose(caption,6);}
-        static bool Choose(string caption,int id){
-            bool saw=false;
-            EnumThreadWindows(GetCurrentThreadId(),(hwnd,p)=>{
-                var text=new StringBuilder(128);GetWindowText(hwnd,text,text.Capacity);
-                if(text.ToString()!=caption)return true;
-                var no=GetDlgItem(hwnd,id);
-                if(no==IntPtr.Zero)return true;
-                saw=true;PostMessage(hwnd,0x0111,new IntPtr(id),no);return false;
-            },IntPtr.Zero);
-            return saw;
-        }
+        internal static bool Cancel(string caption){return SyntheticUpdatePrompt.Choose(caption,(int)DialogResult.No);}
+        internal static bool Accept(string caption){return SyntheticUpdatePrompt.Choose(caption,(int)DialogResult.Yes);}
     }
 }

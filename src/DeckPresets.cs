@@ -164,10 +164,10 @@ partial class Orbit {
         if(!CanManageDeckPages())return;
         List<DeckPreset> presets;
         try{presets=ReadDeckPresets();}
-        catch(InvalidDataException){MessageBox.Show(parent,"Invalid preset file. It was kept unchanged.","Deck presets");return;}
-        catch(IOException){MessageBox.Show(parent,"Could not read presets. The existing file was kept.","Deck presets");return;}
-        catch(UnauthorizedAccessException){MessageBox.Show(parent,"Could not read presets. The existing file was kept.","Deck presets");return;}
-        catch(FormatException){MessageBox.Show(parent,"Invalid preset file. It was kept unchanged.","Deck presets");return;}
+        catch(InvalidDataException){OrbitDialog.Show(parent,"Invalid preset file. It was kept unchanged.","Deck presets");return;}
+        catch(IOException){OrbitDialog.Show(parent,"Could not read presets. The existing file was kept.","Deck presets");return;}
+        catch(UnauthorizedAccessException){OrbitDialog.Show(parent,"Could not read presets. The existing file was kept.","Deck presets");return;}
+        catch(FormatException){OrbitDialog.Show(parent,"Invalid preset file. It was kept unchanged.","Deck presets");return;}
         using(var font=new Font("Segoe UI",11))
         using(var f=new Form{Name="DeckPresetManagerDialog",Text="ORBIT Deck presets",StartPosition=FormStartPosition.CenterParent,
             ClientSize=new Size(486,397),FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,

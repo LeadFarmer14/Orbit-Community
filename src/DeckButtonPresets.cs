@@ -162,12 +162,12 @@ partial class Orbit {
             string n=NormalizeButtonPresetName(name.Text);
             if(!validName(n,p)){hint.Text="Enter a unique preset name.";return;}
             if(n==p.Name)return;
-            if(MessageBox.Show(f,"Rename this saved preset? Existing Deck buttons will not change.","Rename saved preset",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            if(OrbitDialog.Show(f,"Rename this saved preset? Existing Deck buttons will not change.","Rename saved preset",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             update(saved.Select(x=>x==p?new DeckButtonPreset{Name=n,Tile=CloneDeckTile(p.Tile)}:x).ToList(),"Preset renamed.");
         };
         delete.Click+=(s,e)=>{
             var p=selected();if(p==null||p.BuiltIn)return;
-            if(MessageBox.Show(f,"Delete this saved preset? Existing Deck buttons will not change.","Delete saved preset",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            if(OrbitDialog.Show(f,"Delete this saved preset? Existing Deck buttons will not change.","Delete saved preset",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             update(saved.Where(x=>x!=p).ToList(),"Preset deleted. Existing buttons unchanged.");
         };
         apply.Click+=(s,e)=>{
@@ -185,7 +185,7 @@ partial class Orbit {
         try{
             using(var f=CreateButtonPresetDialog(index,ReadButtonPresets()))f.ShowDialog(this);
         }catch{
-            MessageBox.Show(this,"The saved preset library could not be read and was left unchanged. Check folder access or restore the library from your own backup.",
+            OrbitDialog.Show(this,"The saved preset library could not be read and was left unchanged. Check folder access or restore the library from your own backup.",
                 "Button presets",MessageBoxButtons.OK,MessageBoxIcon.Warning);
         }
     }
