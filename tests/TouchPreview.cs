@@ -85,7 +85,7 @@ partial class Orbit {
         for(int i=0;i<3;i++){
             if(InjectTouchInput(1,new[]{input}))return;
             int error=Marshal.GetLastWin32Error();
-            if(error!=21||i==2)throw new System.ComponentModel.Win32Exception(error,"InjectTouchInput flag "+flags);
+            if(error!=21||i==2)throw new System.ComponentModel.Win32Exception(error,"InjectTouchInput Win32 "+error+" flag "+flags+" at "+point+"; structure sizes "+Marshal.SizeOf(typeof(NativePointerInfo))+"/"+Marshal.SizeOf(typeof(NativeTouchInfo)));
             Thread.Sleep(4);
         }
     }
