@@ -7,7 +7,7 @@ using System.Windows.Forms;
 partial class Orbit {
     int UiMargin { get { return W>=1440?28:14; } }
     const int DeckBarGap=14;
-    int HeaderBottom { get { return deck?HeaderTop+HeaderHeight+DeckBarGap:(W>=1440?74:63); } }
+    int HeaderBottom { get { return deck?HeaderTop+HeaderHeight+DeckBarGap:(W>=1440?79:67); } }
     int FooterHeight { get { return deck?HeaderBottom:(W>=1440?61:51); } }
 
     void UiText(string text,Rectangle rect,int pixels,Color color,bool bold=false,bool right=false){
@@ -109,34 +109,40 @@ partial class Orbit {
         }finally{g.Restore(state);}
     }
 
+    Rectangle BrandMarkBounds(){
+        int height=W>=1440?54:W>=1000?42:35;
+        int x=UiMargin+(W>=1440?8:W>=1000?5:3);
+        int y=W>=1440?10:W>=1000?12:14;
+        return new Rectangle(x,y,(height*509+725)/726,height);
+    }
+
     void DrawBrand(){
         int x=UiMargin;
         var bounds=new Rectangle(x,0,BrandReserve-7,HeaderBottom);
         if(!paintClip.IntersectsWith(bounds))return;
 
+        var mark=BrandMarkBounds();
+        DrawLeagueMark(mark.X,mark.Y,mark.Height);
         if(W>=1440){
-            DrawLeagueMark(x+2,5,62);
-            HeaderText("THE LEAGUE",new Rectangle(x+68,13,222,49),
+            HeaderText("THE LEAGUE",new Rectangle(x+71,13,222,49),
                 35,leagueTitleGold,true,TextFormatFlags.Left);
-            Box(x+304,16,1,42,Color.FromArgb(90,leagueTitleGold));
+            Box(x+304,17,1,40,Color.FromArgb(90,leagueTitleGold));
             HeaderText("O R B I T",new Rectangle(x+337,17,137,34),
                 25,ink,true,TextFormatFlags.Left);
             HeaderText("PC COMMAND CENTER",new Rectangle(x+337,46,137,19),
                 12,ink,true,TextFormatFlags.Left);
         }else if(W>=1000){
-            DrawLeagueMark(x+1,10,44);
-            HeaderText("THE LEAGUE",new Rectangle(x+43,13,146,37),
+            HeaderText("THE LEAGUE",new Rectangle(x+45,13,144,37),
                 23,leagueTitleGold,true,TextFormatFlags.Left);
-            Box(x+189,15,1,33,Color.FromArgb(90,leagueTitleGold));
+            Box(x+189,16,1,32,Color.FromArgb(90,leagueTitleGold));
             HeaderText("O R B I T",new Rectangle(x+205,15,98,24),
                 17,ink,true,TextFormatFlags.Left);
             HeaderText("PC COMMAND CENTER",new Rectangle(x+205,35,98,15),
                 8,ink,true,TextFormatFlags.Left);
         }else{
-            DrawLeagueMark(x+1,14,35);
-            HeaderText("THE LEAGUE",new Rectangle(x+31,12,77,20),
+            HeaderText("THE LEAGUE",new Rectangle(x+32,12,76,20),
                 11,leagueTitleGold,true,TextFormatFlags.Left);
-            HeaderText("O R B I T",new Rectangle(x+31,31,77,20),
+            HeaderText("O R B I T",new Rectangle(x+32,31,76,20),
                 13,ink,true,TextFormatFlags.Left);
         }
     }
@@ -195,7 +201,7 @@ partial class Orbit {
         DrawHeaderTab(0,HeaderButton(0).Width<67?"STATS":"DASHBOARD",!deck);
         DrawHeaderTab(1,"DECK",deck);
         DrawHeaderTab(2,HeaderButton(2).Width>=112?"SPOONER SYSTEMS":"SPOONER",false);
-        DrawHeaderTab(3,editing?"DONE":deck||HeaderButton(3).Width<75?"EDIT":"EDIT DECK",editing);
+        if(deck)DrawHeaderTab(3,editing?"DONE":"EDIT",editing);
         DrawSettingsGear();
         DrawHeaderClock();
         var status=UpdateButton();
@@ -214,7 +220,7 @@ partial class Orbit {
         if(HeaderButton(0).Contains(point)||HeaderButton(1).Contains(point)){
             deck=HeaderButton(1).Contains(point);editing=false;note="";
         }else if(HeaderButton(2).Contains(point))RunOrbitDialog(OpenSpoonerCompanion);
-        else if(HeaderButton(3).Contains(point)){editing=!deck||!editing;deck=true;note="";}
+        else if(deck&&HeaderButton(3).Contains(point)){editing=!editing;note="";}
         else if(SettingsButton().Contains(point))RunOrbitDialog(Settings);
         RefreshWork();
         Invalidate();

@@ -471,7 +471,11 @@ partial class Orbit {
                 using(var canvas=new Bitmap(form.W,form.HeaderBottom))
                 using(var graphics=Graphics.FromImage(canvas))form.OnPaint(new PaintEventArgs(graphics,new Rectangle(0,0,form.W,form.HeaderBottom)));
                 form.HandleHeaderClick(controls[3].Location);
-                Require(form.deck&&form.editing,"Edit Deck must open the editor.");
+                Require(!form.deck&&!form.editing,"The hidden Dashboard Edit slot accepted a click.");
+                form.HandleHeaderClick(controls[1].Location);
+                Require(form.deck&&!form.editing,"Deck did not open at the same header position.");
+                form.HandleHeaderClick(controls[3].Location);
+                Require(form.deck&&form.editing,"Deck Edit must open the editor.");
                 form.HandleHeaderClick(controls[3].Location);
                 Require(form.deck&&!form.editing,"Done must finish editing.");
                 Require(controls.SequenceEqual(Enumerable.Range(0,4).Select(form.HeaderButton).Concat(new[]{form.SettingsButton()})),"Navigation moved on Deck.");
@@ -822,6 +826,10 @@ partial class Orbit {
             form.deck=false;
             foreach(int width in new[]{740,800,1920,2560}){
                 form.ClientSize=new Size(width,width>=1440?720:480);
+                var mark=form.BrandMarkBounds();
+                Require(mark.X>=form.UiMargin+3&&mark.Y>=10&&form.HeaderBottom-mark.Bottom>=10&&
+                    mark.Right<=form.HeaderButton(0).Left-8&&form.HeaderBottom-form.HeaderButton(0).Bottom>=8,
+                    "League mark or Dashboard header had cramped edge or navigation spacing.");
                 foreach(int accent in new[]{4,ChristmasAccent}){
                     form.theme=accent;form.ApplyOrbitPalette();
                     int gap=width>=1440?20:12,margin=form.UiMargin;
