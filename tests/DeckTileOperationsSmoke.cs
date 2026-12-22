@@ -29,7 +29,7 @@ partial class Orbit {
                     form.ClientSize=size;
                     using(var menu=form.CreateDeckTileMenu(0,_=>{})){
                         var buttons=menu.Controls.OfType<Button>().ToArray();
-                        Require(buttons.Length==8&&buttons.All(b=>b.Width>=90&&b.Height>=40)&&
+                        Require(buttons.Length==9&&buttons.All(b=>b.Width>=90&&b.Height>=40)&&
                             buttons.Select(b=>b.AccessibleName).Distinct().Count()==9&&
                             buttons.Any(b=>b.Text=="Edit button"),"Edit menu is not touch/keyboard friendly.");
                         Require(buttons.All(b=>b.Right<=menu.ClientSize.Width),"Edit menu controls overflow horizontally.");
