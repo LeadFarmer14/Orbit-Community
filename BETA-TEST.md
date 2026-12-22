@@ -33,3 +33,5 @@ For an optional companion, download [Spooner Systems from CitizenSpooner](https:
 Close Orbit and open a separately extracted stable release. User settings are stored under `%LOCALAPPDATA%\OrbitCommunity` and are independent of the executable folder. Back up that folder before changing versions if you want to preserve your current preferences and layout.
 
 **Optional global hotkeys:** Settings → Hotkeys. Use **Views** for Dashboard, Deck, Spooner, or view cycling, and **Deck pages** to step pages or open a particular page. Select an action, record a shortcut such as Ctrl + Shift + 1, and save. Defaults are unassigned. Pick combinations your other apps don’t use; editing the Deck or opening an Orbit dialog pauses the shortcuts. The Spooner shortcut reuses a running copy or a copy you already assigned to a Spooner Deck tile. It does not download a copy or add a shortcut on its own.
+
+When automatic updates are enabled, Orbit checks at startup, and about every five minutes while visible. You can still use **Settings → Check now** to check sooner; GitHub rate limits apply either way.
