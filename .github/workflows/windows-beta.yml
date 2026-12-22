@@ -28,6 +28,8 @@ jobs:
       - name: Create and compare the manual download package
         shell: pwsh
         run: |
+          python scripts/check_release_summary.py RELEASE-BETA.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests/test_package_orbit.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python scripts/package_orbit.py wrap Orbit-Community-win-x64.zip ORBIT-App-win-x64.zip
@@ -91,6 +93,7 @@ jobs:
             echo "$tag already exists; leaving the published files unchanged."
             exit 0
           fi
+          python3 scripts/check_release_summary.py RELEASE-BETA.md
           python3 scripts/package_orbit.py verify Orbit-Community-win-x64.zip ORBIT-App-win-x64.zip
           gh release create "$tag" "ORBIT-App-win-x64.zip#Manual Windows download (ORBIT App folder)" Orbit-Community-win-x64.zip previews/dashboard.png previews/deck.png \
             --target "$GITHUB_SHA" --title "Orbit Community $tag" --prerelease --latest=false --notes-file RELEASE-BETA.md
