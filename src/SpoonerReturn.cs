@@ -182,7 +182,7 @@ partial class Orbit {
                 // A nonactivating companion leaves the previously active window
                 // in the foreground. Allow the explicit launch's tool window only
                 // while it visibly sits above Orbit and covers its display.
-                if(!permitPassive||hwnd!=launchForeground||!IsNonActivating(candidate)||
+                if(!permitPassive||!IsNonActivating(candidate)||
                     !orbit.Visible||orbit.WindowState==FormWindowState.Minimized){
                     if(Visible)Hide();
                     return;
