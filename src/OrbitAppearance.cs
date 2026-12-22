@@ -82,6 +82,7 @@ partial class Orbit {
     }
     internal OrbitPalette DialogPalette {get{return new OrbitPalette(BackColor,panel,gold,ink,dim,line);}}
     Color BrandMarkColor {get{return theme==4?heritageGold:FestiveTheme?C("93E7AA"):gold;}}
+    Color BrandTitleColor {get{return theme==4?leagueTitleGold:gold;}}
     void LoadAppearance(string[] lines){
         if(lines.Length<10||!lines[9].StartsWith("appearance-v1|",StringComparison.Ordinal))return;
         string[] pieces=lines[9].Split('|');

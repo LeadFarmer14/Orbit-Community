@@ -107,7 +107,8 @@ partial class Orbit {
     // Heritage: the original ORBIT planet and ring, restored as its own identity.
     // Coordinates mirror assets/orbit-icon.svg; the orbit cuts across the sphere.
     static readonly Color heritageGold=C("EAC14A");
-    int BrandReserve{get{return W>=1440?254:W>=1000?198:114;}}
+    static readonly Color leagueTitleGold=Color.FromArgb(244,202,76);
+    int BrandReserve{get{return W>=1440?485:W>=1000?321:114;}}
 
     void DrawOrbitMark(Rectangle bounds){
         var state=g.Save();
@@ -130,7 +131,7 @@ partial class Orbit {
     }
 
     Rectangle BrandMarkBounds(){
-        int width=W>=1440?74:W>=1000?56:38;
+        int width=W>=1440?64:W>=1000?45:32;
         int height=(int)Math.Ceiling(width*174/256f);
         int x=UiMargin+(W>=1440?8:W>=1000?5:3);
         int y=HeaderTop+(HeaderHeight-height)/2;
@@ -143,18 +144,26 @@ partial class Orbit {
         if(!paintClip.IntersectsWith(bounds))return;
         DrawOrbitMark(BrandMarkBounds());
         if(W>=1440){
-            HeaderText("O R B I T",new Rectangle(x+94,11,154,34),
-                28,ink,true,TextFormatFlags.Left);
-            HeaderText("PC COMMAND CENTER",new Rectangle(x+95,44,150,18),
-                12,dim,true,TextFormatFlags.Left);
+            HeaderText("THE LEAGUE",new Rectangle(x+79,13,222,49),
+                35,BrandTitleColor,true,TextFormatFlags.Left);
+            Box(x+304,17,1,40,Color.FromArgb(90,BrandTitleColor));
+            HeaderText("O R B I T",new Rectangle(x+337,17,137,34),
+                25,ink,true,TextFormatFlags.Left);
+            HeaderText("PC COMMAND CENTER",new Rectangle(x+337,46,137,19),
+                12,ink,true,TextFormatFlags.Left);
         }else if(W>=1000){
-            HeaderText("O R B I T",new Rectangle(x+70,12,122,27),
-                21,ink,true,TextFormatFlags.Left);
-            HeaderText("PC COMMAND CENTER",new Rectangle(x+71,36,119,15),
-                9,dim,true,TextFormatFlags.Left);
+            HeaderText("THE LEAGUE",new Rectangle(x+57,13,144,37),
+                23,BrandTitleColor,true,TextFormatFlags.Left);
+            Box(x+204,16,1,32,Color.FromArgb(90,BrandTitleColor));
+            HeaderText("O R B I T",new Rectangle(x+217,15,98,24),
+                17,ink,true,TextFormatFlags.Left);
+            HeaderText("PC COMMAND CENTER",new Rectangle(x+217,35,98,15),
+                8,ink,true,TextFormatFlags.Left);
         }else{
-            HeaderText("ORBIT",new Rectangle(x+44,13,65,39),
-                18,ink,true,TextFormatFlags.Left);
+            HeaderText("THE LEAGUE",new Rectangle(x+39,12,72,20),
+                11,BrandTitleColor,true,TextFormatFlags.Left);
+            HeaderText("O R B I T",new Rectangle(x+39,31,72,20),
+                13,ink,true,TextFormatFlags.Left);
         }
     }
 

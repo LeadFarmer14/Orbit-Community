@@ -65,7 +65,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      RELEASE_TAG: v0.7.0
+      RELEASE_TAG: v0.7.1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -110,7 +110,7 @@ jobs:
         run: |
           set -euo pipefail
           latest="$(gh release view "$RELEASE_TAG" --json url --jq .url)"
-          for previous in v0.2.0-beta.1 v0.2.1-beta.1 v0.2.1-beta.2 v0.2.1-beta.3 v0.2.1-beta.4 v0.2.1-beta.5 v0.3.0-beta.1 v0.4.0-beta v0.4.1-beta v0.4.2-beta v0.5.0-beta v0.5.1-beta v0.5.2-beta v0.6.0-beta v0.6.1-beta; do
+          for previous in v0.2.0-beta.1 v0.2.1-beta.1 v0.2.1-beta.2 v0.2.1-beta.3 v0.2.1-beta.4 v0.2.1-beta.5 v0.3.0-beta.1 v0.4.0-beta v0.4.1-beta v0.4.2-beta v0.5.0-beta v0.5.1-beta v0.5.2-beta v0.6.0-beta v0.6.1-beta v0.7.0; do
             [[ "$previous" != "$RELEASE_TAG" ]] || continue
             notes="$(mktemp)"
             gh release view "$previous" --json body --jq .body > "$notes"
@@ -139,7 +139,7 @@ jobs:
       - name: Check notification and stage the official ZIP using the original public updater
         shell: powershell
         env:
-          ORBIT_SOURCE_BETA: ${{ github.event_name == 'pull_request' && 'v0.6.0-beta' || 'v0.6.1-beta' }}
-          ORBIT_DESTINATION_BETA: ${{ github.event_name == 'pull_request' && 'v0.6.1-beta' || 'v0.7.0' }}
+          ORBIT_SOURCE_BETA: ${{ github.event_name == 'pull_request' && 'v0.6.0-beta' || 'v0.7.0' }}
+          ORBIT_DESTINATION_BETA: ${{ github.event_name == 'pull_request' && 'v0.6.1-beta' || 'v0.7.1' }}
           GITHUB_TOKEN: ${{ github.token }}
         run: tests/UpdatePublishedBeta.ps1
