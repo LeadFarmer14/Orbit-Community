@@ -20,6 +20,7 @@ partial class Orbit {
         CheckRuntimeWork();
         CheckDeckPages();
         CheckDeckAppearance();
+        CheckEmptyDeckTiles();
         CheckHardwareIdentity();
         CheckSpoonerDetection();
         using(var form=new Orbit()){
@@ -55,6 +56,8 @@ partial class Orbit {
             form.tiles[1].alignment=TileAlignment.Center;
             form.tiles[2].textColor=Color.PaleTurquoise.ToArgb();
             SaveVisual(form,output,"deck-2560x720.png");
+            form.editing=true;
+            SaveVisual(form,output,"deck-2560x720-edit.png");
         }
     }
 
@@ -224,6 +227,32 @@ partial class Orbit {
             Require(!form.deckAnimationTimer.Enabled&&form.visibleMedia==null,
                 "Dashboard must not retain Deck animation.");
         }finally{File.Delete(temp);}
+    }
+
+    static void CheckEmptyDeckTiles(){
+        using(var form=new Orbit()){
+            form.ClientSize=new Size(1280,720);
+            form.deck=true;form.bank=0;form.tiles=EmptyPage();
+            var cell=form.Cell(0);
+            var inside=Rectangle.Inflate(cell,-4,-4);
+            using(var bitmap=new Bitmap(form.ClientSize.Width,form.ClientSize.Height)){
+                using(var graphics=Graphics.FromImage(bitmap)){
+                    form.OnPaint(new PaintEventArgs(graphics,new Rectangle(Point.Empty,bitmap.Size)));
+                    int plain=form.panel.ToArgb();
+                    for(int y=inside.Top;y<inside.Bottom;y++)for(int x=inside.Left;x<inside.Right;x++)
+                        Require(bitmap.GetPixel(x,y).ToArgb()==plain,"A normal-mode blank tile has a label or icon.");
+                    Require(!form.CanEditTile(MouseButtons.Left)&&form.CanEditTile(MouseButtons.Right),
+                        "Normal clicks must not edit; deliberate right-click should still work.");
+                    form.editing=true;
+                    form.OnPaint(new PaintEventArgs(graphics,new Rectangle(Point.Empty,bitmap.Size)));
+                    Require(form.CanEditTile(MouseButtons.Left),"A tap in Edit mode must add the button.");
+                    bool affordance=false;
+                    for(int y=inside.Top;y<inside.Bottom&&!affordance;y++)for(int x=inside.Left;x<inside.Right;x++)
+                        if(bitmap.GetPixel(x,y).ToArgb()!=plain){affordance=true;break;}
+                    Require(affordance,"Edit mode did not render the add affordance.");
+                }
+            }
+        }
     }
 
     static void CheckDeckAppearance(){

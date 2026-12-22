@@ -54,7 +54,12 @@ partial class Orbit {
   MessageBox.Show("Could not load the original button layout. It has been preserved separately.");
  }
 
- MouseDown+=(s,e)=>{if(deck)pressed=Hit(e.Location);Invalidate();};
+ MouseDown+=(s,e)=>{
+ if(deck){
+   int hit=Hit(e.Location);
+   pressed=hit>=0&&(CanEditTile(e.Button)||tiles[bank*DeckPageSize+hit].kind!="")?hit:-1;
+ }
+ Invalidate();};
  MouseUp+=(s,e)=>{
  int start=pressed;pressed=-1;Invalidate();
  int x=e.X,y=e.Y;
@@ -64,11 +69,12 @@ partial class Orbit {
  int end=Hit(e.Location);if(end<0||start<0)return;
  int n=bank*DeckPageSize+start,m=bank*DeckPageSize+end;
  if(n!=m){if(editing){var temp=tiles[n];tiles[n]=tiles[m];tiles[m]=temp;SaveDeck();}return;}
- if(editing||e.Button==MouseButtons.Right||tiles[n].kind=="")RunOrbitDialog(()=>EditTile(n));else Execute(tiles[n]);
+ if(CanEditTile(e.Button))RunOrbitDialog(()=>EditTile(n));else if(tiles[n].kind!="")Execute(tiles[n]);
  };
  }
  protected override void WndProc(ref Message m){
  if(m.Msg==0x21&&deck&&!editing){m.Result=(IntPtr)3;return;}base.WndProc(ref m);}
+ bool CanEditTile(MouseButtons button){return editing||button==MouseButtons.Right;}
  bool SaveDeck(string message="Layout saved"){
  InvalidateDeckMedia();RefreshWork();
  try{Directory.CreateDirectory(Path.GetDirectoryName(config));string tmp=config+".tmp";File.WriteAllLines(tmp,EncodeDeckPages());if(File.Exists(config))File.Replace(tmp,config,config+".bak");else File.Move(tmp,config);Notify(message);return true;}
@@ -155,6 +161,7 @@ partial class Orbit {
  var t=tiles[bank*DeckPageSize+i];int index=Array.IndexOf(actions,t.kind);
  Box(r.X,r.Y,r.Width,r.Height,pressed==i?gold:editing?Color.FromArgb(125,gold):line);
  Box(r.X+1,r.Y+1,r.Width-2,r.Height-2,pressed==i?C("222839"):panel);
+ if(index<0&&!editing)continue;
  var bounds=MeasureTile(r,t,index<0);
  if(index<0)Center("+",bounds.Art,Math.Min(34,bounds.Art.Height),dim);
  else if(index>=11&&t.kind!=SpoonerAction)Center(Value(t.kind,d),bounds.Art,Math.Max(10,Math.Min(38,Math.Min(r.Width/6,bounds.Art.Height/2))),gold);
