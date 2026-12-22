@@ -164,6 +164,23 @@ partial class Orbit {
         return false;
     }
 
+    bool RemoveDeletedPageHotkey(string target){
+        // Editing suspends all registrations. Also clear any queued IDs before
+        // leaving edit mode, so an old message cannot address a different page.
+        SuspendOrbitHotkeys();
+        orbitHotkeyConflicts.Remove(target);
+        if(!hotkeyBindings.Remove(target))return true;
+        try{
+            Directory.CreateDirectory(Path.GetDirectoryName(OrbitHotkeyFile));
+            string tmp=OrbitHotkeyFile+".tmp";
+            File.WriteAllLines(tmp,EncodeOrbitHotkeys(hotkeyBindings));
+            if(File.Exists(OrbitHotkeyFile))File.Replace(tmp,OrbitHotkeyFile,null);
+            else File.Move(tmp,OrbitHotkeyFile);
+            return true;
+        }catch(IOException){return false;}
+         catch(UnauthorizedAccessException){return false;}
+    }
+
     bool HandleOrbitHotkey(int id){
         string target;
         if(!orbitHotkeyIds.TryGetValue(id,out target))return false;

@@ -18,7 +18,7 @@ partial class Orbit {
         CheckFullscreenShell();
         CheckGraphMotion();
         if(args.Length>0&&args[0]=="--deck-only"){
-            CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckEmptyDeckTiles();
+            CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckDeckPageRemoval();CheckEmptyDeckTiles();
             Console.WriteLine("Deck checks passed");return;
         }
         CheckFpsDialog();
@@ -26,6 +26,7 @@ partial class Orbit {
         Directory.CreateDirectory(output);
         CheckRuntimeWork();
         CheckDeckPages();
+        CheckDeckPageRemoval();
         CheckDeckAppearance();
         CheckEmptyDeckTiles();
         CheckDeckDrag();
@@ -700,7 +701,7 @@ partial class Orbit {
             var footer=form.FooterLayout();
             Require(footer.First<=form.bank&&footer.First+footer.Tabs.Length>form.bank,
                 "The active tab was not visible in the compact overflow strip.");
-            Require(footer.Add.Right<=footer.Rename.Left&&footer.Rename.Right<=footer.Hint.Left,
+            Require(footer.Add.Right<=footer.Rename.Left&&footer.Rename.Right<=footer.Remove.Left&&footer.Remove.Right<=footer.Hint.Left,
                 "Compact footer controls overlap.");
             Require(form.HeaderButton(3).Right<form.SettingsButton().Left&&
                 form.SettingsButton().Right<form.HeaderClockBounds().Left,"Deck Edit must precede the gear and clock.");
@@ -729,6 +730,80 @@ partial class Orbit {
             Require(narrow.Contains(fallback)&&fallback.Right==narrow.Right&&fallback.Bottom==narrow.Bottom,
                 "Narrow companion return control was not clamped to the nearest complete position.");
             Require(area.Contains(control)&&control.Bottom==area.Bottom,"Spooner return control did not sit flush inside the chosen display.");
+        }
+    }
+
+    static void CheckDeckPageRemoval(){
+        using(var form=new Orbit()){
+            string path=Path.Combine(Path.GetTempPath(),"OrbitPageRemoval-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(path);
+            try{
+                form.config=Path.Combine(path,"deck-pages-v4.txt");
+                form.ClientSize=new Size(740,490);
+                form.deck=true;form.editing=true;form.bank=1;
+                form.profiles=new[]{"Home","Renamed","Tools"};
+                form.tiles=EmptyPage().Concat(EmptyPage()).Concat(EmptyPage()).ToArray();
+                form.pageIds=new[]{Guid.NewGuid(),Guid.NewGuid(),Guid.NewGuid()};
+                var ids=(Guid[])form.pageIds.Clone();
+                string artwork=Path.Combine(path,"shared.gif");
+                File.WriteAllText(artwork,"synthetic");
+                form.tiles[0]=new Tile("Website","Kept","https://example.com",artwork){fontSize=20};
+                form.tiles[DeckPageSize]=new Tile("Website","Deleted","https://example.org",artwork);
+                var removed=form.DirectDeckHotkeyTarget(1);var kept=form.DirectDeckHotkeyTarget(0);
+                form.hotkeyBindings[removed]=new OrbitChord(OrbitModCtrl|OrbitModShift,Keys.D3);
+                form.hotkeyBindings[kept]=new OrbitChord(OrbitModCtrl|OrbitModShift,Keys.D4);
+                form.hotkeyBindings["dashboard"]=new OrbitChord(OrbitModCtrl|OrbitModShift,Keys.D5);
+                form.PersistDeckLayout();
+                File.WriteAllLines(form.OrbitHotkeyFile,form.EncodeOrbitHotkeys(form.hotkeyBindings));
+                var original=File.ReadAllLines(form.config);
+                var shortcuts=File.ReadAllLines(form.OrbitHotkeyFile);
+                var first=form.tiles[0].Encode();
+                Action<bool,string,int> click=(confirm,name,count)=>{
+                    bool saw=false;
+                    using(var timer=new System.Windows.Forms.Timer{Interval=30}){
+                        timer.Tick+=(sender,args)=>{
+                            var dialog=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f.Name=="RemoveDeckPageDialog");
+                            if(dialog==null)return;
+                            saw=dialog.Controls.OfType<Label>().Any(l=>l.Text.Contains("\""+name+"\"")&&l.Text.Contains(count+" configured button"));
+                            timer.Stop();
+                            ((Button)dialog.Controls[confirm?"ConfirmRemovePage":"CancelRemovePage"]).PerformClick();
+                        };
+                        var r=form.FooterLayout().Remove;
+                        var p=new Point(r.Left+r.Width/2,r.Top+r.Height/2);
+                        timer.Start();
+                        form.OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,p.X,p.Y,0));
+                        form.OnMouseUp(new MouseEventArgs(MouseButtons.Left,1,p.X,p.Y,0));
+                        timer.Stop();
+                    }
+                    Require(saw,"Remove page confirmation did not show the selected name and count.");
+                };
+                form.editing=false;
+                Require(form.FooterLayout().Remove.IsEmpty&&!form.CanRemoveDeckPage(),"Remove exposed in normal Deck mode.");
+                form.editing=true;form.tilePointer=true;
+                Require(!form.CanRemoveDeckPage()&&!form.RemoveDeckPage(ids[1]),"Removal interrupted a tile drag.");
+                form.tilePointer=false;form.orbitModalDepth++;
+                Require(!form.CanRemoveDeckPage(),"Removal exposed over an active modal.");
+                form.orbitModalDepth--;
+                click(false,"Renamed",1);
+                Require(form.profiles.Length==3&&form.bank==1&&File.ReadAllLines(form.config).SequenceEqual(original)&&
+                    File.ReadAllLines(form.OrbitHotkeyFile).SequenceEqual(shortcuts),"Cancel modified page or shortcuts.");
+                click(true,"Renamed",1);
+                Require(form.profiles.SequenceEqual(new[]{"Home","Tools"})&&form.bank==1&&
+                    form.pageIds.SequenceEqual(new[]{ids[0],ids[2]})&&form.tiles[0].Encode()==first,"Removal lost another page or selected the wrong neighbor.");
+                Require(File.ReadAllLines(form.config+".bak").SequenceEqual(original)&&File.Exists(artwork),"Removal lost the recovery layout or shared artwork.");
+                Require(!form.hotkeyBindings.ContainsKey(removed)&&form.hotkeyBindings.ContainsKey(kept)&&
+                    form.hotkeyBindings.ContainsKey("dashboard")&&!File.ReadAllLines(form.OrbitHotkeyFile).Any(row=>row.StartsWith(removed+"|")),
+                    "Removal did not clear exactly the obsolete shortcut.");
+                form.ReadDeckPages(File.ReadAllLines(form.config));
+                Require(form.HotkeyDeckPage(kept)==0&&form.HotkeyDeckPage(removed)<0&&
+                    form.ReadOrbitHotkeys(File.ReadAllLines(form.OrbitHotkeyFile)).Count==2,"Saved page IDs or hotkeys failed to reload.");
+                click(true,"Tools",0);
+                Require(form.bank==0&&form.profiles.SequenceEqual(new[]{"Home"})&&form.tiles[0].Encode()==first,
+                    "Deleting last-position empty page did not select the preceding page.");
+                Require(!form.CanRemoveDeckPage()&&!form.RemoveDeckPage(ids[0]),"Last page was removable.");
+                form.HandleDeckFooter(form.FooterLayout().Remove.Location);
+                Require(form.note=="Keep at least one page"&&form.profiles.Length==1,"Last page did not explain why removal is disabled.");
+            }finally{Directory.Delete(path,true);}
         }
     }
 

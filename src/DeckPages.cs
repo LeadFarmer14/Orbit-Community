@@ -135,17 +135,76 @@ partial class Orbit {
         }
     }
 
+    bool CanRemoveDeckPage(){
+        return deck&&editing&&profiles.Length>1&&!tilePointer&&!dragging&&pressed<0&&!closing&&orbitModalDepth==0;
+    }
+
+    int ConfiguredPageButtons(int page){
+        return tiles.Skip(page*DeckPageSize).Take(DeckPageSize).Count(tile=>!string.IsNullOrEmpty(tile.kind));
+    }
+
+    void ConfirmRemoveDeckPage(){
+        // The calling footer checks that no drag or dialog is active.
+        EnsureDeckPageIds();
+        Guid id=pageIds[bank];
+        int count=ConfiguredPageButtons(bank);
+        using(var font=new Font("Segoe UI",11))
+        using(var f=new Form{Text="Remove Deck page",Name="RemoveDeckPageDialog",StartPosition=FormStartPosition.CenterParent,
+            ClientSize=new Size(420,190),MaximizeBox=false,MinimizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog,
+            BackColor=panel,ForeColor=ink,ShowInTaskbar=false,Font=font}){
+            var prompt=new Label{Left=16,Top=16,Width=388,Height=116,
+                Text="Remove \""+profiles[bank]+"\" and its "+count+" configured button"+(count==1?"":"s")+"?"+
+                "\n\nOther pages and image files are kept. Any shortcut assigned to this page will be removed."};
+            var remove=new Button{Name="ConfirmRemovePage",Text="Remove page",Left=259,Top=140,Width=145,Height=36,
+                DialogResult=DialogResult.Yes,BackColor=line,ForeColor=ink};
+            var cancel=new Button{Name="CancelRemovePage",Text="Cancel",Left=115,Top=140,Width=135,Height=36,
+                DialogResult=DialogResult.Cancel,BackColor=gold,ForeColor=panel};
+            f.Controls.AddRange(new Control[]{prompt,remove,cancel});
+            f.AcceptButton=cancel;f.CancelButton=cancel;f.ActiveControl=cancel;
+            if(f.ShowDialog(this)!=DialogResult.Yes)return;
+        }
+        RemoveDeckPage(id);
+    }
+
+    bool RemoveDeckPage(Guid id){
+        int index=Array.IndexOf(pageIds,id);
+        if(!deck||!editing||profiles.Length<2||index<0||index!=bank||tilePointer||dragging||pressed>=0||closing)return false;
+        var oldNames=profiles;var oldTiles=tiles;var oldIds=pageIds;int oldBank=bank;
+        try{
+            // If a migration is still only in memory, persist the old layout first
+            // so the existing atomic replacement always retains a recovery copy.
+            if(!File.Exists(config))PersistDeckLayout();
+            profiles=oldNames.Where((name,i)=>i!=index).ToArray();
+            pageIds=oldIds.Where((page,i)=>i!=index).ToArray();
+            tiles=oldTiles.Where((tile,i)=>i/DeckPageSize!=index).ToArray();
+            bank=Math.Min(index,profiles.Length-1);
+            PersistDeckLayout();
+        }catch(IOException){
+            profiles=oldNames;tiles=oldTiles;pageIds=oldIds;bank=oldBank;
+            Notify("Could not save. Page kept.");return false;
+        }catch(UnauthorizedAccessException){
+            profiles=oldNames;tiles=oldTiles;pageIds=oldIds;bank=oldBank;
+            Notify("Could not save. Page kept.");return false;
+        }
+        // Page IDs are the authority for shortcuts. A stale disk entry cannot
+        // be registered or loaded even if this secondary write fails.
+        bool shortcutsSaved=RemoveDeletedPageHotkey(PageTargetPrefix+id.ToString("N"));
+        InvalidateDeckMedia();RefreshWork();
+        Notify(shortcutsSaved?"Page removed":"Page removed; shortcut file could not be saved");
+        return true;
+    }
+
     sealed class DeckFooter {
         internal int First,Visible;
         internal Rectangle[] Tabs;
-        internal Rectangle Previous,Next,Add,Rename,Hint;
+        internal Rectangle Previous,Next,Add,Rename,Remove,Hint;
     }
 
     DeckFooter FooterLayout(){
-        const int gap=6,arrow=40,plus=42,rename=86;
+        const int gap=6,arrow=40,plus=42,rename=86,remove=86;
         int x=UiMargin,y=H-HeaderTop-HeaderHeight,height=HeaderHeight;
         int right=W-UiMargin;
-        int budget=Math.Max(100,right-x-160-plus-gap-(editing?rename+gap:0));
+        int budget=Math.Max(100,right-x-160-plus-gap-(editing?rename+remove+2*gap:0));
         int wanted=Math.Max(1,Math.Min(8,budget/112));
         bool scroll=profiles.Length>wanted;
         int tabBudget=budget-(scroll?2*(arrow+gap):0);
@@ -157,7 +216,8 @@ partial class Orbit {
         for(int i=0;i<count;i++){footer.Tabs[i]=new Rectangle(x,y,width,height);x+=width+gap;}
         if(scroll){footer.Next=new Rectangle(x,y,arrow,height);x+=arrow+gap;}
         footer.Add=new Rectangle(x,y,plus,height);x+=plus+gap;
-        if(editing){footer.Rename=new Rectangle(x,y,rename,height);x+=rename+gap;}
+        if(editing){footer.Rename=new Rectangle(x,y,rename,height);x+=rename+gap;
+            footer.Remove=new Rectangle(x,y,remove,height);x+=remove+gap;}
         footer.Hint=new Rectangle(x+8,y,Math.Max(0,right-x-8),height);
         return footer;
     }
@@ -170,6 +230,11 @@ partial class Orbit {
         if(f.Next.Contains(point)&&f.First+f.Visible<profiles.Length){ShowDeckPage(f.First+f.Visible);return true;}
         if(f.Add.Contains(point)){RunOrbitDialog(()=>ChangePageName(true));return true;}
         if(editing&&f.Rename.Contains(point)){RunOrbitDialog(()=>ChangePageName(false));return true;}
+        if(editing&&f.Remove.Contains(point)){
+            if(CanRemoveDeckPage())RunOrbitDialog(ConfirmRemoveDeckPage);
+            else if(profiles.Length==1)Notify("Keep at least one page");
+            return true;
+        }
         return true;
     }
 
@@ -187,8 +252,12 @@ partial class Orbit {
             DrawButton(f.Next,"›",false);
         }
         if(profiles.Length<DeckPageLimit)DrawButton(f.Add,"+",false);
-        if(editing)DrawButton(f.Rename,"RENAME",false);
-        string hint=DateTime.Now<until&&note!=""?note:editing?"DRAG TO REORDER":"ESC / DASHBOARD";
+        if(editing){
+            DrawButton(f.Rename,"RENAME",false);
+            if(profiles.Length>1)DrawButton(f.Remove,"REMOVE",false);
+            else Center("REMOVE",f.Remove,12,Color.FromArgb(105,dim));
+        }
+        string hint=DateTime.Now<until&&note!=""?note:editing?(profiles.Length==1?"KEEP AT LEAST ONE PAGE":"DRAG TO REORDER"):"ESC / DASHBOARD";
         UiText(hint,f.Hint,13,dim,true,true);
     }
 }
