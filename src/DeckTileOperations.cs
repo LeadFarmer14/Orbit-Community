@@ -222,6 +222,7 @@ partial class Orbit {
         // Escape closes this dialog without changing anything.
         f.CancelButton.DialogResult=DialogResult.Cancel;
         f.Disposed+=(s,e)=>font.Dispose();
+        OrbitChrome.Apply(f,this,BackColor,ink,gold);
         return f;
     }
     void OpenDeckTileMenu(int slot){

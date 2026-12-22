@@ -253,6 +253,7 @@ partial class Orbit {
             var cancel=new Button{Left=185,Top=374,Width=160,Height=44,Text="Cancel",BackColor=line,DialogResult=DialogResult.Cancel};
             controls.AddRange(new Control[]{ok,cancel});dialog.CancelButton=cancel;
             dialog.Height=Math.Min(dialog.Height,Screen.FromControl(this).WorkingArea.Height);
+            OrbitChrome.Apply(dialog,this,BackColor,ink,gold);
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
             routerPing=ping.Checked;interval=slow.Checked?2000:1000;theme=color.SelectedIndex;ApplyOrbitPalette();
             if(checkOrbitUpdates!=updates.Checked){

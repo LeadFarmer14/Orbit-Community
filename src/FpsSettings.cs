@@ -232,6 +232,7 @@ partial class Orbit {
                     paths.Items.AddRange(matches);paths.SelectedIndex=0;
                     var confirm=new Button{Left=370,Top=181,Width=134,Height=35,Text="Choose",DialogResult=DialogResult.OK};
                     select.Controls.AddRange(new Control[]{paths,confirm});select.AcceptButton=confirm;
+                    OrbitChrome.Apply(select,fps,BackColor,ink,gold);
                     if(select.ShowDialog(fps)==DialogResult.OK&&paths.SelectedItem!=null)choose(paths.SelectedItem.ToString());
                 }
             };
@@ -320,6 +321,7 @@ partial class Orbit {
                 list,reload,hint,status,ok,cancel});
             fps.AcceptButton=ok;fps.CancelButton=cancel;
             fps.Height=Math.Min(fps.Height,Screen.FromControl(owner).WorkingArea.Height);
+            OrbitChrome.Apply(fps,owner,BackColor,ink,gold);
             fps.ShowDialog(owner);
         }
     }

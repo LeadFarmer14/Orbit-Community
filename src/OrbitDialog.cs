@@ -1,7 +1,6 @@
 using System;
 using System.Drawing;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 // App-owned prompts only. Native system/security dialogs and file pickers are unchanged.
@@ -13,20 +12,11 @@ sealed class OrbitDialog : Form {
     readonly Panel scroll;
     readonly Label heading, badge;
     readonly FlowLayoutPanel buttons;
-    readonly Panel accent;
+    readonly Panel accent, titleStrip;
     readonly Color background, textColor, muted, highlight;
     readonly Button safeButton;
     readonly Font headingFont, bodyFont, buttonFont, badgeFont;
     internal string MessageText { get { return body.Text; } }
-
-    [DllImport("dwmapi.dll")]
-    static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
-    // Supported per-window hint (Windows 11); older Windows simply keeps native chrome.
-    protected override void OnHandleCreated(EventArgs e) {
-        base.OnHandleCreated(e);
-        if(!SystemInformation.HighContrast)try{int enabled=1;DwmSetWindowAttribute(Handle,20,ref enabled,4);}
-        catch(DllNotFoundException){}catch(EntryPointNotFoundException){}
-    }
 
     static Color C(int rgb){return Color.FromArgb(255,(rgb>>16)&255,(rgb>>8)&255,rgb&255);}
     static Color ContrastInk(Color c){
@@ -45,7 +35,7 @@ sealed class OrbitDialog : Form {
         Text=String.IsNullOrWhiteSpace(caption)?"ORBIT":caption;
         Name=DialogName;AccessibleName=Text;AccessibleRole=AccessibleRole.Dialog;
         BackColor=background;ForeColor=textColor;ShowInTaskbar=false;
-        FormBorderStyle=FormBorderStyle.FixedDialog;MinimizeBox=false;MaximizeBox=false;
+        FormBorderStyle=FormBorderStyle.None;MinimizeBox=false;MaximizeBox=false;
         StartPosition=FormStartPosition.Manual;AutoScaleMode=AutoScaleMode.None;
         headingFont=new Font("Segoe UI",17,FontStyle.Bold);
         bodyFont=new Font("Segoe UI",11);
@@ -69,6 +59,7 @@ sealed class OrbitDialog : Form {
         // This includes update, download, external link and recovery confirmations.
         safeResult=safeButton.DialogResult;
         AcceptButton=safeButton;CancelButton=safeButton;
+        titleStrip=OrbitChrome.AddHeader(this,C(0x0C101C),textColor,highlight,96f,safeResult);
         Shown+=(s,e)=>{ActiveControl=safeButton;safeButton.Focus();};
     }
 
@@ -88,7 +79,7 @@ sealed class OrbitDialog : Form {
 
     internal void FitDialog(Rectangle work,Rectangle ownerBounds,float dpi) {
         Func<int,int> s=n=>Math.Max(1,(int)Math.Round(n*dpi/96f));
-        int pad=s(22),gap=s(12);
+        int pad=s(22),gap=s(12),header=OrbitChrome.TitleHeight(dpi);
         int frameW=Width-ClientSize.Width,frameH=Height-ClientSize.Height;
         int availableW=Math.Max(1,work.Width-frameW-s(12)),availableH=Math.Max(1,work.Height-frameH-s(12));
         int width=Math.Min(s(620),availableW);
@@ -98,14 +89,15 @@ sealed class OrbitDialog : Form {
         int badgeHeight=s(20),buttonHeight=s(46);
         int bodyWidth=Math.Max(1,inner-SystemInformation.VerticalScrollBarWidth);
         int wantedBody=Math.Max(s(50),TextRenderer.MeasureText(body.Text,bodyFont,new Size(bodyWidth,int.MaxValue),flags).Height+s(12));
-        int top=pad+badgeHeight+gap+headingHeight+gap;
+        int top=header+pad+badgeHeight+gap+headingHeight+gap;
         int footer=pad+buttonHeight+gap;
         int height=Math.Min(availableH,top+Math.Min(s(330),wantedBody)+footer);
         // For extremely small selected displays keep the actionable bottom row visible.
         int scrollHeight=Math.Max(1,height-top-footer);
         ClientSize=new Size(width,height);
-        accent.SetBounds(0,0,width,s(4));badge.SetBounds(pad,pad,inner,badgeHeight);
-        heading.SetBounds(pad,pad+badgeHeight+gap,inner,headingHeight);
+        titleStrip.SetBounds(0,0,width,header);titleStrip.BringToFront();
+        accent.SetBounds(0,header,width,s(2));badge.SetBounds(pad,header+pad,inner,badgeHeight);
+        heading.SetBounds(pad,header+pad+badgeHeight+gap,inner,headingHeight);
         scroll.SetBounds(pad,top,inner,scrollHeight);
         body.SetBounds(0,0,bodyWidth,wantedBody);
         scroll.AutoScrollMinSize=new Size(0,wantedBody);

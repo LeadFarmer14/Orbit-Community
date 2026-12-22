@@ -100,6 +100,7 @@ partial class Orbit {
                 grid.Controls.Add(pick);
             }
             dialog.Controls.AddRange(new Control[]{title,grid,cancel});dialog.CancelButton=cancel;
+            OrbitChrome.Apply(dialog,parent as Form??this,BackColor,ink,gold);
             return dialog.ShowDialog(parent)==DialogResult.OK?result:null;
         }
     }
