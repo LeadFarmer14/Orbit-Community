@@ -18,7 +18,7 @@ partial class Orbit {
         CheckFullscreenShell();
         CheckGraphMotion();
         if(args.Length>0&&args[0]=="--deck-only"){
-            CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckDeckPageRemoval();CheckEmptyDeckTiles();CheckDeckTileOperations();CheckDeckAccessibility();CheckDeckRecoveryIntegration();CheckDeckPresets();CheckButtonPresets();
+            CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckDeckPageRemoval();CheckEmptyDeckTiles();CheckDeckTileOperations();CheckDeckAccessibility();CheckDeckRecoveryIntegration();CheckDeckNavigation();CheckDeckPresets();CheckButtonPresets();
             Console.WriteLine("Deck checks passed");return;
         }
         CheckFpsDialog();
@@ -42,6 +42,7 @@ partial class Orbit {
         CheckSpoonerTaskSwitch();
         CheckVersionBadge(output);
         CheckDeckButtonEditor(output);
+        CheckDeckNavigation(output);
         CheckOrbitHotkeys();
         CheckDashboardCorners();
         CheckDashboardFpsFooter();
@@ -1225,7 +1226,7 @@ partial class Orbit {
     }
 
     static void CheckDeckButtonEditor(string output){
-        Require(deckChoices.Select(c=>c.Kind).Distinct().Count()==22&&
+        Require(deckChoices.Select(c=>c.Kind).Distinct().Count()>=25&&DeckNavigationKinds.All(kind=>deckChoices.Any(c=>c.Kind==kind))&&
             FilterDeckChoices(MediaGroup,"volume").Length==2&&
             FilterDeckChoices(editorGroups[0],"PresentMon").Any(c=>c.Kind=="Live FPS"),
             "Deck action search lost an existing action or source description.");
@@ -1275,7 +1276,8 @@ partial class Orbit {
                     var save=EditorControl<Button>(editor,"DeckSave");
                     foreach(var choice in deckChoices){
                         list.SelectedItem=choice;
-                        var expectsInput=choice.Input!=DeckInput.None&&choice.Input!=DeckInput.Preset;
+                        var expectsInput=choice.Input!=DeckInput.None&&choice.Input!=DeckInput.Preset&&choice.Input!=DeckInput.Page;
+                        Require(EditorControl<ComboBox>(editor,"DeckPageTarget").Visible==(choice.Input==DeckInput.Page),"Page navigation showed the wrong contextual input.");
                         Require(field.Visible==expectsInput&&(!expectsInput||!string.IsNullOrEmpty(field.AccessibleName)&&field.AccessibleName!="Target"),
                             "The catalog action did not expose the right setup controls for "+choice.Title+".");
                     }
@@ -1345,6 +1347,66 @@ partial class Orbit {
                 SaveDeckEditorPreview(owner,new Tile("Website","Project homepage","https://example.com"),new Size(740,480),output,"editor-compact.png");
             }
         }finally{if(Directory.Exists(folder))Directory.Delete(folder,true);}
+    }
+
+    static void CheckDeckNavigation(string output=null){
+        using(var form=new Orbit()){
+            string path=Path.Combine(Path.GetTempPath(),"OrbitNavSmoke-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(path);
+            try{
+                form.config=Path.Combine(path,"deck-pages-v4.txt");form.deck=true;form.bank=0;
+                form.profiles=new[]{"Home","Studio","Tools"};form.pageIds=new[]{Guid.NewGuid(),Guid.NewGuid(),Guid.NewGuid()};
+                form.tiles=EmptyPage().Concat(EmptyPage()).Concat(EmptyPage()).ToArray();
+                Guid id=form.pageIds[1];
+                var direct=new Tile(DeckGoToPageAction,"Studio",id.ToString("N"));
+                form.Execute(new Tile(DeckPreviousPageAction,"Back"));
+                Require(form.bank==2,"Previous Deck page did not wrap.");
+                form.Execute(new Tile(DeckNextPageAction,"Next"));
+                Require(form.bank==0,"Next Deck page did not wrap.");
+                form.Execute(direct);
+                Require(form.bank==1,"Direct navigation did not resolve a stable page ID.");
+                form.editing=true;
+                form.Execute(new Tile(DeckNextPageAction,"Next"));
+                Require(form.bank==1,"Navigation executed in Edit mode.");
+                Require(form.RenameDeckPage("Renamed")&&form.MoveDeckPage(1)&&form.bank==2,"Test page mutation failed.");
+                form.editing=false;form.bank=0;
+                form.Execute(direct);
+                Require(form.bank==2&&form.profiles[2]=="Renamed","Navigation did not follow page rename/reorder.");
+                form.orbitModalDepth++;
+                form.Execute(new Tile(DeckNextPageAction,"Next"));
+                Require(form.bank==2,"Navigation ran over a modal.");form.orbitModalDepth--;
+                form.editing=true;form.tiles[0]=direct;form.PersistDeckLayout();
+                form.ReadDeckPages(File.ReadAllLines(form.config));
+                Require(form.tiles[0].target==id.ToString("N")&&form.DeckNavigationTarget(form.tiles[0].target)==2,"Page target failed persisted ID roundtrip.");
+                Require(form.RemoveDeckPage(id),"Test target removal failed.");
+                var invalid=new Tile(DeckGoToPageAction,"Missing",Guid.NewGuid().ToString("N"));
+                form.editing=false;form.bank=0;form.Execute(invalid);
+                Require(form.bank==0&&form.note.Contains("Page unavailable"),"Unknown target navigated to a different page.");
+                form.Execute(direct);
+                Require(form.bank==0&&form.DeckLinkStatus(direct).Contains("Page unavailable"),"Deleted target was not flagged for relink.");
+                Require(!ValidDeckPageTarget("0")&&!ValidDeckPageTarget(Guid.Empty.ToString("N")),"Invalid target was accepted.");
+                var decoded=DecodeBackupTile(direct.Encode(),form.actions);
+                Require(decoded.target==direct.target,"A valid but absent GUID failed safe backup roundtrip.");
+                bool rejected=false;try{DecodeBackupTile(new Tile(DeckGoToPageAction,"Bad","not a guid").Encode(),form.actions);}
+                catch(InvalidDataException){rejected=true;}
+                Require(rejected,"Invalid page navigation target was accepted by backup.");
+                // Select a named destination through the actual ordinary editor.
+                using(var editor=new DeckButtonEditor(form,direct,"Home",1,new Size(740,480),96)){
+                    editor.Show();Application.DoEvents();
+                    var combo=EditorControl<ComboBox>(editor,"DeckPageTarget");
+                    var raw=EditorControl<TextBox>(editor,"DeckSource");
+                    var save=EditorControl<Button>(editor,"DeckSave");
+                    Require(combo.Visible&&!raw.Visible&&combo.SelectedIndex<0&&!save.Enabled,"Deleted page did not expose a contextual picker for relink.");
+                    combo.SelectedIndex=1;
+                    Require(save.Enabled&&form.bank==0,"Choosing destination changed page before save.");
+                    save.PerformClick();
+                    Require(editor.Result!=null&&editor.Result.target==form.pageIds[1].ToString("N")&&form.bank==0,
+                        "Ordinary editor failed to save named destination GUID without navigation.");
+                }
+                if(output!=null)SaveDeckEditorPreview(form,new Tile(DeckGoToPageAction,"Open Tools",form.pageIds[1].ToString("N")),
+                    new Size(1280,720),output,"editor-page-navigation.png");
+            }finally{Directory.Delete(path,true);}
+        }
     }
 
     static void SaveDeckEditorPreview(Orbit owner,Tile tile,Size working,string output,string name){
