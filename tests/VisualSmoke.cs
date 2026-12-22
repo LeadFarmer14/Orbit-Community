@@ -34,7 +34,7 @@ partial class Orbit {
         CheckFestiveSettings();
         CheckSpoonerDetection();
         CheckSpoonerTaskSwitch();
-        CheckVersionBadge();
+        CheckVersionBadge(output);
         CheckOrbitHotkeys();
         CheckDashboardCorners();
         CheckDashboardFpsFooter();
@@ -820,7 +820,7 @@ partial class Orbit {
         }
     }
 
-    static void CheckVersionBadge(){
+    static void CheckVersionBadge(string output){
         using(var form=new Orbit()){
             form.checkOrbitUpdates=true;
             form.checkedVersion=OrbitVersionState.NotChecked;
@@ -830,8 +830,21 @@ partial class Orbit {
             // Route a real WinForms Button activation to an isolated callback,
             // not to the downloader or the user's app.
             int activated=0;
+            bool sawPrompt=false;
+            var promptClock=new System.Diagnostics.Stopwatch();
+            DialogResult result=DialogResult.None;
             using(var host=new Form())
-            using(var surface=form.CreateVersionBadge(()=>activated++)){
+            using(var cancelPrompt=new System.Windows.Forms.Timer{Interval=30})
+            using(var surface=form.CreateVersionBadge(()=>{
+                activated++;
+                promptClock.Restart();cancelPrompt.Start();
+                try{result=form.ConfirmOrbitUpdate(form.orbitUpdate);}
+                finally{cancelPrompt.Stop();}
+            })){
+                cancelPrompt.Tick+=(sender,args)=>{
+                    sawPrompt|=SyntheticUpdatePrompt.Cancel("v0.5.2-beta",
+                        Path.Combine(output,"update-confirmation.png"),promptClock.ElapsedMilliseconds>1500);
+                };
                 host.Controls.Add(surface);host.Show();
                 try{
                     surface.PerformClick();
@@ -839,7 +852,8 @@ partial class Orbit {
                     form.checkedVersion=OrbitVersionState.Outdated;
                     form.orbitUpdate=new OrbitRelease{Tag="v0.5.2-beta",Digest=new string('c',64)};
                     surface.PerformClick();
-                    Require(activated==1,"The native Update button failed to invoke confirmation.");
+                    Require(activated==1&&sawPrompt&&result==DialogResult.No,
+                        "The native wrench button did not open a cancelable update confirmation for the offered build.");
                 }finally{host.Close();form.checkedVersion=OrbitVersionState.NotChecked;form.orbitUpdate=null;}
             }
             form.checkOrbitUpdates=false;
@@ -875,28 +889,95 @@ partial class Orbit {
                         using(var canvas=new Bitmap(r.Width,r.Height))
                         using(var graphics=Graphics.FromImage(canvas)){
                             form.DrawVersionBadge(graphics,new Rectangle(Point.Empty,r.Size),false,false);
-                            Require(form.VersionBadgeDisplayText()==(actionable?"UPDATE":form.VersionBadgeText()),
-                                "A newer release was not labeled as an explicit Update action.");
-                            Color expected=state==OrbitVersionState.Current?versionGreen:
-                                state==OrbitVersionState.Outdated?versionRed:form.dim;
                             var inline=new Rectangle(Point.Empty,r.Size);
-                            var dot=VersionStatusDot(inline);
-                            var pixel=canvas.GetPixel(dot.X+dot.Width/2,dot.Y+dot.Height/2);
-                            Require(pixel.ToArgb()==expected.ToArgb()&&canvas.GetPixel(2,2).ToArgb()==form.BackColor.ToArgb(),
-                                "The rendered inline dot or unboxed background did not reflect release status.");
-                            int labelWidth=TextRenderer.MeasureText(installedVersionLabel,form.VersionBadgeFont(VersionStatusVersionSize(r)),
-                                new Size(int.MaxValue,r.Height),TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;
                             var pill=VersionUpdateActionArea(inline);
-                            Require(inline.Contains(pill)&&(canvas.GetPixel(pill.Left,pill.Top).ToArgb()==versionRed.ToArgb())==actionable,
-                                "The explicit Update button was missing or visible on a current build.");
-                            int statusWidth=TextRenderer.MeasureText(form.VersionBadgeDisplayText(),form.VersionBadgeFont(actionable?11:VersionStatusTextSize(r)),
-                                new Size(int.MaxValue,r.Height),TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;
-                            Require(labelWidth<=VersionStatusVersionArea(inline).Width&&statusWidth<=VersionStatusTextArea(inline).Width,
-                                "Inline version or state text clipped at "+width+" ("+labelWidth+"/"+statusWidth+").");
+                            Require(inline.Contains(pill)&&canvas.GetPixel(2,2).ToArgb()==form.BackColor.ToArgb(),
+                                "The update action did not fit its unobtrusive header slot.");
+                            Require((canvas.GetPixel(pill.Left+1,pill.Top+1).ToArgb()==form.gold.ToArgb())==actionable,
+                                "The clearly filled gold wrench button must appear only for a verified available update.");
+                            int mark=r.Width>=170?15:12;
+                            if(actionable){
+                                var expect=r.Width>=170?"UPDATE AVAILABLE":"UPDATE";
+                                Require(form.VersionBadgeDisplayText(inline)==expect,"The offered update had no explicit prompt text.");
+                                int ink=0;
+                                for(int y=pill.Top+(pill.Height-mark)/2;y<pill.Top+(pill.Height+mark)/2;y++)
+                                    for(int x=pill.Left+7;x<pill.Left+7+mark;x++)
+                                        if(canvas.GetPixel(x,y).ToArgb()==form.BackColor.ToArgb())ink++;
+                                Require(ink>=6,"The gold update action did not paint its wrench icon.");
+                            }else{
+                                var dot=VersionStatusDot(inline);
+                                Color expected=state==OrbitVersionState.Current?versionGreen:form.dim;
+                                Require(canvas.GetPixel(dot.X+dot.Width/2,dot.Y+dot.Height/2).ToArgb()==expected.ToArgb(),
+                                    "The clean status dot did not match the current or unknown state.");
+                            }
+                            const TextFormatFlags flags=TextFormatFlags.NoPadding|TextFormatFlags.SingleLine;
+                            var measure=new Size(int.MaxValue,r.Height);
+                            int labelWidth=TextRenderer.MeasureText(installedVersionLabel,form.VersionBadgeFont(VersionStatusVersionSize(r)),
+                                measure,flags).Width;
+                            int statusWidth=TextRenderer.MeasureText(actionable?(r.Width>=170?"AVAILABLE":"UPDATE"):form.VersionBadgeDisplayText(inline),
+                                form.VersionBadgeFont(actionable?11:VersionStatusTextSize(r)),measure,flags).Width;
+                            Require(labelWidth<=VersionStatusVersionArea(inline).Width&&
+                                statusWidth<=(actionable?pill.Width-mark-19:VersionStatusTextArea(inline).Width),
+                                "Inline version or action text clipped at "+width+" ("+labelWidth+"/"+statusWidth+").");
                         }
                     }
                 }
             }
+        }
+    }
+
+    // This runs only on the isolated Windows smoke-test runner. It dismisses
+    // the real confirmation with No, so no browser or download can start.
+    static class SyntheticUpdatePrompt {
+        delegate bool WindowProbe(IntPtr hwnd,IntPtr unused);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool EnumThreadWindows(uint thread,WindowProbe probe,IntPtr unused);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent,WindowProbe probe,IntPtr unused);
+        [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern int GetWindowText(IntPtr hwnd,System.Text.StringBuilder text,int length);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr hwnd,int id);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd,uint msg,IntPtr wParam,IntPtr lParam);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern int GetClassName(IntPtr hwnd,System.Text.StringBuilder text,int length);
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        struct NativeBounds {public int Left,Top,Right,Bottom;}
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out NativeBounds bounds);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd,IntPtr dc,uint flags);
+
+        static void TryPreview(IntPtr dialog,string path){
+            NativeBounds rect;
+            if(!GetWindowRect(dialog,out rect))return;
+            int width=rect.Right-rect.Left,height=rect.Bottom-rect.Top;
+            if(width<100||height<60||width>1200||height>800)return;
+            using(var bitmap=new Bitmap(width,height))
+            using(var graphics=Graphics.FromImage(bitmap)){
+                var dc=graphics.GetHdc();
+                bool painted;
+                try{painted=PrintWindow(dialog,dc,0);}finally{graphics.ReleaseHdc(dc);}
+                if(painted)bitmap.Save(path,ImageFormat.Png);
+            }
+        }
+        static string Text(IntPtr hwnd){
+            var buffer=new System.Text.StringBuilder(512);
+            GetWindowText(hwnd,buffer,buffer.Capacity);return buffer.ToString();
+        }
+        public static bool Cancel(string tag,string preview,bool fallback){
+            bool saw=false;
+            EnumThreadWindows(GetCurrentThreadId(),(hwnd,unused)=>{
+                bool exact=Text(hwnd)=="Orbit update available";
+                var kind=new System.Text.StringBuilder(32);
+                if(!exact&&(!fallback||GetClassName(hwnd,kind,kind.Capacity)==0||kind.ToString()!="#32770"))return true;
+                var no=GetDlgItem(hwnd,7);
+                if(no==IntPtr.Zero)return true;
+                EnumChildWindows(hwnd,(child,arg)=>{
+                    if(Text(child).Contains("Install Orbit "+tag+"?"))saw=true;
+                    return true;
+                },IntPtr.Zero);
+                if(exact&&saw)try{TryPreview(hwnd,preview);}catch(System.Runtime.InteropServices.ExternalException){}
+                PostMessage(hwnd,0x0111,new IntPtr(7),no);
+                return false;
+            },IntPtr.Zero);
+            return saw;
         }
     }
 

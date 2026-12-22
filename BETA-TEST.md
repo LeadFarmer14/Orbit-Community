@@ -23,7 +23,7 @@ For an optional companion, download [Spooner Systems from CitizenSpooner](https:
 - Open Spooner Systems and tap Orbit’s **Return to Orbit** button. Confirm Spooner stays open and Orbit comes forward. On a wide display, check that the strip sits just after the bottom indicator group (around the two-fifths-width point); the placement adapts to the companion size and clamps in small windows. Spooner layouts can vary by version; report remaining overlap.
 - If coming from the original beta, install this beta manually once. In-app update prompts are for newer published builds, not ordinary Git commits.
 - If you use Spooner Systems, try detection and selecting a custom location. Orbit should still run when Spooner Systems is not installed.
-- The header shows the installed version. Select the red **UPDATE** button beside the clock to review a newer build on your channel. Earlier builds showed either red **OUTDATED** text or a gold wrench. The beta can find new betas and stable releases; stable builds do not switch to the beta channel. Orbit never installs an update without your approval.
+- The header shows the installed version. Select the gold wrench button beside the clock to review a newer build on your channel. Earlier builds showed either red **OUTDATED** text or a gold wrench. The beta can find new betas and stable releases; stable builds do not switch to the beta channel. Orbit never installs an update without your approval.
 
 ## Send feedback
 
