@@ -84,8 +84,10 @@ partial class Orbit {
     FrameDemand activeFrameDemand;
     Process monitor;
     FileStream providerLock;
-    volatile bool frameRunning;
+    volatile bool frameRunning,frameExited;
     volatile string frameProblem="";
+    enum FrameDiagnostic {None,Permission,UnsupportedOption}
+    volatile FrameDiagnostic frameDiagnostic;
     int frameWorkerQueued;
     string fpsText="N/A",frameDetail="FPS is not configured. Open Settings → FPS setup.";
     bool frameVisible;
@@ -117,7 +119,7 @@ partial class Orbit {
         var previous=frameDemand;
         if(previous.Tool==tool&&previous.Pid==pid&&(pid==0||previous.Digest==fpsConfig.Digest))return;
         frameDemand=new FrameDemand(tool,pid==0?"":fpsConfig.Digest,pid);
-        fpsText="N/A";frameProblem="";captureStarted=FrameNow();
+        fpsText="N/A";frameProblem="";frameDiagnostic=FrameDiagnostic.None;frameExited=false;captureStarted=FrameNow();
         lock(frameSync){frames.Clear();csvPid=csvChain=csvTime=-1;}
         QueueFrameWorker();
     }
@@ -149,6 +151,37 @@ partial class Orbit {
         return "--process_id "+pid.ToString(CultureInfo.InvariantCulture)+" --terminate_on_proc_exit --output_stdout --no_console_stats"+
             " --v2_metrics --qpc_time_ms --no_track_gpu --no_track_input --no_track_display";
     }
+    static FrameDiagnostic PresentMonDiagnostic(string text){
+        if(string.IsNullOrWhiteSpace(text))return FrameDiagnostic.None;
+        text=text.Trim();
+        if(!text.StartsWith("error:",StringComparison.OrdinalIgnoreCase))return FrameDiagnostic.None;
+        text=text.Substring(6).TrimStart();
+        if(text.StartsWith("unrecognized option",StringComparison.OrdinalIgnoreCase)||
+           text.StartsWith("unknown option",StringComparison.OrdinalIgnoreCase)||
+           text.StartsWith("unsupported option",StringComparison.OrdinalIgnoreCase))
+            return FrameDiagnostic.UnsupportedOption;
+        if(text.IndexOf("access is denied",StringComparison.OrdinalIgnoreCase)>=0||
+           text.IndexOf("access denied",StringComparison.OrdinalIgnoreCase)>=0||
+           text.IndexOf("permission denied",StringComparison.OrdinalIgnoreCase)>=0||
+           text.IndexOf("0x80070005",StringComparison.OrdinalIgnoreCase)>=0)
+            return FrameDiagnostic.Permission;
+        return FrameDiagnostic.None;
+    }
+    static string DescribeFrameResult(string name,double fps,string launchProblem,FrameDiagnostic diagnostic,bool exited,bool timedOut){
+        // A valid sample is stronger evidence than anything on stderr.
+        if(fps>=0)return "Capturing "+name;
+        if(!string.IsNullOrEmpty(launchProblem))return launchProblem;
+        if(exited||timedOut){
+            if(diagnostic==FrameDiagnostic.UnsupportedOption)
+                return "PresentMon does not recognize a required capture option. Try the official CLI download.";
+            if(diagnostic==FrameDiagnostic.Permission)
+                return "Windows denied FPS capture for "+name+". Use a game running under your account.";
+        }
+        if(exited)return "Capture stopped. Check that the game is still rendering and running under your account.";
+        if(timedOut)return "No frames from "+name+". Check that the game is rendering and running under your account.";
+        return "Starting FPS capture for "+name+"…";
+    }
+
     void StartFrames(FrameDemand demand){
         activeFrameDemand=demand;
         try{
@@ -162,23 +195,19 @@ partial class Orbit {
         var process=new Process{StartInfo=MonitorInfo(demand.Tool,CaptureArguments(demand.Pid),true)};
         process.OutputDataReceived+=(sender,e)=>ReadFrame(demand,e.Data);
         process.ErrorDataReceived+=(sender,e)=>{
-            if(frameDemand!=demand||string.IsNullOrWhiteSpace(e.Data))return;
-            if(e.Data.IndexOf("denied",StringComparison.OrdinalIgnoreCase)>=0||e.Data.IndexOf("admin",StringComparison.OrdinalIgnoreCase)>=0||
-                e.Data.IndexOf("privilege",StringComparison.OrdinalIgnoreCase)>=0)
-                frameProblem="PresentMon could not access capture. Use a game running under your account.";
-            else if(e.Data.IndexOf("unknown",StringComparison.OrdinalIgnoreCase)>=0||e.Data.IndexOf("unrecognized",StringComparison.OrdinalIgnoreCase)>=0)
-                frameProblem="The PresentMon CLI version may not be compatible. Try the official download.";
+            FrameDiagnostic diagnostic=PresentMonDiagnostic(e.Data);
+            if(diagnostic!=FrameDiagnostic.None&&frameDemand==demand)frameDiagnostic=diagnostic;
         };
         process.Exited+=(sender,e)=>{if(frameDemand==demand){
             frameRunning=false;
-            if(frameProblem.Length==0)frameProblem="Capture stopped. Check the game, provider, or Windows permissions.";
+            frameExited=true;
         }};
         try{
             if(!process.Start())throw new IOException("PresentMon did not start.");
             monitor=process;frameRunning=true;
             process.EnableRaisingEvents=true;
             process.BeginOutputReadLine();process.BeginErrorReadLine();
-            if(process.HasExited)frameRunning=false;
+            if(process.HasExited&&frameDemand==demand){frameRunning=false;frameExited=true;}
         }catch{
             frameProblem="Could not start PresentMon. Check the CLI and Windows permissions.";
             if(monitor==process)StopFrames();
@@ -258,8 +287,8 @@ partial class Orbit {
         if(!fpsConfig.Enabled)return fpsConfig.Tool.Length==0?"SETTINGS → FPS SETUP":"FPS OFF";
         if(frameDetail.StartsWith("Waiting",StringComparison.Ordinal))return fpsConfig.Foreground?"WAITING FOR AN APP":"WAITING FOR SELECTED APP";
         if(frameDetail.StartsWith("No frames",StringComparison.Ordinal))return "NO FRAMES · SEE FPS SETUP";
-        if(frameProblem.Length!=0)return "CAPTURE UNAVAILABLE · SEE FPS SETUP";
         if(frameDetail.StartsWith("Capturing",StringComparison.Ordinal))return "PRESENTMON CLI";
+        if(frameProblem.Length!=0||frameExited||frameDiagnostic!=FrameDiagnostic.None)return "CAPTURE UNAVAILABLE · SEE FPS SETUP";
         return "STARTING CAPTURE";
     }
     void UpdateFrames(){
@@ -296,15 +325,11 @@ partial class Orbit {
             SetFrameDemand(choice);
         }
         pendingFrameApp=null;
-        if(frameProblem.Length!=0){frameDetail=frameProblem;return;}
         var batch=Array.Empty<Frame>();
         lock(frameSync){if(frames.Count!=0){batch=frames.ToArray();frames.Clear();}}
         double fps=FrameRate(batch);
-        if(fps>=0){
-            fpsText=Math.Round(fps).ToString(CultureInfo.CurrentCulture)+" FPS";
-            frameDetail="Capturing "+choice.Name;
-        }else if(frameRunning&&now-captureStarted>FrameAfterSeconds(4)){
-            frameDetail="No frames from "+choice.Name+". Check that the game is rendering and running under your account.";
-        }else frameDetail="Starting FPS capture for "+choice.Name+"…";
+        if(fps>=0)fpsText=Math.Round(fps).ToString(CultureInfo.CurrentCulture)+" FPS";
+        frameDetail=DescribeFrameResult(choice.Name,fps,frameProblem,frameDiagnostic,frameExited,
+            frameRunning&&now-captureStarted>FrameAfterSeconds(4));
     }
 }

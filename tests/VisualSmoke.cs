@@ -91,6 +91,19 @@ partial class Orbit {
             try{PresentMonRedirect(official,unsafeUrl);}catch(IOException){rejected=true;}
             Require(rejected,"An unapproved download redirect was accepted.");
         }
+        // Actual status lines from official 2.6.1 while PID-targeted capture succeeds without elevation.
+        Require(PresentMonDiagnostic("warning: PresentMon requires elevated privilege in order to query processes that are")==FrameDiagnostic.None&&
+            PresentMonDiagnostic("be listed as <unknown> and they can't be targeted by --process_name nor trigger")==FrameDiagnostic.None,
+            "A benign other-account warning blocked successful FPS capture.");
+        var optionError=PresentMonDiagnostic("error: unrecognized option '--not-real'.");
+        var permissionError=PresentMonDiagnostic("error: access is denied");
+        Require(optionError==FrameDiagnostic.UnsupportedOption&&permissionError==FrameDiagnostic.Permission&&
+            DescribeFrameResult("Game.exe",-1,"",optionError,true,false).Contains("required capture option")&&
+            DescribeFrameResult("Game.exe",-1,"",permissionError,true,false).Contains("Windows denied"),
+            "Actual provider errors lost their diagnostics.");
+        Require(DescribeFrameResult("Game.exe",FrameRate(new[]{first,second,third}),"",optionError,false,true)=="Capturing Game.exe"&&
+            DescribeFrameResult("Game.exe",60,"",permissionError,false,true)=="Capturing Game.exe",
+            "Valid frames did not take priority over a diagnostic.");
         string args=CaptureArguments(123);
         Require(args.Contains("--process_id 123")&&args.Contains("--no_track_gpu")&&args.Contains("--no_track_input")&&
             args.Contains("--no_track_display")&&!args.Contains("--restart_as_admin"),"Capture arguments were not scoped to one PID.");
