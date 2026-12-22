@@ -7,6 +7,7 @@ partial class Orbit {
         using(var font=new Font("Segoe UI",11))
         using(var dialog=new Form{Text="Button appearance",ClientSize=new Size(438,337),Font=font,
             BackColor=panel,ForeColor=ink,StartPosition=FormStartPosition.CenterParent,
+            AutoScaleMode=AutoScaleMode.Dpi,AutoScaleDimensions=new SizeF(96,96),AutoScroll=true,
             FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,ShowInTaskbar=false}){
             var position=new ComboBox{Left=183,Top=15,Width=236,DropDownStyle=ComboBoxStyle.DropDownList,
                 AccessibleName="Label position"};
@@ -41,6 +42,8 @@ partial class Orbit {
                 AppearanceLabel("Label position",19),position,AppearanceLabel("Second label",59),second,note,
                 AppearanceLabel("Font size",125),automatic,pixels,AppearanceLabel("Text color",172),swatch,color,reset,animate,flex,cancel,ok});
             dialog.AcceptButton=ok;dialog.CancelButton=cancel;
+            var working=Screen.FromHandle(parent.Handle).WorkingArea;
+            dialog.MaximumSize=new Size(Math.Max(240,working.Width-24),Math.Max(180,working.Height-24));
             if(dialog.ShowDialog(parent)!=DialogResult.OK)return;
             tile.alignment=(TileAlignment)position.SelectedIndex;
             tile.fontSize=automatic.Checked?0:(int)pixels.Value;

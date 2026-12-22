@@ -164,7 +164,7 @@ partial class Orbit {
      int size=Math.Max(9,Math.Min(128,Math.Min(bounds.Art.Height,bounds.Art.Width)*8/10));string key="glyph_"+size;
      Font font;
      if(!fonts.TryGetValue(key,out font))fonts[key]=font=new Font("Segoe MDL2 Assets",size,GraphicsUnit.Pixel);
-     TextRenderer.DrawText(g,t.kind==SpoonerAction?"\\uE8A7":glyphs[index],font,bounds.Art,gold,alignment);
+     TextRenderer.DrawText(g,t.kind==SpoonerAction?"\uE8A7":glyphs[index],font,bounds.Art,gold,alignment);
    }
  }
  Color labelColor=index<0?dim:t.textColor.HasValue?Color.FromArgb(t.textColor.Value):ink;

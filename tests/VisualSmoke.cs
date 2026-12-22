@@ -250,6 +250,12 @@ partial class Orbit {
                     Require(!cells[i].IntersectsWith(cells[j]),"Deck touch targets overlap.");
                 var layout=MeasureTile(cells[0],restored,false);
                 Require(layout.Title.Bottom<=layout.Art.Top&&layout.Second.Top>=layout.Art.Bottom,"Edge labels overlap artwork.");
+                restored.alignment=TileAlignment.Center;
+                var centered=MeasureTile(cells[0],restored,false);
+                Require(!centered.Second.IsEmpty&&centered.Art.Contains(centered.Title)&&centered.Second.Top>=centered.Art.Bottom&&
+                    Math.Abs((centered.Title.Top+centered.Title.Bottom)-(centered.Art.Top+centered.Art.Bottom))<=1,
+                    "Centered label did not stay centered above its independent second label.");
+                restored.alignment=TileAlignment.Top;
                 var fit=ContainImage(layout.Art,new Size(60,30));
                 Require(layout.Art.Contains(fit)&&Math.Abs(fit.Width-2*fit.Height)<=1,"Artwork was stretched.");
             }
