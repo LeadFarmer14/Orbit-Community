@@ -157,12 +157,11 @@ partial class Orbit {
                 if(++matches==1){chosen=process;target=window;}
             }
             if(chosen==null||(requestedPath==null&&matches!=1))return false;
-            if(!SpoonerReturnWindow.ActivateCompanion(target,chosen.Id))return false;
             var active=chosen;
             chosen=null;
             // Ownership transfers only after there is one verified, usable running window.
             processes=processes.Where(p=>p!=active).ToArray();
-            ShowSpoonerReturn(active);
+            ShowSpoonerReturn(active,false,target);
             return true;
         } finally {
             foreach(var process in processes)process.Dispose();
@@ -214,7 +213,9 @@ partial class Orbit {
                 .Select(ValidSpoonerPath).Where(p=>p!=null).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var preferred=PreferredSpoonerCopy(candidates);
             if(preferred!=null) {
-                var decision=MessageBox.Show(this,"Open this detected Spooner Systems copy? Only open it if you recognize it as the official package.\n\n"+preferred+
+                var version=SpoonerManifestVersion(preferred)??SpoonerFolderVersion(preferred);
+                string edition=version==null?"":" (version "+version.ToString(3)+")";
+                var decision=MessageBox.Show(this,"Open this detected Spooner Systems copy"+edition+"? Only open it if you recognize it as the official package.\n\n"+preferred+
                     "\n\nChoose No to browse for a different copy.",SpoonerAction,MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
                 if(decision==DialogResult.Cancel)return;
                 if(decision==DialogResult.Yes) {
