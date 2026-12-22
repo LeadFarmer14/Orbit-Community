@@ -157,7 +157,7 @@ partial class Orbit {
                 if(++matches==1){chosen=process;target=window;}
             }
             if(chosen==null||(requestedPath==null&&matches!=1))return false;
-            SpoonerReturnWindow.ActivateCompanion(target);
+            if(!SpoonerReturnWindow.ActivateCompanion(target,chosen.Id))return false;
             var active=chosen;
             chosen=null;
             // Ownership transfers only after there is one verified, usable running window.
