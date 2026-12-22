@@ -827,6 +827,21 @@ partial class Orbit {
             form.UpdateVersionBadge();
             Require(!form.VersionBadgeActionable&&form.VersionBadgeText()=="NOT CHECKED",
                 "ORBIT marked itself current before checking.");
+            // Route a real WinForms Button activation to an isolated callback,
+            // not to the downloader or the user's app.
+            int activated=0;
+            using(var host=new Form())
+            using(var surface=form.CreateVersionBadge(()=>activated++)){
+                host.Controls.Add(surface);host.Show();
+                try{
+                    surface.PerformClick();
+                    Require(activated==0,"The non-outdated indicator offered an update.");
+                    form.checkedVersion=OrbitVersionState.Outdated;
+                    form.orbitUpdate=new OrbitRelease{Tag="v0.5.2-beta",Digest=new string('c',64)};
+                    surface.PerformClick();
+                    Require(activated==1,"The native Update button failed to invoke confirmation.");
+                }finally{host.Close();form.checkedVersion=OrbitVersionState.NotChecked;form.orbitUpdate=null;}
+            }
             form.checkOrbitUpdates=false;
             Require(form.VersionBadgeText()=="CHECKS OFF","Disabled checks were not explained.");
             form.checkOrbitUpdates=true;
@@ -860,6 +875,8 @@ partial class Orbit {
                         using(var canvas=new Bitmap(r.Width,r.Height))
                         using(var graphics=Graphics.FromImage(canvas)){
                             form.DrawVersionBadge(graphics,new Rectangle(Point.Empty,r.Size),false,false);
+                            Require(form.VersionBadgeDisplayText()==(actionable?"UPDATE":form.VersionBadgeText()),
+                                "A newer release was not labeled as an explicit Update action.");
                             Color expected=state==OrbitVersionState.Current?versionGreen:
                                 state==OrbitVersionState.Outdated?versionRed:form.dim;
                             var inline=new Rectangle(Point.Empty,r.Size);
@@ -869,7 +886,10 @@ partial class Orbit {
                                 "The rendered inline dot or unboxed background did not reflect release status.");
                             int labelWidth=TextRenderer.MeasureText(installedVersionLabel,form.VersionBadgeFont(VersionStatusVersionSize(r)),
                                 new Size(int.MaxValue,r.Height),TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;
-                            int statusWidth=TextRenderer.MeasureText(form.VersionBadgeText(),form.VersionBadgeFont(VersionStatusTextSize(r)),
+                            var pill=VersionUpdateActionArea(inline);
+                            Require(inline.Contains(pill)&&(canvas.GetPixel(pill.Left,pill.Top).ToArgb()==versionRed.ToArgb())==actionable,
+                                "The explicit Update button was missing or visible on a current build.");
+                            int statusWidth=TextRenderer.MeasureText(form.VersionBadgeDisplayText(),form.VersionBadgeFont(actionable?11:VersionStatusTextSize(r)),
                                 new Size(int.MaxValue,r.Height),TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;
                             Require(labelWidth<=VersionStatusVersionArea(inline).Width&&statusWidth<=VersionStatusTextArea(inline).Width,
                                 "Inline version or state text clipped at "+width+" ("+labelWidth+"/"+statusWidth+").");
