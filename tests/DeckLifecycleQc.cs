@@ -6,6 +6,8 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -54,6 +56,60 @@ partial class Orbit {
         var matches=owner.Controls.Find(name,true);
         QCRequire(matches.Length==1&&matches[0] is T,"Missing or duplicate named editor control "+name);
         return (T)matches[0];
+    }
+    // Targeted native ColorDialog controls owned by this same CI thread only.
+    // No SendKeys, global keyboard input, browser or external app interaction.
+    delegate bool QcWindowProbe(IntPtr hwnd,IntPtr arg);
+    [DllImport("kernel32.dll",EntryPoint="GetCurrentThreadId")] static extern uint QcGetCurrentThreadId();
+    [DllImport("user32.dll",EntryPoint="EnumThreadWindows")] static extern bool QcEnumThreadWindows(uint thread,QcWindowProbe probe,IntPtr arg);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="GetClassName")] static extern int QcGetClassName(IntPtr hwnd,StringBuilder name,int size);
+    [DllImport("user32.dll",EntryPoint="GetDlgItem")] static extern IntPtr QcGetDlgItem(IntPtr hwnd,int id);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,EntryPoint="SendMessage")] static extern IntPtr QcSendMessage(IntPtr hwnd,uint msg,IntPtr wParam,string text);
+    [DllImport("user32.dll",EntryPoint="PostMessage")] static extern bool QcPostMessage(IntPtr hwnd,uint msg,IntPtr wParam,IntPtr lParam);
+    static Color QcChooseColor(DeckButtonEditor editor,Panel preview){
+        var requested=Color.FromArgb(255,20,187,221);
+        bool selected=false;
+        using(var timer=new System.Windows.Forms.Timer{Interval=35}){
+            var watch=Stopwatch.StartNew();
+            timer.Tick+=(s,e)=>{
+                QcEnumThreadWindows(QcGetCurrentThreadId(),(window,arg)=>{
+                    var name=new StringBuilder(64);
+                    QcGetClassName(window,name,name.Capacity);
+                    if(name.ToString()!="#32770")return true;
+                    // RGB edit IDs belong to the standard Windows ColorDialog.
+                    int[] ids={706,707,708};
+                    var fields=ids.Select(id=>QcGetDlgItem(window,id)).ToArray();
+                    IntPtr ok=QcGetDlgItem(window,1);
+                    if(fields.All(p=>p!=IntPtr.Zero)&&ok!=IntPtr.Zero){
+                        int[] rgb={requested.R,requested.G,requested.B};
+                        for(int i=0;i<3;i++)QcSendMessage(fields[i],0x000C,IntPtr.Zero,rgb[i].ToString(System.Globalization.CultureInfo.InvariantCulture));
+                        selected=QcPostMessage(window,0x0111,new IntPtr(1),ok);
+                        return false;
+                    }
+                    // If a Windows build exposes different controls, cancel safely
+                    // and fail the test instead of leaving an unattended modal.
+                    IntPtr cancel=QcGetDlgItem(window,2);
+                    if(watch.ElapsedMilliseconds>2500&&cancel!=IntPtr.Zero){QcPostMessage(window,0x0111,new IntPtr(2),cancel);return false;}
+                    return true;
+                },IntPtr.Zero);
+            };
+            timer.Start();
+            try{QcControl<Button>(editor,"DeckTextColor").PerformClick();}
+            finally{timer.Stop();}
+        }
+        QCRequire(selected,"Native color picker did not select a color.");
+        PumpQc(100);
+        // The actual preview draws the title and second label in this color.
+        int matching=0;
+        using(var bitmap=new Bitmap(preview.Width,preview.Height)){
+            preview.DrawToBitmap(bitmap,new Rectangle(Point.Empty,bitmap.Size));
+            for(int y=0;y<bitmap.Height;y++)for(int x=0;x<bitmap.Width;x++){
+                Color pixel=bitmap.GetPixel(x,y);
+                if(Math.Abs(pixel.R-requested.R)<18&&Math.Abs(pixel.G-requested.G)<18&&Math.Abs(pixel.B-requested.B)<18)matching++;
+            }
+        }
+        QCRequire(matching>3,"Nondefault label color was not visible in the real preview.");
+        return requested;
     }
     static void QcRecord(DeckButtonEditor editor,Keys keys){
         QcControl<Button>(editor,"DeckRecordShortcut").PerformClick();
@@ -163,7 +219,9 @@ partial class Orbit {
                         QcControl<TextBox>(editor,"DeckSecondLabel").Text="TEST";
                         var preview=QcControl<Panel>(editor,"DeckLivePreview");
                         QCRequire(preview.Visible,"Live preview missing for "+choice.Title);
+                        Color? chosenColor=null;
                         if(choice.Id=="play"){
+                            chosenColor=QcChooseColor(editor,preview);
                             // Real drag/drop handler with a synthetic local GIF.
                             var dropped=new DataObject(DataFormats.FileDrop,new[]{image});
                             var drag=new DragEventArgs(dropped,0,0,0,DragDropEffects.Copy,DragDropEffects.Copy);
@@ -179,14 +237,16 @@ partial class Orbit {
                         QCRequire(editor.Result!=null&&owner.tiles[index].kind==choice.Kind&&owner.tiles[index].target==expected&&
                             owner.tiles[index].label=="QC "+choice.Id&&owner.tiles[index].alignment==TileAlignment.Center&&owner.tiles[index].subtitle=="TEST",
                             "Guided editor did not commit intended action/style: "+choice.Title+" / "+feedback.Text);
-                        if(choice.Id=="play")QCRequire(owner.tiles[index].icon==image&&!owner.tiles[index].animateGif&&owner.tiles[index].hideLabels,
-                            "Local GIF, still preference or icon-only setting failed to persist.");
+                        if(choice.Id=="play")QCRequire(owner.tiles[index].icon==image&&!owner.tiles[index].animateGif&&owner.tiles[index].hideLabels&&
+                            chosenColor.HasValue&&owner.tiles[index].textColor==chosenColor.Value.ToArgb(),
+                            "Local GIF, still preference, icon-only setting or selected font color failed to persist.");
                     }
                     var committed=owner.tiles[index].Encode();
                     using(var editor=new DeckButtonEditor(owner,owner.tiles[index],owner.profiles[owner.bank],index%DeckPageSize+1,
                         new Size(740,480),96,value=>owner.TryCommitEditorTile(index,value))){
                         editor.Show();Application.DoEvents();
                         QcControl<TextBox>(editor,"DeckLabel").Text="Canceled edit";
+                        if(choice.Id=="play")QcControl<Button>(editor,"DeckResetColor").PerformClick();
                         QcControl<Button>(editor,"DeckCancel").PerformClick();
                         QCRequire(editor.Result==null&&owner.tiles[index].Encode()==committed,"Cancel mutated "+choice.Title);
                     }
@@ -237,6 +297,10 @@ partial class Orbit {
                     }else if(choice.Group==WidgetsGroup){
                         QCRequire(owner.qcKeys.Count==0&&owner.qcStarts.Count==0&&owner.qcSpooner.Count==0,"Read-only widget executed an external action.");
                         var data=new Data{cpu=37,gpu=64,heat=59,ram=21,up=2,down=10,free=new double[]{100,200}};
+                        if(choice.Kind=="Live FPS"){
+                            owner.fpsText="N/A";QCRequire(owner.Value(choice.Kind,new Data())=="N/A","Missing FPS not represented as N/A.");
+                            owner.fpsText="51 FPS";QCRequire(owner.Value(choice.Kind,data)=="51 FPS","Available FPS does not render the supplied sample.");
+                        }
                         string reading=owner.Value(choice.Kind,data);
                         QCRequire(!string.IsNullOrWhiteSpace(reading),"Widget value unavailable despite test model.");
                         if(choice.Kind!="Clock"&&choice.Kind!="Live FPS"){
@@ -272,6 +336,26 @@ partial class Orbit {
                 QCRequire(owner.CommitDeckTileReplacement(copyTo,new Tile(),"Cleared for QC")&&owner.tiles[copyTo].kind==""&&
                     owner.UndoDeckTileEdit()&&owner.tiles[copyTo].Encode()==original,"Clear/undo lifecycle failed.");
                 Console.WriteLine("COPY / CUT / PASTE / CLEAR / UNDO on newly-created button: passed.");
+                var preset=new DeckButtonPreset{Name="QC custom label and color",Tile=CloneDeckTile(owner.tiles[media])};
+                QCRequire(owner.WriteButtonPresets(new[]{preset}),"Colored button preset was not saved.");
+                var savedPreset=owner.ReadButtonPresets().Single();
+                int presetIndex=copyTo+2;
+                QCRequire(savedPreset.Tile.Encode()==original&&owner.ApplyButtonPreset(presetIndex,savedPreset,false)&&
+                    owner.tiles[presetIndex].Encode()==original&&!Object.ReferenceEquals(owner.tiles[presetIndex],savedPreset.Tile),
+                    "Preset lost wording, color, icon or style or reused original instance.");
+                owner.bank=presetIndex/DeckPageSize;
+                using(var editor=new DeckButtonEditor(owner,owner.tiles[presetIndex],owner.profiles[owner.bank],presetIndex%DeckPageSize+1,
+                    new Size(1280,720),96,value=>owner.TryCommitEditorTile(presetIndex,value))){
+                    editor.Show();Application.DoEvents();
+                    QcControl<TextBox>(editor,"DeckLabel").Text="New wording";
+                    QcControl<Button>(editor,"DeckResetColor").PerformClick();
+                    QcControl<Button>(editor,"DeckSave").PerformClick();
+                    QCRequire(editor.Result!=null&&owner.tiles[presetIndex].label=="New wording"&&owner.tiles[presetIndex].textColor==null,
+                        "Editing an applied preset did not change wording and color.");
+                }
+                QCRequire(owner.UndoDeckTileEdit()&&owner.tiles[presetIndex].Encode()==original&&owner.ReadButtonPresets().Single().Tile.Encode()==original,
+                    "Undo or independent preset storage lost custom wording or font color.");
+                Console.WriteLine("CUSTOM WORDING / NATIVE COLOR PICKER / PREVIEW / PRESET / UNDO: passed.");
                 // Synthetic source data and real process fixtures are isolated;
                 // do not claim physical touch, OS media, website, actual game,
                 // or native common-dialog behavior from this smoke.
