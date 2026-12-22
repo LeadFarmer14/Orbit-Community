@@ -32,6 +32,7 @@ partial class Orbit {
         CheckFestiveTheme();
         CheckFestiveSettings();
         CheckSpoonerDetection();
+        CheckSpoonerTaskSwitch();
         using(var form=new Orbit()){
             form.FormBorderStyle=FormBorderStyle.None;
             form.ClientSize=new Size(1920,550);
@@ -543,6 +544,39 @@ partial class Orbit {
         var windows=new Data{gpuSource="GPU • WINDOWS",gpuModel="Do not use"};
         Require(GpuHeading(nvidia).Contains("Example GPU")&&GpuHeading(windows)=="GPU  /  WINDOWS",
             "GPU name did not stay scoped to the actual telemetry provider.");
+    }
+
+    static void CheckSpoonerTaskSwitch(){
+        Require(OwnsTaskSwitchPresentation(true,true,true),
+            "A Spooner view on Orbit's display should exclude Orbit from task switching.");
+        Require(!OwnsTaskSwitchPresentation(true,true,false)&&
+            !OwnsTaskSwitchPresentation(true,false,true)&&!OwnsTaskSwitchPresentation(false,true,true),
+            "A different display, companion close/hide, or minimized Orbit should restore task switching.");
+        Require(!ShouldFinishPresentation(true,true,false)&&!ShouldFinishPresentation(true,false,true)&&
+            !ShouldFinishPresentation(false,true,true)&&ShouldFinishPresentation(true,true,true),
+            "Unrelated foreground changes must not return to Deck; deliberate Orbit activation should.");
+        const int appWindow=0x40000,toolWindow=0x80,unrelated=0x20000,topMost=8;
+        Require(TaskSwitchPresentation.SwitchStyle(appWindow|unrelated,true,0)==(toolWindow|unrelated)&&
+            TaskSwitchPresentation.SwitchStyle(toolWindow|unrelated|topMost,false,appWindow)==
+            (appWindow|unrelated|topMost),"Spooner presentation changed unrelated extended window styles.");
+        using(var owner=new Form()){
+            owner.Bounds=new Rectangle(57,92,640,260);
+            var beforeBounds=owner.Bounds;
+            var handle=owner.Handle;
+            var beforeStyle=TaskSwitchPresentation.ReadStyle(handle);
+            var scope=new TaskSwitchPresentation(owner);
+            scope.SetPresented(true);
+            Require(owner.Handle==handle&&owner.Bounds==beforeBounds&&!owner.Visible&&owner.ShowInTaskbar&&
+                TaskSwitchPresentation.ReadStyle(handle)==TaskSwitchPresentation.SwitchStyle(beforeStyle,true,0),
+                "The window was recreated, moved, activated, or not excluded from the switcher.");
+            // A covered companion / unrelated foreground app is still in the
+            // same presentation; repeating sync must not change the saved style.
+            scope.SetPresented(OwnsTaskSwitchPresentation(true,true,true));
+            scope.SetPresented(false); // Return, dismiss, hidden companion, or exit.
+            scope.SetPresented(false);
+            Require(owner.Handle==handle&&owner.Bounds==beforeBounds&&TaskSwitchPresentation.ReadStyle(handle)==beforeStyle,
+                "Leaving Spooner did not restore the original main window task-switcher state.");
+        }
     }
 
     static void CheckSpoonerDetection(){
