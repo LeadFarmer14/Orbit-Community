@@ -8,7 +8,7 @@ using System.Diagnostics;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Orbit Community")]
-[assembly: AssemblyVersion("0.6.0.0")]
+[assembly: AssemblyVersion("0.6.1.0")]
 
 partial class Orbit {
     volatile string[] drives = FixedDrives().Take(2).ToArray();

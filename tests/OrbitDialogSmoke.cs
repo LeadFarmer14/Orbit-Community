@@ -9,10 +9,11 @@ partial class Orbit {
         using(var owner=new Form{Text="Synthetic ORBIT owner",StartPosition=FormStartPosition.CenterScreen,Size=new Size(760,480)}){
             owner.Show();
             try{
-                foreach(var choice in new[]{MessageBoxButtons.YesNo,MessageBoxButtons.OKCancel,MessageBoxButtons.OK}){
-                    DialogResult safe=choice==MessageBoxButtons.YesNo?DialogResult.No:choice==MessageBoxButtons.OKCancel?DialogResult.Cancel:DialogResult.OK;
-                    foreach(string input in new[]{"Enter","Escape","Click","Close","Branded close"}){
-                        DialogResult expected=input=="Click"&&choice==MessageBoxButtons.YesNo?DialogResult.Yes:
+                foreach(var choice in new[]{MessageBoxButtons.YesNo,MessageBoxButtons.YesNoCancel,MessageBoxButtons.OKCancel,MessageBoxButtons.OK}){
+                    DialogResult safe=choice==MessageBoxButtons.YesNo?DialogResult.No:choice==MessageBoxButtons.OK?DialogResult.OK:DialogResult.Cancel;
+                    foreach(string input in new[]{"Enter","Escape","Click","Close","Branded close"}.Concat(choice==MessageBoxButtons.YesNoCancel?new[]{"No","Cancel"}:new string[0])){
+                        DialogResult expected=input=="No"?DialogResult.No:input=="Cancel"?DialogResult.Cancel:
+                            input=="Click"&&(choice==MessageBoxButtons.YesNo||choice==MessageBoxButtons.YesNoCancel)?DialogResult.Yes:
                             input=="Click"&&choice==MessageBoxButtons.OKCancel?DialogResult.OK:safe;
                         bool saw=false;Exception failure=null;
                         using(var timer=new System.Windows.Forms.Timer{Interval=40}){
@@ -30,6 +31,10 @@ partial class Orbit {
                                     Require(d.MessageText.Contains("Example only")&&d.Controls.Find(OrbitDialog.BodyName,true).Length==1,
                                         "Branded dialog lost its original message.");
                                     Require(Screen.FromControl(owner).WorkingArea.Contains(d.Bounds),"Dialog is not contained on the owner's display.");
+                                    if(choice==MessageBoxButtons.YesNoCancel){
+                                        Require(new[]{DialogResult.Yes,DialogResult.No,DialogResult.Cancel}.All(r=>d.Controls.Find("OrbitDialog"+r,true).Length==1),
+                                            "Three-choice prompt lost a distinct action.");
+                                    }
                                     var b=(Button)d.Controls.Find("OrbitDialog"+expected,true).Single();
                                     Require(b.AccessibilityObject.Role==AccessibleRole.PushButton&&b.AccessibilityObject.Name==b.Text,
                                         "Branded action is not a real accessible button.");
@@ -37,7 +42,7 @@ partial class Orbit {
                                     Require(d.FormBorderStyle==FormBorderStyle.None&&close.Text=="×"&&close.AccessibilityObject.Name=="Close dialog"&&close.AccessibilityObject.Role==AccessibleRole.PushButton,
                                         "Custom close did not expose a genuine accessible action.");
                                     if(input=="Branded close")close.PerformClick();
-                                    else if(input=="Click")b.PerformClick();
+                                    else if(input=="Click"||input=="No"||input=="Cancel")b.PerformClick();
                                     else if(input=="Close")d.Close();
                                     else{
                                         var key=Message.Create(defaultButton.Handle,0x0100,new IntPtr((int)(input=="Enter"?Keys.Enter:Keys.Escape)),IntPtr.Zero);
@@ -55,12 +60,17 @@ partial class Orbit {
                     }
                 }
                 // Synthetic compact working area with non-zero/negative display origins.
-                foreach(float dpi in new[]{96f,144f})using(var d=new OrbitDialog(new string('A',90)+"\n\n"+String.Join("\n",Enumerable.Repeat("An example warning with a deliberately long explanation.",30)),
-                    "Could not save Deck changes",MessageBoxButtons.OK,MessageBoxIcon.Warning,Color.Goldenrod)){
+                foreach(float dpi in new[]{96f,144f})foreach(var compactChoice in new[]{MessageBoxButtons.OK,MessageBoxButtons.YesNoCancel})using(var d=new OrbitDialog(new string('A',90)+"\n\n"+String.Join("\n",Enumerable.Repeat("An example warning with a deliberately long explanation.",30)),
+                    "Could not save Deck changes",compactChoice,MessageBoxIcon.Warning,Color.Goldenrod)){
                     var work=new Rectangle(-740,50,740,480);
                     d.FitDialog(work,work,dpi);
                     Require(work.Contains(d.Bounds),"Compact branded dialog extended past its display.");
                     var b=(Button)d.AcceptButton;
+                    var allButtons=new[]{DialogResult.Yes,DialogResult.No,DialogResult.Cancel,DialogResult.OK}
+                        .SelectMany(result=>d.Controls.Find("OrbitDialog"+result,true).OfType<Button>()).ToArray();
+                    var actionBounds=allButtons.Select(button=>new Rectangle(button.Parent.Left+button.Left,button.Parent.Top+button.Top,button.Width,button.Height)).ToArray();
+                    Require(actionBounds.All(r=>d.ClientRectangle.Contains(r))&&!actionBounds.SelectMany((r,i)=>actionBounds.Skip(i+1).Select(other=>r.IntersectsWith(other))).Any(x=>x),
+                        "Compact branded dialog actions overlap or clip.");
                     var close=(Button)d.Controls.Find(OrbitChrome.CloseName,true).Single();
                     Require(d.ClientRectangle.Contains(new Rectangle(close.Parent.Left+close.Left,close.Parent.Top+close.Top,close.Width,close.Height)),
                         "Compact branded close clipped.");

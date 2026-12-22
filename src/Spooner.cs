@@ -223,10 +223,30 @@ partial class Orbit {
         }catch(Win32Exception){return false;}catch(InvalidOperationException){return false;}
     }
 
+    sealed class SpoonerNavigationActions {
+        internal Func<bool> UseRunning;
+        internal Func<IEnumerable<string>> FindCopies;
+        internal Func<string,string> Browse;
+        internal Action<string> Launch;
+        internal Action Download;
+    }
+    // Smoke tests replace only side effects; the actual native prompt and header
+    // pointer/navigation path are exercised without launching another program.
+    SpoonerNavigationActions spoonerNavigationOverride;
+
+    void OpenSpoonerSelection(string path){
+        string failure;
+        if(!TryLaunchSpooner(path,out failure))RecoverSpoonerLaunch(failure);
+    }
+
     void OpenSpoonerCompanion() {
+        var actions=spoonerNavigationOverride??new SpoonerNavigationActions{
+            UseRunning=()=>TryUseRunningSpooner(null),FindCopies=FindSpooner,
+            Browse=BrowseSpoonerCopy,Launch=OpenSpoonerSelection,Download=OpenSpoonerDownload
+        };
         try {
-            if(TryUseRunningSpooner(null))return;
-            var candidates=FindSpooner().Concat(tiles.Where(t=>t.kind==SpoonerAction).Select(t=>t.target))
+            if(actions.UseRunning())return;
+            var candidates=actions.FindCopies().Concat(tiles.Where(t=>t.kind==SpoonerAction).Select(t=>t.target))
                 .Select(ValidSpoonerPath).Where(p=>p!=null).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var preferred=PreferredSpoonerCopy(candidates);
             if(preferred!=null) {
@@ -234,20 +254,16 @@ partial class Orbit {
                 string edition=version==null?"":" (version "+version.ToString(3)+")";
                 var decision=OrbitDialog.Show(this,"Open this detected Spooner Systems copy"+edition+"? Only open it if you recognize it as the official package.\n\n"+preferred+
                     "\n\nChoose No to browse for a different copy.",SpoonerAction,MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
-                if(decision==DialogResult.Cancel)return;
-                if(decision==DialogResult.Yes) {
-                    string failure;
-                    if(!TryLaunchSpooner(preferred,out failure))RecoverSpoonerLaunch(failure);
-                    return;
-                }
+                if(decision==DialogResult.Yes){actions.Launch(preferred);return;}
+                // Only an explicit No may browse. Cancel, close, Escape/Enter
+                // on the safe default and any unexpected result take no action.
+                if(decision!=DialogResult.No)return;
             }
-            var path=BrowseSpoonerCopy("Select the official SpoonerSystems.exe");
-            if(path!=null) {
-                string failure;
-                if(!TryLaunchSpooner(path,out failure))RecoverSpoonerLaunch(failure);
-            } else if(candidates.Length==0&&OrbitDialog.Show(this,
+            var path=actions.Browse("Select the official SpoonerSystems.exe");
+            if(path!=null)actions.Launch(path);
+            else if(candidates.Length==0&&OrbitDialog.Show(this,
                 "No Spooner Systems copy was selected. Open CitizenSpooner's official download page?",
-                SpoonerAction,MessageBoxButtons.YesNo,MessageBoxIcon.Information)==DialogResult.Yes)OpenSpoonerDownload();
+                SpoonerAction,MessageBoxButtons.YesNo,MessageBoxIcon.Information)==DialogResult.Yes)actions.Download();
         } catch(Win32Exception) {
             RecoverSpoonerLaunch("Spooner Systems could not be opened.");
         }
