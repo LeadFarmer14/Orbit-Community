@@ -45,7 +45,7 @@ partial class Orbit {
         return index<tiles.Length?index:-1;
     }
     static bool SameDeckTile(Tile a,Tile b){return a.Encode()==b.Encode();}
-    bool CommitDeckTileChanges(Tile[] revised,string status,bool recordUndo=true){
+    bool CommitDeckTileChanges(Tile[] revised,string status,bool recordUndo=true,Action<string> reportError=null){
         if(revised==null||revised.Length!=tiles.Length)return false;
         EnsureDeckPageIds();
         var changes=new List<DeckTileChange>();
@@ -63,7 +63,8 @@ partial class Orbit {
             tiles=previous;
             // Avoid showing target paths in the error; they remain local.
             string message="Your original buttons are unchanged. Try freeing disk space or checking folder access, then try again.";
-            if(deckTileSaveError!=null)deckTileSaveError(message);
+            if(reportError!=null)reportError(message);
+            else if(deckTileSaveError!=null)deckTileSaveError(message);
             else MessageBox.Show(this,message,"Could not save Deck changes",MessageBoxButtons.OK,MessageBoxIcon.Warning);
             return false;
         }
@@ -76,11 +77,11 @@ partial class Orbit {
         Notify(status);
         return true;
     }
-    bool CommitDeckTileReplacement(int index,Tile replacement,string status){
+    bool CommitDeckTileReplacement(int index,Tile replacement,string status,Action<string> reportError=null){
         if(index<0||index>=tiles.Length)return false;
         var revised=(Tile[])tiles.Clone();
         revised[index]=CloneDeckTile(replacement);
-        return CommitDeckTileChanges(revised,status);
+        return CommitDeckTileChanges(revised,status,true,reportError);
     }
     void ClearDeckTileSessionHistory(){
         deckTileUndo.Clear();deckTileTransfer=null;
