@@ -131,6 +131,9 @@ partial class Orbit {
             foreach(var file in files){Directory.CreateDirectory(Path.GetDirectoryName(file));File.WriteAllBytes(file,new byte[0]);}
             Require(PreferredSpoonerCopy(new[]{files[0],files[1]})==files[1],"Detection chose a stale Spooner package.");
             Require(PreferredSpoonerCopy(files)==null,"Tied newest Spooner packages should require a user choice.");
+            var package=Directory.GetParent(Path.GetDirectoryName(files[0])).FullName;
+            File.WriteAllText(Path.Combine(package,"VERSION"),"0.1.76");
+            Require(PreferredSpoonerCopy(files)==files[0],"Installed package VERSION did not override the older folder name.");
         }finally{if(Directory.Exists(temp))Directory.Delete(temp,true);}
     }
 

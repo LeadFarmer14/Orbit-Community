@@ -37,7 +37,7 @@ partial class Orbit {
     // Native event subscriptions only while a companion session is tracked.
     // No injection, monitor thread, or interval timer.
     sealed class SpoonerReturnWindow : Form {
-        const uint ForegroundEvent=3, LocationEvent=0x800B, MoveEndEvent=0x000B;
+        const uint ForegroundEvent=3, LocationEvent=0x800B, MoveEndEvent=0x000B, ShowEvent=0x8002, HideEvent=0x8003;
         const int ExNoActivate=0x08000000, WmMouseActivate=0x0021, MaNoActivate=3;
         readonly Orbit orbit;
         readonly int companionPid;
@@ -46,8 +46,11 @@ partial class Orbit {
         readonly Font buttonFont;
         readonly WinEventProc callback;
         readonly Stopwatch sessionAge=Stopwatch.StartNew();
+        readonly Timer startupTimer;
+        readonly IntPtr launchForeground;
         Process companion;
-        IntPtr foregroundHook,locationHook,moveEndHook,trackedWindow;
+        IntPtr foregroundHook,locationHook,moveEndHook,visibilityHook,trackedWindow;
+        bool permitPassive=true;
         bool hadWindow,closingControl;
 
         public SpoonerReturnWindow(Orbit owner,Process started,bool reportLaunchFailure) {
@@ -56,6 +59,12 @@ partial class Orbit {
             companionPid=started.Id;
             this.reportLaunchFailure=reportLaunchFailure;
             callback=OnWindowEvent;
+            launchForeground=GetForegroundWindow();
+            startupTimer=new Timer{Interval=100};
+            startupTimer.Tick+=(s,e)=>{
+                SyncForeground();
+                if(trackedWindow!=IntPtr.Zero||sessionAge.ElapsedMilliseconds>=8000)startupTimer.Stop();
+            };
             Owner=owner;
             Text="Orbit Community companion controls";
             AccessibleName=Text;
@@ -81,6 +90,11 @@ partial class Orbit {
             back.FlatAppearance.BorderSize=0;
             back.Click+=(s,e)=>{
                 if(orbit.IsDisposed)return;
+                permitPassive=false;
+                startupTimer.Stop();
+                var companionWindow=trackedWindow;
+                Hide();
+                if(companionWindow!=IntPtr.Zero)ShowWindowAsync(companionWindow,6);
                 if(!orbit.Visible)orbit.Show();
                 if(orbit.WindowState==FormWindowState.Minimized)orbit.WindowState=FormWindowState.Normal;
                 orbit.Activate();
@@ -117,18 +131,26 @@ partial class Orbit {
             foregroundHook=SetWinEventHook(ForegroundEvent,ForegroundEvent,IntPtr.Zero,callback,0,0,0);
             locationHook=SetWinEventHook(LocationEvent,LocationEvent,IntPtr.Zero,callback,(uint)companionPid,0,0);
             moveEndHook=SetWinEventHook(MoveEndEvent,MoveEndEvent,IntPtr.Zero,callback,(uint)companionPid,0,0);
+            visibilityHook=SetWinEventHook(ShowEvent,HideEvent,IntPtr.Zero,callback,(uint)companionPid,0,0);
             if(foregroundHook==IntPtr.Zero)return false;
             companion.EnableRaisingEvents=true;
             companion.Exited+=OnCompanionExit;
             if(companion.HasExited)OnCompanionExit(companion,EventArgs.Empty);
-            else SyncForeground();
+            else {SyncForeground();if(trackedWindow==IntPtr.Zero)startupTimer.Start();}
             return true;
         }
 
         void OnWindowEvent(IntPtr hook,uint kind,IntPtr hwnd,int objectId,int childId,uint threadId,uint time) {
             if(closingControl||IsDisposed)return;
             try {
-                if(kind==ForegroundEvent || (hwnd!=IntPtr.Zero && hwnd==trackedWindow && objectId==0 && childId==0))
+                if(kind==ForegroundEvent){
+                    uint pid;
+                    GetWindowThreadProcessId(hwnd,out pid);
+                    if(pid==(uint)companionPid)permitPassive=true;
+                    else if(hwnd!=launchForeground||hadWindow)permitPassive=false;
+                    SyncForeground();
+                }else if(hwnd!=IntPtr.Zero&&objectId==0&&childId==0&&
+                    (hwnd==trackedWindow||kind==ShowEvent||trackedWindow==IntPtr.Zero))
                     SyncForeground();
             } catch(Win32Exception) { Hide(); }
               catch(InvalidOperationException) { }
@@ -139,17 +161,32 @@ partial class Orbit {
             IntPtr hwnd=GetForegroundWindow();
             uint pid;
             GetWindowThreadProcessId(hwnd,out pid);
-            if(hwnd==IntPtr.Zero||pid!=(uint)companionPid||IsIconic(hwnd)||!IsWindowVisible(hwnd)){
-                trackedWindow=IntPtr.Zero;
-                if(Visible)Hide();
-                return;
+
+            var candidate=pid==(uint)companionPid&&IsMainSize(hwnd,false)?hwnd:
+                IsMainSize(trackedWindow,false)?trackedWindow:FindCompanionWindow(companionPid,false);
+            trackedWindow=candidate;
+            if(candidate!=IntPtr.Zero)hadWindow=true;
+            if(candidate==IntPtr.Zero){if(Visible)Hide();return;}
+            if(pid!=(uint)companionPid){
+                // A nonactivating companion leaves the previously active window
+                // in the foreground. Allow the explicit launch's tool window only
+                // while it visibly sits above Orbit and covers its display.
+                if(!permitPassive||hwnd!=launchForeground||!IsNonActivating(candidate)||
+                    !orbit.Visible||orbit.WindowState==FormWindowState.Minimized||
+                    !AboveOrbit(candidate,orbit.Handle)){
+                    if(Visible)Hide();
+                    return;
+                }
+                NativeRect covered;
+                if(!Frame(candidate,out covered)||!covered.ToRectangle().IntersectsWith(orbit.Bounds)||
+                    Screen.FromHandle(candidate).DeviceName!=Screen.FromControl(orbit).DeviceName){
+                    if(Visible)Hide();
+                    return;
+                }
             }
-            hadWindow=true;
-            trackedWindow=hwnd;
             NativeRect rect;
-            if(DwmGetWindowAttribute(hwnd,9,out rect,Marshal.SizeOf(typeof(NativeRect)))!=0 &&
-                !GetWindowRect(hwnd,out rect)){if(Visible)Hide();return;}
-            var bounds=Rectangle.Intersect(rect.ToRectangle(),Screen.FromHandle(hwnd).Bounds);
+            if(!Frame(candidate,out rect)){if(Visible)Hide();return;}
+            var bounds=Rectangle.Intersect(rect.ToRectangle(),Screen.FromHandle(candidate).Bounds);
             if(bounds.Width<=0||bounds.Height<=0){if(Visible)Hide();return;}
             var next=SpoonerReturnBounds(bounds,preferred);
             if(next!=Bounds)Bounds=next;
@@ -177,6 +214,8 @@ partial class Orbit {
                 if(foregroundHook!=IntPtr.Zero)UnhookWinEvent(foregroundHook);
                 if(locationHook!=IntPtr.Zero)UnhookWinEvent(locationHook);
                 if(moveEndHook!=IntPtr.Zero)UnhookWinEvent(moveEndHook);
+                if(visibilityHook!=IntPtr.Zero)UnhookWinEvent(visibilityHook);
+                startupTimer.Dispose();
                 if(companion!=null){
                     companion.Exited-=OnCompanionExit;
                     companion.Dispose();
@@ -190,10 +229,64 @@ partial class Orbit {
         }
 
         public static IntPtr ForegroundWindow(){return GetForegroundWindow();}
+
         public static void ActivateCompanion(IntPtr window) {
-            if(IsIconic(window))ShowWindowAsync(window,9);
-            SetForegroundWindow(window);
+            bool passive=IsNonActivating(window);
+            if(IsIconic(window))ShowWindowAsync(window,passive?4:9);
+            if(passive)SetWindowPos(window,IntPtr.Zero,0,0,0,0,0x0013);
+            else SetForegroundWindow(window);
         }
+        static bool Frame(IntPtr hwnd,out NativeRect rect){
+            rect=new NativeRect();
+            return hwnd!=IntPtr.Zero&&(DwmGetWindowAttribute(hwnd,9,out rect,Marshal.SizeOf(typeof(NativeRect)))==0||
+                GetWindowRect(hwnd,out rect));
+        }
+        static bool IsNonActivating(IntPtr hwnd){return (GetWindowLong(hwnd,-20)&ExNoActivate)!=0;}
+        static bool AboveOrbit(IntPtr target,IntPtr owner){
+            bool seen=false;
+            EnumWindows((h,p)=>{if(h==owner)return false;if(h!=target)return true;seen=true;return false;},IntPtr.Zero);
+            return seen;
+        }
+        static bool IsMainSize(IntPtr hwnd,bool allowMinimized){
+            if(hwnd==IntPtr.Zero||!IsWindowVisible(hwnd)||(!allowMinimized&&IsIconic(hwnd)))return false;
+            var rect=WindowCandidateBounds(hwnd);
+            int cloaked;
+            if(!IsIconic(hwnd)&&DwmGetWindowAttribute(hwnd,14,out cloaked,sizeof(int))==0&&cloaked!=0)return false;
+            return rect.Width>=360&&rect.Height>=180;
+        }
+        static Rectangle WindowCandidateBounds(IntPtr hwnd){
+            if(IsIconic(hwnd)){
+                var placement=new WindowPlacement{Length=Marshal.SizeOf(typeof(WindowPlacement))};
+                if(GetWindowPlacement(hwnd,ref placement))return placement.Normal.ToRectangle();
+            }
+            NativeRect rect;
+            return Frame(hwnd,out rect)?rect.ToRectangle():Rectangle.Empty;
+        }
+        public static IntPtr FindCompanionWindow(int processId,bool allowMinimized){
+            IntPtr best=IntPtr.Zero;long bestScore=0;
+            EnumWindows((window,p)=>{
+                uint pid;GetWindowThreadProcessId(window,out pid);
+                if(pid!=(uint)processId||!IsMainSize(window,allowMinimized))return true;
+                var frame=WindowCandidateBounds(window);
+                long score=(long)frame.Width*frame.Height;
+                if(!IsIconic(window))score+=1L<<40;
+                if(score>bestScore){best=window;bestScore=score;}
+                return true;
+            },IntPtr.Zero);
+            return best;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct WindowPlacement {
+            public int Length,Flags,ShowCommand;
+            public Point Minimum,Maximum;
+            public NativeRect Normal;
+        }
+        delegate bool EnumWindowProc(IntPtr hwnd,IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowProc proc,IntPtr param);
+        [DllImport("user32.dll",EntryPoint="GetWindowLongW")] static extern int GetWindowLong(IntPtr hwnd,int index);
+        [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr hwnd,ref WindowPlacement placement);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int width,int height,uint flags);
+        [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd,int attribute,out int value,int bytes);
 
         [StructLayout(LayoutKind.Sequential)]
         struct NativeRect {
