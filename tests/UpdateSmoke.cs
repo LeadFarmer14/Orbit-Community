@@ -49,7 +49,7 @@ partial class Orbit {
             SmokeRelease("v0.2.2-beta.3",true),
             SmokeRelease("v0.2.0",false)
         };
-        var badUrl=SmokeRelease("v0.3.1-beta.1",true);
+        var badUrl=SmokeRelease("v0.4.0-beta.1",true);
         badUrl.Assets[0].Url="https://www.example.com/"+OrbitZip;
         var draft=SmokeRelease("v0.3.2-beta.1",true);draft.Draft=true;
         var notUploaded=SmokeRelease("v0.3.5-beta.1",true);notUploaded.Assets[0].State="new";
@@ -69,14 +69,14 @@ partial class Orbit {
         var transition=ParseOrbitRelease(SmokeRelease("v0.3.0-beta.1",true),previousPublic);
         RequireUpdateSmoke(transition!=null&&transition.Digest!=null&&transition.Build.Version.Equals(new Version(0,3,0,0)),
             "The beta.5 transition release must remain compatible.");
-        var nextBare=ParseOrbitRelease(SmokeRelease("v0.3.1-beta",true),ReadOrbitBuild("v0.3.0-beta.1"));
+        var nextBare=ParseOrbitRelease(SmokeRelease("v0.4.0-beta",true),ReadOrbitBuild("v0.3.0-beta.1"));
         RequireUpdateSmoke(nextBare!=null&&nextBare.Build.Beta==1&&nextBare.Build.BareBeta&&nextBare.Build.ChannelSuffix=="-beta",
             "A subsequent unnumbered beta must be discoverable.");
-        RequireUpdateSmoke(ParseOrbitRelease(SmokeRelease("v0.3.1-beta",true),ReadOrbitBuild("v0.3.0"))==null,
+        RequireUpdateSmoke(ParseOrbitRelease(SmokeRelease("v0.4.0-beta",true),ReadOrbitBuild("v0.3.0"))==null,
             "Stable received an unnumbered beta.");
-        RequireUpdateSmoke(ReadOrbitBuild("v0.3.1-beta").CompareTo(ReadOrbitBuild("v0.3.1-beta.1"))==0&&
-            ReadOrbitBuild("v0.3.1-beta").CompareTo(ReadOrbitBuild("v0.3.1-beta.2"))<0&&
-            ReadOrbitBuild("v0.3.1-beta").CompareTo(ReadOrbitBuild("v0.3.1"))<0,
+        RequireUpdateSmoke(ReadOrbitBuild("v0.4.0-beta").CompareTo(ReadOrbitBuild("v0.4.0-beta.1"))==0&&
+            ReadOrbitBuild("v0.4.0-beta").CompareTo(ReadOrbitBuild("v0.4.0-beta.2"))<0&&
+            ReadOrbitBuild("v0.4.0-beta").CompareTo(ReadOrbitBuild("v0.4.0"))<0,
             "Bare beta, numbered beta, and stable ordering disagreed.");
         string binary=Path.GetFullPath(args.Length>0?args[0]:@"dist\Orbit.exe");
         RequireUpdateSmoke(OrbitExecutableMatches(binary,installedOrbitBuild),"Built Orbit executable does not carry its expected assembly and release metadata.");
