@@ -125,7 +125,7 @@ partial class Orbit {
             while(at<data.Length){int n=stream.Read(data,at,data.Length-at);if(n==0)throw new EndOfStreamException();at+=n;}
             if(stream.ReadByte()!=-1)throw new InvalidDataException("Backup changed while being read.");
             string body=deckBackupUtf8.GetString(data);
-            if(body.StartsWith("\uFEFF"))body=body.Substring(1);
+            if(body.StartsWith("\uFEFF",StringComparison.Ordinal))body=body.Substring(1);
             using(var reader=new StringReader(body)){
                 var rows=new List<string>();string row;
                 while((row=reader.ReadLine())!=null){
