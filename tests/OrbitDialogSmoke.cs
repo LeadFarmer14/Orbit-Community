@@ -78,6 +78,9 @@ partial class Orbit {
                                 warning?MessageBoxIcon.Warning:MessageBoxIcon.Question);
                             timer.Stop();
                         }
+                        string path=Path.Combine(output,warning?"branded-dialog-warning.png":"branded-dialog-confirmation.png");
+                        Require(File.Exists(path),"Actual branded dialog preview was not captured.");
+                        using(var image=Image.FromFile(path))Require(image.Width>200&&image.Height>100,"Branded dialog screenshot is unexpectedly small.");
                     }
                 }
             }finally{owner.Close();}
