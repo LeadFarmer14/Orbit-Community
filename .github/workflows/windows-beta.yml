@@ -79,6 +79,31 @@ jobs:
           gh release create "$tag" Orbit-Community-win-x64.zip previews/dashboard.png previews/deck.png \
             --target "$GITHUB_SHA" --title "Orbit Community $tag" --prerelease --latest=false --notes-file RELEASE-BETA.md
           echo "published=true" >> "$GITHUB_OUTPUT"
+      - name: Point previous beta pages to the new download
+        if: steps.release.outputs.published == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          latest="$(gh release view "$BETA_TAG" --json url --jq .url)"
+          for previous in v0.2.0-beta.1 v0.2.1-beta.1 v0.2.1-beta.2 v0.2.1-beta.3 v0.2.1-beta.4 v0.2.1-beta.5; do
+            [[ "$previous" != "$BETA_TAG" ]] || continue
+            notes="$(mktemp)"
+            gh release view "$previous" --json body --jq .body > "$notes"
+            python3 - "$notes" "$BETA_TAG" "$latest" <<'PY'
+          import pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          tag, url = sys.argv[2:]
+          marker = "<!-- orbit-superseded-beta -->"
+          content = path.read_text(encoding="utf-8")
+          if content.startswith(marker + "\n\n"):
+              pieces = content.split("\n\n", 2)
+              if len(pieces) == 3:
+                  content = pieces[2]
+          path.write_text(f"{marker}\n\n**A newer beta is available: [{tag}]({url}).** This older ZIP remains archived.\n\n{content}", encoding="utf-8")
+          PY
+            gh release edit "$previous" --notes-file "$notes"
+            rm -f "$notes"
+          done
 
   verify-live-update:
     if: ${{ always() && needs.windows.result == 'success' && (needs.publish-beta.outputs.published == 'true' || (github.event_name == 'pull_request' && contains(github.event.pull_request.title, '[live updater]'))) }}
