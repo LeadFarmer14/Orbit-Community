@@ -8,7 +8,7 @@ using System.Diagnostics;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Orbit Community")]
-[assembly: AssemblyVersion("0.5.2.0")]
+[assembly: AssemblyVersion("0.6.0.0")]
 
 partial class Orbit {
     volatile string[] drives = FixedDrives().Take(2).ToArray();
@@ -65,17 +65,20 @@ partial class Orbit {
                     if(lines.Length>=9)checkOrbitUpdates=lines[8]!="False";
                 }
             }
-        } catch(Exception ex){MessageBox.Show(ex.Message,"Preferences unavailable");}
+        } catch(Exception ex){OrbitDialog.Show(ex.Message,"Preferences unavailable");}
         ApplyOrbitPalette();
         LoadSources();
         LoadFpsSettings();
         InitDeck();
+        RestoreDeckSelection();
         InitializeOrbitHotkeys();
         InitializeVersionBadge();
+        InitializeDeckAccessibility();
         InitializeFullscreenShell();
         KeyDown+=(s,e)=>{
             if(e.KeyCode==Keys.F11)ToggleFull();
             if(e.KeyCode==Keys.Escape){
+                ClearDeckKeyboardFocus();
                 if(tilePointer){CancelDrag();return;}
                 if(editing)editing=false;
                 else if(deck)deck=false;
@@ -189,6 +192,13 @@ partial class Orbit {
         LayoutVersionBadge();
     }
 
+    internal Color DialogAccent {get{return gold;}}
+    internal DialogResult ShowOwnedOrbitPrompt(Func<DialogResult> show){
+        if(!runtimeStarted||orbitModalDepth!=0)return show();
+        DialogResult result=DialogResult.None;
+        RunOrbitDialog(()=>{result=show();});
+        return result;
+    }
     void RunOrbitDialog(Action show){
         orbitModalDepth++;
         RefreshWork();
@@ -197,7 +207,7 @@ partial class Orbit {
 
     void Settings(){
         using(var dialog=new Form{Text="Orbit preferences",BackColor=panel,ForeColor=ink,
-            ClientSize=new Size(550,390),StartPosition=FormStartPosition.CenterParent,
+            ClientSize=new Size(550,434),StartPosition=FormStartPosition.CenterParent,
             AutoScroll=true,MinimizeBox=false,MaximizeBox=false,Font=new Font("Segoe UI",11)}){
             var controls=dialog.Controls;
             var display=new ComboBox{Left=193,Top=34,Width=330,DropDownStyle=ComboBoxStyle.DropDownList};
@@ -233,13 +243,17 @@ partial class Orbit {
             var hotkeys=new Button{Left=20,Top=282,Width=505,Height=34,Text="Hotkeys…",BackColor=line};
             hotkeys.Click+=(s,e)=>ConfigureOrbitHotkeys(dialog);
             controls.Add(hotkeys);
-            var sources=new Button{Left=20,Top=330,Width=150,Height=44,Text="Data sources",BackColor=line};
+            var backup=new Button{Left=20,Top=322,Width=505,Height=34,Text="Deck backup and recovery…",BackColor=line};
+            backup.Click+=(s,e)=>ConfigureDeckBackups(dialog);
+            controls.Add(backup);
+            var sources=new Button{Left=20,Top=374,Width=150,Height=44,Text="Data sources",BackColor=line};
             sources.Click+=(s,e)=>Sources(dialog);
             controls.Add(sources);
-            var ok=new Button{Left=365,Top=330,Width=160,Height=44,Text="Apply",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
-            var cancel=new Button{Left=185,Top=330,Width=160,Height=44,Text="Cancel",BackColor=line,DialogResult=DialogResult.Cancel};
+            var ok=new Button{Left=365,Top=374,Width=160,Height=44,Text="Apply",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
+            var cancel=new Button{Left=185,Top=374,Width=160,Height=44,Text="Cancel",BackColor=line,DialogResult=DialogResult.Cancel};
             controls.AddRange(new Control[]{ok,cancel});dialog.CancelButton=cancel;
             dialog.Height=Math.Min(dialog.Height,Screen.FromControl(this).WorkingArea.Height);
+            OrbitChrome.Apply(dialog,this,BackColor,ink,gold);
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
             routerPing=ping.Checked;interval=slow.Checked?2000:1000;theme=color.SelectedIndex;ApplyOrbitPalette();
             if(checkOrbitUpdates!=updates.Checked){
@@ -252,7 +266,7 @@ partial class Orbit {
             try{
                 Directory.CreateDirectory(Path.GetDirectoryName(settingsFile));
                 File.WriteAllLines(settingsFile,legacyProfiles.Concat(new[]{theme.ToString(),routerPing.ToString(),interval.ToString(),screens[display.SelectedIndex].DeviceName,fill.Checked.ToString(),checkOrbitUpdates.ToString()}));
-            }catch(Exception ex){MessageBox.Show(ex.Message,"Preferences could not be saved");}
+            }catch(Exception ex){OrbitDialog.Show(ex.Message,"Preferences could not be saved");}
             RefreshWork();
             var chosen=screens[display.SelectedIndex];
             savedDisplay=chosen.DeviceName;

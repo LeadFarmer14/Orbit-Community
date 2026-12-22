@@ -1,0 +1,22 @@
+name: Deck backup checks
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/deck-backup.ps1'
+      - '.github/workflows/deck-backup-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build desktop app
+        shell: cmd
+        run: build.cmd
+      - name: Verify backup format and bounded local I/O
+        shell: powershell
+        run: .\tests\deck-backup.ps1

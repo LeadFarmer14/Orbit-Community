@@ -164,6 +164,24 @@ partial class Orbit {
         return false;
     }
 
+    bool PruneDeletedPageHotkeys(){
+        // Editing suspends all registrations. Also clear any queued IDs before
+        // leaving edit mode, so an old message cannot address a different page.
+        var removed=hotkeyBindings.Keys.Where(key=>!KnownHotkeyTarget(key)).ToArray();
+        if(removed.Length==0)return true;
+        SuspendOrbitHotkeys();
+        foreach(var target in removed){hotkeyBindings.Remove(target);orbitHotkeyConflicts.Remove(target);}
+        try{
+            Directory.CreateDirectory(Path.GetDirectoryName(OrbitHotkeyFile));
+            string tmp=OrbitHotkeyFile+".tmp";
+            File.WriteAllLines(tmp,EncodeOrbitHotkeys(hotkeyBindings));
+            if(File.Exists(OrbitHotkeyFile))File.Replace(tmp,OrbitHotkeyFile,null);
+            else File.Move(tmp,OrbitHotkeyFile);
+            return true;
+        }catch(IOException){return false;}
+         catch(UnauthorizedAccessException){return false;}
+    }
+
     bool HandleOrbitHotkey(int id){
         string target;
         if(!orbitHotkeyIds.TryGetValue(id,out target))return false;
@@ -198,7 +216,7 @@ partial class Orbit {
         if(page<0&&target!="dashboard"&&target!="deck")return;
         if(spoonerReturn!=null)spoonerReturn.ReturnWithoutActivation();
         deck=target!="dashboard";
-        if(page>=0)bank=page;
+        if(page>=0&&page!=bank){bank=page;if(runtimeStarted)PersistDeckSelection();}
         note="";
         RestoreSelectedDisplay();
         RefreshWork();
@@ -278,6 +296,7 @@ partial class Orbit {
                 if(!SaveOrbitHotkeys(draft,out error)){showHint(error);return;}
                 f.DialogResult=DialogResult.OK;f.Close();
             };
+            OrbitChrome.Apply(f,parent,BackColor,ink,gold);
             f.ShowDialog(parent);
         }
     }

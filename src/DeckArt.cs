@@ -67,7 +67,7 @@ partial class Orbit {
     static bool TryDeckArtStamp(string file,out DeckArtStamp stamp){
         stamp=new DeckArtStamp();
         try{
-            if(string.IsNullOrEmpty(file)||!Path.IsPathRooted(file))return false;
+            if(!BackupIconPath(file)||!IsLocalLinkAvailable(file,false))return false;
             var root=Path.GetPathRoot(file);
             if(string.IsNullOrEmpty(root)||root.Length!=3||new DriveInfo(root).DriveType==DriveType.Network)return false;
             var info=new FileInfo(file);
@@ -110,7 +110,7 @@ partial class Orbit {
         Image image=null;
         MemoryStream source=null;
         try{
-            if(budget<=0||string.IsNullOrEmpty(file)||!Path.IsPathRooted(file))return null;
+            if(budget<=0||!BackupIconPath(file)||!IsLocalLinkAvailable(file,false))return null;
             var root=Path.GetPathRoot(file);
             if(string.IsNullOrEmpty(root)||root.Length!=3||new DriveInfo(root).DriveType==DriveType.Network)return null;
             byte[] bytes;
@@ -290,7 +290,7 @@ partial class Orbit {
             deckMediaBank=bank;deckMediaDirty=false;
             var icons=tiles.Skip(bank*DeckPageSize).Take(DeckPageSize)
                 .Where(t=>{int action=Array.IndexOf(actions,t.kind);
-                    return !string.IsNullOrEmpty(t.icon)&&((action>=0&&action<11)||t.kind==SpoonerAction);})
+                    return t.builtInGlyph==""&&!string.IsNullOrEmpty(t.icon)&&action>=0&&!DeckIsWidget(t.kind);})
                 .Select(DeckArtKey).Distinct(deckArtComparer).ToArray();
             deckArtActive=new HashSet<string>(icons,deckArtComparer);
             RequestDeckArt(icons);
