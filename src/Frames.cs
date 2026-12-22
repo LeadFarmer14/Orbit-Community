@@ -303,7 +303,7 @@ partial class Orbit {
         if(fps>=0){
             fpsText=Math.Round(fps).ToString(CultureInfo.CurrentCulture)+" FPS";
             frameDetail="Capturing "+choice.Name;
-        }else if(now-captureStarted>FrameAfterSeconds(4)){
+        }else if(frameRunning&&now-captureStarted>FrameAfterSeconds(4)){
             frameDetail="No frames from "+choice.Name+". Check that the game is rendering and running under your account.";
         }else frameDetail="Starting FPS capture for "+choice.Name+"…";
     }

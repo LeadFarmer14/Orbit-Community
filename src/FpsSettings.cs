@@ -21,7 +21,7 @@ partial class Orbit {
         internal string Tool="", Digest="";
         internal string[] Apps=new string[0];
     }
-    FpsConfig fpsConfig=new FpsConfig{Foreground=true};
+    FpsConfig fpsConfig=new FpsConfig();
     string FpsSettingsFile {get{return Path.Combine(Path.GetDirectoryName(settingsFile),"fps-v1.txt");}}
     static string SafeAppName(string value){
         if(string.IsNullOrWhiteSpace(value))return "";
@@ -47,7 +47,7 @@ partial class Orbit {
         }catch(ArgumentException){return "";}catch(IOException){return "";}catch(UnauthorizedAccessException){return "";}catch(NotSupportedException){return "";}
     }
     static FpsConfig ParseFpsSettings(string[] lines){
-        var blank=new FpsConfig{Foreground=true};
+        var blank=new FpsConfig();
         if(lines==null||lines.Length<5||lines.Length>5+MaxFpsApps||lines[0]!="ORBIT-FPS-1")return blank;
         try{
             if((lines[1]!="on"&&lines[1]!="off")||(lines[2]!="foreground"&&lines[2]!="selected"))return blank;
@@ -130,6 +130,15 @@ partial class Orbit {
         catch(UnauthorizedAccessException ex){MessageBox.Show(owner,ex.Message,"Could not read PresentMon");return "";}
     }
 
+    static Uri PresentMonRedirect(Uri current,string location){
+        Uri next;
+        if(string.IsNullOrEmpty(location)||!Uri.TryCreate(current,location,out next)||next.Scheme!="https"||
+           next.Port!=443||next.UserInfo.Length!=0||
+           (next.Host!="release-assets.githubusercontent.com"&&next.Host!="objects.githubusercontent.com"))
+            throw new IOException("Unexpected PresentMon download redirect.");
+        return next;
+    }
+
     static string DownloadPresentMon(string folder){
         Directory.CreateDirectory(folder);
         string finalPath=Path.Combine(folder,PresentMonAsset);
@@ -147,13 +156,8 @@ partial class Orbit {
                 using(var response=(HttpWebResponse)request.GetResponse()){
                     int code=(int)response.StatusCode;
                     if(code>=300&&code<400){
-                        Uri next;
-                        string location=response.Headers[HttpResponseHeader.Location];
-                        if(string.IsNullOrEmpty(location)||!Uri.TryCreate(url,location,out next)||next.Scheme!="https"||
-                           next.Port!=443||next.UserInfo.Length!=0||
-                           (next.Host!="release-assets.githubusercontent.com"&&next.Host!="objects.githubusercontent.com"))
-                            throw new IOException("Unexpected PresentMon download redirect.");
-                        url=next;continue;
+                        url=PresentMonRedirect(url,response.Headers[HttpResponseHeader.Location]);
+                        continue;
                     }
                     if(response.StatusCode!=HttpStatusCode.OK||
                         (response.ContentLength>=0&&response.ContentLength!=PresentMonAssetSize))

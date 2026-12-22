@@ -14,6 +14,7 @@ partial class Orbit {
         CheckFpsSetup();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        CheckFpsDialog();
         string output=args.Length>0?args[0]:"preview";
         Directory.CreateDirectory(output);
         CheckRuntimeWork();
@@ -54,7 +55,7 @@ partial class Orbit {
     }
     static void CheckFpsSetup(){
         var fresh=ParseFpsSettings(new[]{"legacy-setting"});
-        Require(!fresh.Enabled&&fresh.Foreground&&fresh.Tool=="","Legacy config silently opted into FPS capture.");
+        Require(!fresh.Enabled&&!fresh.Foreground&&fresh.Tool=="","Legacy config silently opted into FPS capture.");
         string tool=Path.Combine(Path.GetPathRoot(Path.GetTempPath()),"OrbitSmoke","PresentMon-2.6.1-x64.exe");
         var enabled=new FpsConfig{Enabled=true,Foreground=false,Tool=tool,Digest=new string('a',64),Apps=new[]{"Game.exe"}};
         var persisted=ParseFpsSettings(WriteFpsSettings(enabled));
@@ -82,9 +83,55 @@ partial class Orbit {
         Require(ReadFrameFields(CsvFrameFields("1500,Other.exe,foo,456"),pid,chain,time,123)==null&&
             ReadFrameFields(CsvFrameFields("NaN,Game.exe,foo,123"),pid,chain,time,123)==null,
             "Unrelated or malformed frames were accepted.");
+        var official=new Uri("https://github.com/GameTechDev/PresentMon/releases/download/v2.6.1/"+PresentMonAsset);
+        Require(PresentMonRedirect(official,"https://release-assets.githubusercontent.com/example").Port==443,
+            "Official asset redirect was not permitted.");
+        foreach(string unsafeUrl in new[]{"https://example.com/presentmon.exe","http://release-assets.githubusercontent.com/not-https","https://release-assets.githubusercontent.com:8443/x"}){
+            bool rejected=false;
+            try{PresentMonRedirect(official,unsafeUrl);}catch(IOException){rejected=true;}
+            Require(rejected,"An unapproved download redirect was accepted.");
+        }
         string args=CaptureArguments(123);
         Require(args.Contains("--process_id 123")&&args.Contains("--no_track_gpu")&&args.Contains("--no_track_input")&&
-            args.Contains("--no_track_display")&&!args.Contains("--restart_as_admin"),"Capture arguments were not scoped to one to PID.");
+            args.Contains("--no_track_display")&&!args.Contains("--restart_as_admin"),"Capture arguments were not scoped to one PID.");
+    }
+
+    static void CheckFpsDialog(){
+        using(var owner=new Form())
+        using(var form=new Orbit())
+        using(var timer=new Timer{Interval=50}){
+            form.fpsConfig=new FpsConfig();
+            string error="FPS setup window was not exercised.";
+            timer.Tick+=(s,e)=>{
+                Form dialog=null;
+                foreach(Form option in Application.OpenForms)if(option.Text=="FPS setup"){dialog=option;break;}
+                if(dialog==null)return;
+                timer.Stop();
+                try{
+                    Button save=null;CheckBox enable=null;CheckedListBox list=null;
+                    bool download=false,find=false,browse=false;
+                    foreach(Control control in dialog.Controls){
+                        if(control.Text=="Download official CLI")download=true;
+                        if(control.Text=="Find")find=true;
+                        if(control.Text=="Browse")browse=true;
+                        if(control.Text=="Save FPS setup")save=control as Button;
+                        if(control is CheckBox)enable=(CheckBox)control;
+                        if(control is CheckedListBox)list=(CheckedListBox)control;
+                    }
+                    Require(download&&find&&browse&&save!=null&&enable!=null&&list!=null&&list.Enabled&&!enable.Checked,
+                        "Fresh FPS setup did not expose the novice workflow or default to opt-out.");
+                    enable.Checked=true;save.PerformClick();
+                    bool explains=false;
+                    foreach(Control control in dialog.Controls)if(control.Text=="Choose or find PresentMon first.")explains=true;
+                    Require(explains&&!form.fpsConfig.Enabled,"Invalid setup was saved instead of explaining the missing provider.");
+                    error=null;
+                }catch(Exception ex){error=ex.Message;}
+                finally{dialog.Close();}
+            };
+            timer.Start();
+            form.ConfigureFps(owner);
+            Require(error==null,error);
+        }
     }
 
     static void CheckRuntimeWork(){
