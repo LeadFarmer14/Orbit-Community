@@ -121,6 +121,7 @@ partial class Orbit : Form {
    UpdateFrames();
    bool fpsChanged=fpsText!=oldFps||frameDetail!=oldFrameDetail;
    Invalidate(HeaderClockBounds());
+   if(ChristmasTheme)AdvanceFestiveLights();
    if(!deck){
     if(sampled)Invalidate(new Rectangle(0,HeaderBottom,W,Math.Max(0,H-HeaderBottom-FooterHeight)));
     if(fpsChanged)Invalidate(new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight));
