@@ -10,6 +10,14 @@ using System.Threading.Tasks;
 using LibreHardwareMonitor.Hardware;
 
 static class SensorHost {
+    // Explicit UTF-8 framing; Windows CI can use a different console code page
+    // and Process.StandardInput may write a UTF-8 preamble.
+    static readonly StreamReader Requests=new StreamReader(Console.OpenStandardInput(),new UTF8Encoding(false,true),true,1024);
+    static readonly StreamWriter Replies=new StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false),1024){AutoFlush=true};
+    static bool ReadRequest(){
+        Task<string> request=Task.Factory.StartNew(()=>Requests.ReadLine());
+        return request.Wait(10000)&&request.Result!=null&&request.Result.TrimStart('﻿')=="read";
+    }
     [DataContract]
     sealed class Node {
         [DataMember]public string Text;
@@ -52,8 +60,7 @@ static class SensorHost {
     static int ProtocolCheck(){
         var json=new DataContractJsonSerializer(typeof(Node));
         while(true){
-            Task<string> request=Task.Factory.StartNew(()=>Console.ReadLine());
-            if(!request.Wait(10000)||request.Result!="read")return 0;
+            if(!ReadRequest())return 0;
             var root=new Node{Text="Protocol check",Children=new List<Node>{
                 new Node{Text="Fixture",HardwareId="/test/0",Children=new List<Node>{
                     new Node{Text="Protocol temperature",SensorId="/test/0/temperature/0",Type="Temperature",RawValue=42}
@@ -61,8 +68,7 @@ static class SensorHost {
             }};
             using(var payload=new MemoryStream()){
                 json.WriteObject(payload,root);
-                Console.WriteLine(Convert.ToBase64String(payload.ToArray()));
-                Console.Out.Flush();
+                Replies.WriteLine(Convert.ToBase64String(payload.ToArray()));
             }
         }
     }
@@ -70,7 +76,7 @@ static class SensorHost {
         // No motherboard/controller probing or SMBus fan control by default.
         // Some protected readings need a separately authorized driver; never install one.
         // Upstream diagnostics must never share the framed stdout response.
-        TextWriter protocol=Console.Out;
+        TextWriter protocol=Replies;
         Console.SetOut(Console.Error);
         var computer=new Computer{IsCpuEnabled=true,IsGpuEnabled=true,IsStorageEnabled=true,IsMemoryEnabled=true};
         var json=new DataContractJsonSerializer(typeof(Node));
@@ -85,8 +91,7 @@ static class SensorHost {
             }
             while(true){
                 // Exit on idle or parent disconnect, even if ORBIT crashes.
-                Task<string> request=Task.Factory.StartNew(()=>Console.ReadLine());
-                if(!request.Wait(10000)||request.Result!="read")break;
+                if(!ReadRequest())break;
                 var root=new Node{Text="Local hardware",Children=new List<Node>()};int count=0;
                 if(opened)try{
                     foreach(var hardware in computer.Hardware){

@@ -92,13 +92,20 @@ partial class Orbit {
         lock(sensorProcessLock){
             try{
                 if(sensorProcess==null||sensorProcess.HasExited){StopSensorProcess();StartSensorProcess(protocolCheck);}
-                sensorProcess.StandardInput.WriteLine("read");sensorProcess.StandardInput.Flush();
+                // The protocol is ASCII/UTF-8, independent of the host console code page.
+                var request=Encoding.ASCII.GetBytes("read\n");
+                sensorProcess.StandardInput.BaseStream.Write(request,0,request.Length);
+                sensorProcess.StandardInput.BaseStream.Flush();
                 var process=sensorProcess;
                 var response=Task.Factory.StartNew(()=>ReadProviderLine(process.StandardOutput));
                 if(!response.Wait(8000))throw new IOException("Sensor request timed out.");
                 return ParseAdvancedSnapshot(Convert.FromBase64String(response.Result));
             }catch(Exception ex){
-                if(sensorDiagnostic=="")sensorDiagnostic=ex.GetBaseException().GetType().FullName;
+                if(sensorDiagnostic==""){
+                    var failure=ex.GetBaseException();
+                    sensorDiagnostic=failure.GetType().FullName+": "+failure.Message;
+                    try{if(sensorProcess!=null&&sensorProcess.HasExited)sensorDiagnostic+="; exit "+sensorProcess.ExitCode;}catch{}
+                }
                 StopSensorProcess();
                 return new LhmSnapshot(new LhmSensor[0],"Hardware readings unavailable on this PC. Unsupported sensors remain N/A.");
             }
