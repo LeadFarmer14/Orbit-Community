@@ -6,12 +6,54 @@ if (-not $fromTag -or -not $toTag) { throw 'Supply the published source and dest
 $headers = @{ Accept = 'application/vnd.github+json'; 'User-Agent' = 'Orbit-Community CI' }
 if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
 Add-Type -AssemblyName System.Windows.Forms
-Add-Type -ReferencedAssemblies 'System.Windows.Forms.dll' -TypeDefinition @'
+Add-Type -ReferencedAssemblies @('System.Windows.Forms.dll','System.Drawing.dll') -TypeDefinition @'
+using System;
+using System.Drawing;
 using System.Reflection;
 using System.Windows.Forms;
 public static class OrbitUpdateCiReflection {
     public static string Stage(MethodInfo method, FieldInfo offer, Form form, string folder) {
         return (string)method.Invoke(null, new object[] { folder, offer.GetValue(form) });
+    }
+
+    public static void VerifyWrench(MethodInfo paint, MethodInfo updateButton, FieldInfo fullMode, FieldInfo offer, Form form) {
+        object update = offer.GetValue(form);
+        if (update == null) throw new InvalidOperationException("No release was available when painting the header.");
+        try {
+            form.FormBorderStyle = FormBorderStyle.None;
+            fullMode.SetValue(form, true);
+            foreach (int width in new[] { 2560, 800 }) {
+                form.ClientSize = new Size(width, width == 2560 ? 720 : 490);
+                Rectangle target = (Rectangle)updateButton.Invoke(form, null);
+                if (target.Width < 24 || !form.ClientRectangle.Contains(target))
+                    throw new InvalidOperationException("The update button was outside the visible header.");
+                offer.SetValue(form, update);
+                int visible = GoldPixels(paint, form, target);
+                offer.SetValue(form, null);
+                int hidden = GoldPixels(paint, form, target);
+                if (visible < 12 || hidden != 0)
+                    throw new InvalidOperationException("Update wrench pixels did not match its state at width " + width);
+            }
+        } finally {
+            offer.SetValue(form, update);
+        }
+    }
+
+    static int GoldPixels(MethodInfo paint, Form form, Rectangle target) {
+        using (var bitmap = new Bitmap(form.ClientSize.Width, form.ClientSize.Height))
+        using (var graphics = Graphics.FromImage(bitmap)) {
+            graphics.Clear(form.BackColor);
+            graphics.SetClip(target);
+            using (var e = new PaintEventArgs(graphics, target))
+                paint.Invoke(form, new object[] { e });
+            int count = 0;
+            for (int y = target.Top; y < target.Bottom; y++)
+                for (int x = target.Left; x < target.Right; x++) {
+                    Color pixel = bitmap.GetPixel(x, y);
+                    if (pixel.R > 170 && pixel.G > 110 && pixel.B < 135) count++;
+                }
+            return count;
+        }
     }
 }
 '@
@@ -49,6 +91,9 @@ try {
     if ($null -eq $update) { throw 'Published source beta did not expose an in-app update.' }
     $offeredTag = $update.GetType().GetField('Tag').GetValue($update)
     if ($offeredTag -cne $toTag) { throw "The source beta offered $offeredTag rather than $toTag." }
+    [OrbitUpdateCiReflection]::VerifyWrench($orbit.GetMethod('OnPaint', $instance),
+        $orbit.GetMethod('UpdateButton', $instance), $orbit.GetField('full', $instance), $field, $form)
+    Write-Output 'The actual installed build painted a gold wrench when an update was available at 2560 and 800 pixels wide.'
     $stage = Join-Path $folder 'stage'
     [IO.Directory]::CreateDirectory($stage) | Out-Null
     $hash = [OrbitUpdateCiReflection]::Stage($orbit.GetMethod('StageOrbitExecutable', $static), $field, $form, [string]$stage)

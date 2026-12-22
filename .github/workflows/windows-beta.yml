@@ -113,7 +113,7 @@ jobs:
       - name: Check notification and stage the official ZIP using the original public updater
         shell: powershell
         env:
-          ORBIT_SOURCE_BETA: ${{ github.event_name == 'pull_request' && 'v0.2.1-beta.1' || 'v0.2.1-beta.2' }}
-          ORBIT_DESTINATION_BETA: ${{ github.event_name == 'pull_request' && 'v0.2.1-beta.2' || 'v0.2.1-beta.3' }}
+          ORBIT_SOURCE_BETA: v0.2.1-beta.2
+          ORBIT_DESTINATION_BETA: v0.2.1-beta.3
           GITHUB_TOKEN: ${{ github.token }}
         run: tests/UpdatePublishedBeta.ps1
