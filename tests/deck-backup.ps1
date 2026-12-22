@@ -63,11 +63,17 @@ try{
  $path=Join-Path $folder 'fixture.orbitdeck'
  $writeArgs=[object[]]::new(2);$writeArgs[0]=$path.PSObject.BaseObject;$writeArgs[1]=$rows
  $write.Invoke($null,$writeArgs)
- $loaded=[string[]]$read.Invoke($null,@($path.PSObject.BaseObject))
- Assert (($loaded -join "`n") -eq ($rows -join "`n")) 'Roundtrip text differs.'
+ $loaded=$read.Invoke($null,@($path.PSObject.BaseObject))
+ if($loaded -isnot [string[]]){$loaded=$loaded.PSObject.BaseObject}
+ Write-Output ("Rows expected: "+$rows.Length+" actual: "+$loaded.Length+" return: "+$loaded.GetType().FullName)
+ if($loaded.Length -ne $rows.Length){throw "Unexpected row count."}
+ for($i=0;$i -lt $rows.Length;$i++){Assert ($loaded[$i] -ceq $rows[$i]) ("Row "+$i+" differed.")}
+
  $failed=$false;try{$write.Invoke($null,$writeArgs)}catch{$failed=$true}
  Assert $failed 'Overwrote backup.'
- Assert (([string[]]$read.Invoke($null,@($path.PSObject.BaseObject)) -join "`n") -eq ($rows -join "`n")) 'Existing backup changed.'
+ $second=$read.Invoke($null,@($path.PSObject.BaseObject))
+ Assert ($second.Length -eq $rows.Length) 'Existing backup changed row count.'
+ for($i=0;$i -lt $rows.Length;$i++){Assert ($second[$i] -ceq $rows[$i]) 'Existing backup changed.'}
  $failed=$false;$writeArgs[0]=(Join-Path $folder 'missing\blocked.orbitdeck').PSObject.BaseObject
  try{$write.Invoke($null,$writeArgs)}catch{$failed=$true}
  Assert $failed 'Unexpectedly wrote inaccessible destination.'
