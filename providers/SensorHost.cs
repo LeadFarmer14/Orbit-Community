@@ -36,28 +36,49 @@ static class SensorHost {
         foreach(var child in hardware.SubHardware)result.Children.Add(ReadHardware(child,depth+1,ref count));
         return result;
     }
+    static bool AssemblyFailure(Exception error){
+        for(var ex=error;ex!=null;ex=ex.InnerException)
+            if(ex is FileNotFoundException||ex is FileLoadException||ex is BadImageFormatException||
+                ex is TypeLoadException||ex is MissingMethodException||ex is MissingFieldException)return true;
+        return false;
+    }
     static int Main() {
         // No motherboard/controller probing or SMBus fan control by default.
         // Some protected readings need a separately authorized driver; never install one.
+        // Upstream diagnostics must never share the framed stdout response.
+        TextWriter protocol=Console.Out;
+        Console.SetOut(Console.Error);
         var computer=new Computer{IsCpuEnabled=true,IsGpuEnabled=true,IsStorageEnabled=true,IsMemoryEnabled=true};
         var json=new DataContractJsonSerializer(typeof(Node));
         try{
-            computer.Open();
+            bool opened=false;
+            try{computer.Open();opened=true;}
+            catch(Exception ex){
+                if(AssemblyFailure(ex))throw;
+                // Virtual machines and restricted Windows sessions can lack
+                // usable hardware. Keep the IPC alive and return an empty tree.
+                Console.Error.WriteLine("Hardware probe unavailable: "+ex.GetType().FullName);
+            }
             while(true){
                 // Exit on idle or parent disconnect, even if ORBIT crashes.
                 Task<string> request=Task.Factory.StartNew(()=>Console.ReadLine());
                 if(!request.Wait(10000)||request.Result!="read")break;
                 var root=new Node{Text="Local hardware",Children=new List<Node>()};int count=0;
-                foreach(var hardware in computer.Hardware)root.Children.Add(ReadHardware(hardware,0,ref count));
+                if(opened)try{
+                    foreach(var hardware in computer.Hardware){
+                        try{root.Children.Add(ReadHardware(hardware,0,ref count));}
+                        catch(Exception ex){if(AssemblyFailure(ex)||ex is InvalidDataException)throw;Console.Error.WriteLine("Hardware unavailable: "+ex.GetType().FullName);}
+                    }
+                }catch(Exception ex){if(AssemblyFailure(ex)||ex is InvalidDataException)throw;Console.Error.WriteLine("Hardware collection unavailable: "+ex.GetType().FullName);}
                 using(var payload=new MemoryStream()){
                     json.WriteObject(payload,root);
                     if(payload.Length>1024*1024)throw new InvalidDataException("Response too large.");
-                    Console.WriteLine(Convert.ToBase64String(payload.ToArray()));
-                    Console.Out.Flush();
+                    protocol.WriteLine(Convert.ToBase64String(payload.ToArray()));
+                    protocol.Flush();
                 }
             }
             return 0;
-        }catch(Exception){return 1;}
+        }catch(Exception ex){Console.Error.WriteLine("Provider failed: "+ex.GetType().FullName);return 1;}
         finally{try{computer.Close();}catch(Exception){}}
     }
 }

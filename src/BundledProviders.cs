@@ -36,6 +36,7 @@ partial class Orbit {
     }
     readonly object sensorProcessLock=new object();
     Process sensorProcess;
+    string sensorDiagnostic="";
     string sensorFolder;
     static string ReadProviderLine(StreamReader reader){
         var result=new StringBuilder();
@@ -83,7 +84,8 @@ partial class Orbit {
             RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true
         }};
         if(!sensorProcess.Start())throw new IOException("Sensor provider did not start.");
-        sensorProcess.ErrorDataReceived+=(s,e)=>{};
+        sensorDiagnostic="";
+        sensorProcess.ErrorDataReceived+=(s,e)=>{if(e.Data!=null&&e.Data.StartsWith("Provider failed: ",StringComparison.Ordinal))sensorDiagnostic=e.Data;};
         sensorProcess.BeginErrorReadLine();
     }
     LhmSnapshot ReadBundledSensors(){
@@ -95,7 +97,8 @@ partial class Orbit {
                 var response=Task.Factory.StartNew(()=>ReadProviderLine(process.StandardOutput));
                 if(!response.Wait(8000))throw new IOException("Sensor request timed out.");
                 return ParseAdvancedSnapshot(Convert.FromBase64String(response.Result));
-            }catch(Exception){
+            }catch(Exception ex){
+                if(sensorDiagnostic=="")sensorDiagnostic=ex.GetType().FullName;
                 StopSensorProcess();
                 return new LhmSnapshot(new LhmSensor[0],"Hardware readings unavailable on this PC. Unsupported sensors remain N/A.");
             }

@@ -25,7 +25,7 @@ partial class Orbit {
             var sensors=form.ReadBundledSensors();
             var next=form.ReadBundledSensors();
             Console.WriteLine("Sensor readings: "+sensors.Sensors.Length+" discovered; "+sensors.Sensors.Count(v=>v.Value.HasValue)+" valid; second "+next.Sensors.Length);
-            if((sensors.Error!=""&&sensors.Error!="No supported sensors were reported.")||(next.Error!=""&&next.Error!="No supported sensors were reported.")||(requireSensors&&sensors.Sensors.Count(v=>v.Value.HasValue)==0))throw new Exception("Sensor IPC failed: "+sensors.Error);
+            if((sensors.Error!=""&&sensors.Error!="No supported sensors were reported.")||(next.Error!=""&&next.Error!="No supported sensors were reported.")||(requireSensors&&sensors.Sensors.Count(v=>v.Value.HasValue)==0))throw new Exception("Sensor IPC failed: "+sensors.Error+" ("+form.sensorDiagnostic+")");
             int pid=form.sensorProcess.Id;form.StopSensorProcess();
             try{using(var p=Process.GetProcessById(pid)){if(!p.HasExited)throw new Exception("Helper still alive");}}catch(ArgumentException){}
             using(var stream=new FileStream(path,FileMode.Open,FileAccess.Write)){stream.WriteByte(0);}
