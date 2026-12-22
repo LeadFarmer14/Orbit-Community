@@ -284,12 +284,13 @@ partial class Orbit {
         return span>150&&recent.Length>=3?(recent.Length-1)*1000/span:-1;
     }
     string FpsCaption(){
+        if(fpsText!="N/A")return "";
         if(!fpsConfig.Enabled)return fpsConfig.Tool.Length==0?"FPS SETUP · PRESENTMON REQUIRED":"FPS OFF · FPS SETUP";
         if(frameProblem.StartsWith("PresentMon is missing",StringComparison.Ordinal))return "PRESENTMON MISSING · FPS SETUP";
         if(frameProblem.StartsWith("PresentMon changed",StringComparison.Ordinal))return "APPROVE PRESENTMON · FPS SETUP";
         if(frameDetail.StartsWith("Waiting",StringComparison.Ordinal))return fpsConfig.Foreground?"WAITING FOR AN APP":"WAITING FOR SELECTED APP";
         if(frameDetail.StartsWith("No frames",StringComparison.Ordinal))return "NO FRAMES · SEE FPS SETUP";
-        if(frameDetail.StartsWith("Capturing",StringComparison.Ordinal))return "PRESENTMON CLI";
+        if(frameDetail.StartsWith("Capturing",StringComparison.Ordinal))return "WAITING FOR FRAMES";
         if(frameProblem.Length!=0||frameExited||frameDiagnostic!=FrameDiagnostic.None)return "CAPTURE UNAVAILABLE · SEE FPS SETUP";
         return "STARTING CAPTURE";
     }

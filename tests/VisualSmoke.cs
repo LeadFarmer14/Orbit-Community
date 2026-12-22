@@ -36,6 +36,7 @@ partial class Orbit {
         CheckVersionBadge();
         CheckOrbitHotkeys();
         CheckDashboardCorners();
+        CheckDashboardFpsFooter();
         using(var form=new Orbit()){
             form.FormBorderStyle=FormBorderStyle.None;
             form.ClientSize=new Size(1920,550);
@@ -51,6 +52,9 @@ partial class Orbit {
                 gpu=32+12*Math.Sin(i*.14)+3*Math.Cos(i*1.45),ram=11+i*.01,total=31.8});
             form.CreateControl();
             SaveVisual(form,output,"dashboard.png");
+            form.fpsText="51 FPS";
+            SaveVisual(form,output,"dashboard-fps-live.png");
+            form.fpsText="N/A";
             form.ClientSize=new Size(2560,720);
             SaveVisual(form,output,"dashboard-2560x720.png");
             form.ClientSize=new Size(1920,550);
@@ -821,6 +825,27 @@ partial class Orbit {
         }finally{Directory.Delete(temp,true);}
     }
 
+    static void CheckDashboardFpsFooter(){
+        using(var form=new Orbit()){
+            form.deck=false;
+            form.fpsConfig.Enabled=false;
+            form.fpsConfig.Tool="";
+            foreach(int width in new[]{740,1920}){
+                form.ClientSize=new Size(width,550);
+                form.fpsText="N/A";
+                Require(form.FpsCaption().Contains("PRESENTMON REQUIRED"),"Unavailable FPS lost its setup guidance.");
+                var withCaption=form.FpsFooterReadout(true);
+                form.fpsText="51 FPS";
+                form.frameDetail="Capturing";
+                Require(form.FpsCaption()=="","A valid FPS reading repeated its provider name.");
+                var onlyNumber=form.FpsFooterReadout(false);
+                Require(withCaption.Location==onlyNumber.Location&&withCaption.Width==onlyNumber.Width&&
+                    onlyNumber.Bottom==form.H&&withCaption.Bottom<onlyNumber.Bottom,
+                    "The numeric FPS readout was not centered in the existing Dashboard footer.");
+            }
+        }
+    }
+
     static void CheckDashboardCorners(){
         using(var form=new Orbit()){
             form.deck=false;
@@ -858,7 +883,10 @@ partial class Orbit {
                                     (canvas.GetPixel(r.Right-1-x,r.Top+y).ToArgb()==inkColor)==edge&&
                                     (canvas.GetPixel(r.Left+x,r.Bottom-1-y).ToArgb()==inkColor)==edge&&
                                     (canvas.GetPixel(r.Right-1-x,r.Bottom-1-y).ToArgb()==inkColor)==edge,
-                                    "Dashboard corner marks did not mirror exactly.");
+                                    "Dashboard corner marks did not mirror exactly at "+width+" / "+accent+
+                                    " / "+r+" / "+x+","+y+"; "+canvas.GetPixel(r.Left+x,r.Top+y)+
+                                    ", "+canvas.GetPixel(r.Right-1-x,r.Top+y)+", "+
+                                    canvas.GetPixel(r.Left+x,r.Bottom-1-y)+", "+canvas.GetPixel(r.Right-1-x,r.Bottom-1-y));
                             }
                             Require(canvas.GetPixel(r.Left+arm,r.Top).ToArgb()!=inkColor&&
                                 canvas.GetPixel(r.Right-1-arm,r.Bottom-1).ToArgb()!=inkColor,

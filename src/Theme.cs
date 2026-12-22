@@ -244,12 +244,16 @@ partial class Orbit {
         // accent brushes when those dirty rectangles miss all four corners.
         if(paintClip.Top>=r.Top+arm&&paintClip.Bottom<=r.Bottom-arm)return;
         int stroke=Math.Min(arm,W>=1440?2:1);
-        using(var accent=new SolidBrush(gold)){
-            PanelCorner(accent,r.Left,r.Top,arm,stroke,false,false);
-            PanelCorner(accent,r.Right,r.Top,arm,stroke,true,false);
-            PanelCorner(accent,r.Left,r.Bottom,arm,stroke,false,true);
-            PanelCorner(accent,r.Right,r.Bottom,arm,stroke,true,true);
-        }
+        var smooth=g.SmoothingMode;
+        try{
+            g.SmoothingMode=SmoothingMode.None;
+            using(var accent=new SolidBrush(gold)){
+                PanelCorner(accent,r.Left,r.Top,arm,stroke,false,false);
+                PanelCorner(accent,r.Right,r.Top,arm,stroke,true,false);
+                PanelCorner(accent,r.Left,r.Bottom,arm,stroke,false,true);
+                PanelCorner(accent,r.Right,r.Bottom,arm,stroke,true,true);
+            }
+        }finally{g.SmoothingMode=smooth;}
     }
 
     void PanelCorner(Brush accent,int x,int y,int arm,int stroke,bool right,bool bottom){
@@ -348,6 +352,10 @@ partial class Orbit {
         }
     }
 
+    Rectangle FpsFooterReadout(bool hasCaption){
+        return new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight-(hasCaption?17:0));
+    }
+
     void DrawDashboard(){
         int margin=UiMargin,gap=W>=1440?20:12;
         int avail=H-HeaderBottom-FooterHeight-gap, h=avail*59/100;
@@ -375,8 +383,9 @@ partial class Orbit {
         NetworkCard(net);
         StorageCard(new Rectangle(net.Right+gap,y,width-half-gap,lower));
         if(paintClip.Bottom<=H-FooterHeight)return;
-        Center(fpsText,new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight-17),W>=1440?24:19,gold);
-        Center(FpsCaption(),new Rectangle(W/2-130,H-23,260,19),11,dim);
+        string fpsStatus=FpsCaption();
+        Center(fpsText,FpsFooterReadout(fpsStatus.Length!=0),W>=1440?24:19,gold);
+        if(fpsStatus.Length!=0)Center(fpsStatus,new Rectangle(W/2-130,H-23,260,19),11,dim);
         if(DateTime.Now<until&&note!="")
             UiText(note,new Rectangle(margin,H-FooterHeight,Math.Max(0,W/2-140-margin),FooterHeight),12,dim,true);
         UiText(full?"ESC  /  EXIT FULL SCREEN":"F11  /  FULL SCREEN",
