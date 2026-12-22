@@ -81,6 +81,8 @@ partial class Orbit {
             OrbitVersionState.Ahead&&EvaluateOrbitChannel(new[]{matching},ReadOrbitBuild("v0.4.2")).State==OrbitVersionState.Unavailable,
             "Local ahead or unavailable stable channel mislabeled.");
 
+        CheckOrbitAutomaticPoll();
+
         var previousPublic=ReadOrbitBuild("v0.2.1-beta.5");
         var transition=ParseOrbitRelease(SmokeRelease("v0.3.0-beta.1",true),previousPublic);
         RequireUpdateSmoke(transition!=null&&transition.Digest!=null&&transition.Build.Version.Equals(new Version(0,3,0,0)),
@@ -114,6 +116,44 @@ partial class Orbit {
         SmokeReplaceAndReopen();
         Console.WriteLine("Orbit updater: channel ranking, executable metadata, and Windows replace/reopen passed.");
         return 0;
+    }
+
+    static void CheckOrbitAutomaticPoll(){
+        var startup=new DateTime(2026,1,1,0,0,0,DateTimeKind.Utc);
+        var schedule=new OrbitPollSchedule();
+        var installed=ReadOrbitBuild("v0.5.0-beta");
+        RequireUpdateSmoke(!schedule.Start(startup,false,true,false)&&!schedule.Start(startup,true,false,false),
+            "Automatic checks should skip disabled and minimized Orbit.");
+        RequireUpdateSmoke(schedule.Start(startup,true,true,false)&&!schedule.Start(startup,true,true,true),
+            "Automatic startup did not start, or accepted a concurrent manual check.");
+        var old=EvaluateOrbitChannel(new[]{SmokeRelease("v0.5.0-beta",true)},installed);
+        old.ETag=OrbitETag("W/\"abcdef\"");
+        RequireUpdateSmoke(old.State==OrbitVersionState.Current&&old.ETag=="W/\"abcdef\""&&
+            OrbitETag("\"Bad\r\nHeader\"")==null,"Conditional GitHub request metadata was not validated.");
+        var request=OrbitRequest(new Uri(OrbitBetaApi),6000);
+        request.Headers[HttpRequestHeader.IfNoneMatch]=old.ETag;
+        RequireUpdateSmoke(request.Headers[HttpRequestHeader.IfNoneMatch]==old.ETag,
+            "The .NET updater did not accept a safe conditional request header.");
+        schedule.Complete(startup.AddSeconds(1),true,DateTime.MinValue);
+        var due=startup.AddMinutes(5).AddSeconds(1);
+        RequireUpdateSmoke(!schedule.Start(due.AddSeconds(-1),true,true,false)&&
+            !schedule.Start(due,true,false,false)&&schedule.Start(due,true,true,false),
+            "The next scheduled check repeated too soon or failed to resume after restoring.");
+        var newRelease=EvaluateOrbitChannel(new[]{SmokeRelease("v0.5.1-beta",true),SmokeRelease("v0.5.0-beta",true)},installed);
+        RequireUpdateSmoke(newRelease.State==OrbitVersionState.Outdated&&newRelease.Offer.Tag=="v0.5.1-beta",
+            "A new bare beta published while the application stayed open was not offered.");
+        schedule.Complete(due,false,DateTime.MinValue);
+        RequireUpdateSmoke(schedule.Due==due.AddMinutes(1)&&!schedule.Start(due.AddSeconds(59),true,true,false)&&
+            schedule.Start(due.AddMinutes(1),true,true,false),"Transient failure was not delayed before retry.");
+        var limitHeaders=new WebHeaderCollection();limitHeaders["Retry-After"]="900";
+        var until=OrbitRateLimit((HttpStatusCode)429,limitHeaders,due);
+        schedule.Complete(due,false,until);
+        schedule.ResetPreference();
+        RequireUpdateSmoke(until==due.AddMinutes(15)&&!schedule.Start(until.AddSeconds(-1),true,true,true)&&
+            schedule.Start(until,true,true,false),"Rate limits did not also block manual retries and preference toggles.");
+        schedule.Complete(until,true,DateTime.MinValue);
+        RequireUpdateSmoke(schedule.Start(until.AddSeconds(1),false,true,true),
+            "A user should be able to request a one-off check with automatic checks off.");
     }
 
     static void SmokeReplaceAndReopen(){

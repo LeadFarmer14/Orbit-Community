@@ -38,19 +38,25 @@ partial class Orbit {
     int HeaderIconWidth{get{return W>=1440?48:44;}}
     const int HeaderGap=6;
 
-    Rectangle HeaderButton(int i){
+    Rectangle HeaderSlot(int i){
         int left=UiMargin+BrandReserve;
         int right=HeaderClockBounds().Left-10;
-        int count=HeaderCount;
-        int width=Math.Min(W>=1440?206:140,(right-left-HeaderIconWidth-HeaderGap*count)/count);
-        int group=width*count+HeaderGap*count+HeaderIconWidth;
-        int x=Math.Max(left,Math.Min((W-group)/2,right-group));
-        return new Rectangle(x+i*(width+HeaderGap),HeaderTop,width,HeaderHeight);
+        // Use the full Deck group to anchor the first two tabs in both views.
+        int width=Math.Min(W>=1440?206:140,(right-left-HeaderIconWidth-HeaderGap*HeaderCount)/HeaderCount);
+        int group=width*HeaderCount+HeaderGap*HeaderCount+HeaderIconWidth;
+        int start=Math.Max(left,Math.Min((W-group)/2,right-group));
+        return new Rectangle(start+i*(width+HeaderGap),HeaderTop,width,HeaderHeight);
+    }
+
+    Rectangle HeaderButton(int i){
+        if(i==3)return deck?HeaderSlot(2):Rectangle.Empty; // Edit
+        if(i==2)return HeaderSlot(deck?3:2); // Spooner
+        return HeaderSlot(i);
     }
 
     Rectangle SettingsButton(){
-        var tail=HeaderButton(HeaderCount-1);
-        return new Rectangle(tail.Right+HeaderGap,tail.Top,HeaderIconWidth,tail.Height);
+        var slot=HeaderSlot(deck?4:3);
+        return new Rectangle(slot.Left,slot.Top,HeaderIconWidth,slot.Height);
     }
 
     Rectangle FullControl(bool close){
@@ -61,7 +67,7 @@ partial class Orbit {
 
     Rectangle UpdateButton(){
         int right=full?FullControl(false).Left-HeaderGap:W-UiMargin;
-        int width=W>=1440?138:108;
+        int width=W>=1920?181:W>=1440?124:108;
         return new Rectangle(right-width,HeaderTop,width,HeaderHeight);
     }
 
@@ -205,8 +211,8 @@ partial class Orbit {
         DrawBrand();
         DrawHeaderTab(0,HeaderButton(0).Width<67?"STATS":"DASHBOARD",!deck);
         DrawHeaderTab(1,"DECK",deck);
-        DrawHeaderTab(2,HeaderButton(2).Width>=112?"SPOONER SYSTEMS":"SPOONER",false);
         if(deck)DrawHeaderTab(3,editing?"DONE":"EDIT",editing);
+        DrawHeaderTab(2,HeaderButton(2).Width>=112?"SPOONER SYSTEMS":"SPOONER",false);
         DrawSettingsGear();
         DrawHeaderClock();
         var status=UpdateButton();
