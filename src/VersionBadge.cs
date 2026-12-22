@@ -86,23 +86,23 @@ partial class Orbit {
     }
 
     static Rectangle VersionStatusDot(Rectangle r){
-        return r.Width>=170?new Rectangle(r.Left+90,r.Top+(r.Height-7)/2,7,7):
+        return r.Width>=170?new Rectangle(r.Left+122,r.Top+(r.Height-8)/2,8,8):
             new Rectangle(r.Left+6,r.Top+(r.Height-32)/2+20,7,7);
     }
     static Rectangle VersionStatusVersionArea(Rectangle r){
-        return r.Width>=170?new Rectangle(r.Left+6,r.Top,80,r.Height):
-            new Rectangle(r.Left+6,r.Top+(r.Height-32)/2,r.Width-12,17);
+        return r.Width>=170?new Rectangle(r.Left+7,r.Top,108,r.Height):
+            new Rectangle(r.Left+6,r.Top+(r.Height-35)/2,r.Width-12,20);
     }
     static Rectangle VersionStatusTextArea(Rectangle r){
         var dot=VersionStatusDot(r);
-        return new Rectangle(dot.Right+6,r.Width>=170?r.Top:dot.Top-4,
-            r.Right-dot.Right-9,r.Width>=170?r.Height:15);
+        return new Rectangle(dot.Right+6,r.Width>=170?r.Top:dot.Top-3,
+            r.Right-dot.Right-9,r.Width>=170?r.Height:19);
     }
-    static int VersionStatusVersionSize(Rectangle r){return r.Width>=118?13:12;}
-    static int VersionStatusTextSize(Rectangle r){return r.Width>=170?11:10;}
+    static int VersionStatusVersionSize(Rectangle r){return r.Width>=170?18:r.Width>=118?16:13;}
+    static int VersionStatusTextSize(Rectangle r){return r.Width>=170?15:r.Width>=118?13:11;}
 
     static Rectangle VersionUpdateActionArea(Rectangle r){
-        if(r.Width>=170)return new Rectangle(r.Left+88,r.Top+(r.Height-34)/2,r.Width-91,34);
+        if(r.Width>=170)return new Rectangle(r.Left+119,r.Top+(r.Height-36)/2,r.Width-122,36);
         int top=VersionStatusVersionArea(r).Bottom;
         return new Rectangle(r.Left+3,top,r.Width-6,Math.Max(0,r.Bottom-top-2));
     }
@@ -127,10 +127,10 @@ partial class Orbit {
             int left=action.X+mark+14;
             int textWidth=Math.Max(0,action.Right-left-5);
             if(wide){
-                TextRenderer.DrawText(graphics,"UPDATE",VersionBadgeFont(12),
-                    new Rectangle(left,action.Top+2,textWidth,15),BackColor,opts);
-                TextRenderer.DrawText(graphics,"AVAILABLE",VersionBadgeFont(11),
-                    new Rectangle(left,action.Top+16,textWidth,15),BackColor,opts);
+                TextRenderer.DrawText(graphics,"UPDATE",VersionBadgeFont(14),
+                    new Rectangle(left,action.Top+2,textWidth,17),BackColor,opts);
+                TextRenderer.DrawText(graphics,"AVAILABLE",VersionBadgeFont(13),
+                    new Rectangle(left,action.Top+17,textWidth,17),BackColor,opts);
             }else{
                 TextRenderer.DrawText(graphics,VersionBadgeDisplayText(r),VersionBadgeFont(11),
                     new Rectangle(left,action.Top,textWidth,action.Height),BackColor,opts);

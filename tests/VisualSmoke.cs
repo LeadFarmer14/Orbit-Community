@@ -35,6 +35,7 @@ partial class Orbit {
         CheckSpoonerDetection();
         CheckSpoonerTaskSwitch();
         CheckVersionBadge(output);
+        CheckDeckButtonEditor(output);
         CheckOrbitHotkeys();
         CheckDashboardCorners();
         CheckDashboardFpsFooter();
@@ -919,7 +920,7 @@ partial class Orbit {
                             int labelWidth=TextRenderer.MeasureText(installedVersionLabel,form.VersionBadgeFont(VersionStatusVersionSize(r)),
                                 measure,flags).Width;
                             int statusWidth=TextRenderer.MeasureText(actionable?(r.Width>=170?"AVAILABLE":"UPDATE"):form.VersionBadgeDisplayText(inline),
-                                form.VersionBadgeFont(actionable?11:VersionStatusTextSize(r)),measure,flags).Width;
+                                form.VersionBadgeFont(actionable?(r.Width>=170?13:11):VersionStatusTextSize(r)),measure,flags).Width;
                             Require(labelWidth<=VersionStatusVersionArea(inline).Width&&
                                 statusWidth<=(actionable?pill.Width-mark-19:VersionStatusTextArea(inline).Width),
                                 "Inline version or action text clipped at "+width+" ("+labelWidth+"/"+statusWidth+").");
@@ -965,6 +966,18 @@ partial class Orbit {
             var buffer=new System.Text.StringBuilder(512);
             GetWindowText(hwnd,buffer,buffer.Capacity);return buffer.ToString();
         }
+        public static bool Choose(string caption,int command){
+            bool found=false;
+            EnumThreadWindows(GetCurrentThreadId(),(window,unused)=>{
+                if(Text(window)!=caption)return true;
+                var button=GetDlgItem(window,command);
+                if(button==IntPtr.Zero)return true;
+                found=PostMessage(window,0x0111,new IntPtr(command),button);
+                return !found;
+            },IntPtr.Zero);
+            return found;
+        }
+
         public static bool Cancel(string tag,string preview,bool fallback){
             bool saw=false;
             EnumThreadWindows(GetCurrentThreadId(),(hwnd,unused)=>{
@@ -982,6 +995,129 @@ partial class Orbit {
                 return false;
             },IntPtr.Zero);
             return saw;
+        }
+    }
+
+    static T EditorControl<T>(Control root,string name) where T:Control {
+        var matches=root.Controls.Find(name,true);
+        Require(matches.Length==1&&matches[0] is T,"Missing Deck editor control "+name+".");
+        return (T)matches[0];
+    }
+
+    static void CheckDeckButtonEditor(string output){
+        Require(deckChoices.Select(c=>c.Kind).Distinct().Count()==22&&
+            FilterDeckChoices(MediaGroup,"volume").Length==2&&
+            FilterDeckChoices(editorGroups[0],"PresentMon").Any(c=>c.Kind=="Live FPS"),
+            "Deck action search lost an existing action or source description.");
+        var folder=Path.Combine(Path.GetTempPath(),"OrbitDeckEditor-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var shortcut=Path.Combine(folder,"Sample App.lnk");
+        var art=Path.Combine(folder,"preview.png");
+        File.WriteAllText(shortcut,"Synthetic path fixture, never opened.");
+        using(var image=new Bitmap(160,120))
+        using(var graphic=Graphics.FromImage(image))
+        using(var brush=new SolidBrush(Color.FromArgb(241,194,83))){
+            graphic.Clear(Color.FromArgb(18,49,55));
+            graphic.FillPolygon(brush,new[]{new Point(80,14),new Point(131,60),new Point(80,106),new Point(29,60)});
+            image.Save(art,ImageFormat.Png);
+        }
+        try{
+            using(var owner=new Orbit()){
+                Require(owner.actions.All(action=>deckChoices.Any(c=>c.Kind==action)),
+                    "The new picker did not preserve every installed Deck action.");
+                var old=new Tile("Volume down","Quiet mode","",""){
+                    alignment=TileAlignment.Top,fontSize=19,textColor=Color.PaleTurquoise.ToArgb(),subtitle="Sound",animateGif=false};
+                var encoded=old.Encode();
+                var sizes=new[]{new Size(740,480),new Size(1280,720),new Size(2560,720)};
+                foreach(var size in sizes)foreach(float dpi in new[]{96f,144f}){
+                    using(var editor=new DeckButtonEditor(owner,old,"Home",5,size,dpi)){
+                        editor.Show();Application.DoEvents();
+                        var save=EditorControl<Button>(editor,"DeckSave");
+                        var cancel=EditorControl<Button>(editor,"DeckCancel");
+                        var start=editor.PointToClient(save.PointToScreen(Point.Empty));
+                        Require(editor.Size.Width<=size.Width&&editor.Size.Height<=size.Height&&
+                            editor.ClientRectangle.Contains(new Rectangle(start,save.Size))&&cancel.Visible&&save.Visible,
+                            "Deck editor footer did not fit the compact/DPI work area.");
+                        Require(!EditorControl<TextBox>(editor,"DeckSource").Visible&&
+                            !EditorControl<Button>(editor,"DeckBrowse").Visible,"A simple media action showed a source field.");
+                        cancel.PerformClick();
+                        Require(editor.Result==null&&old.Encode()==encoded,"Cancel changed a tile or its appearance.");
+                    }
+                }
+
+                using(var editor=new DeckButtonEditor(owner,old,"Home",5,new Size(740,480),96)){
+                    editor.Show();Application.DoEvents();
+                    var find=EditorControl<TextBox>(editor,"DeckSearch");
+                    var list=EditorControl<ListBox>(editor,"DeckActionList");
+                    var field=EditorControl<TextBox>(editor,"DeckSource");
+                    var save=EditorControl<Button>(editor,"DeckSave");
+                    find.Text="website";
+                    Require(list.Items.Count==1,"Search did not narrow the action list to websites.");
+                    list.SelectedIndex=0;
+                    Require(field.Visible&&field.AccessibleName=="Website address"&&
+                        !EditorControl<Button>(editor,"DeckBrowse").Visible,
+                        "Website did not expose a URL-only setup.");
+                    field.Text="not a website";save.PerformClick();
+                    Require(editor.Visible&&editor.Result==null&&EditorControl<Label>(editor,"DeckFeedback").Text.Contains("website"),
+                        "An incomplete website was saved or did not receive guidance.");
+                    field.Text="example.com";save.PerformClick();
+                    Require(editor.Result!=null&&editor.Result.kind=="Website"&&editor.Result.target=="https://example.com"&&
+                        editor.Result.label==old.label&&editor.Result.alignment==old.alignment&&editor.Result.textColor==old.textColor&&
+                        editor.Result.fontSize==old.fontSize&&editor.Result.subtitle==old.subtitle&&editor.Result.animateGif==old.animateGif&&old.Encode()==encoded,
+                        "Save lost existing tile appearance or mutated the caller before commit.");
+                }
+                using(var editor=new DeckButtonEditor(owner,new Tile("Open file or app","Sample app",shortcut),"Home",2,new Size(1280,720),96)){
+                    editor.Show();Application.DoEvents();
+                    Require(EditorControl<TextBox>(editor,"DeckSource").AccessibleName=="Application or shortcut"&&
+                        EditorControl<Button>(editor,"DeckFindApps").Visible&&EditorControl<Button>(editor,"DeckBrowse").Visible,
+                        "Application setup omitted supported app discovery or browse.");
+                    EditorControl<Button>(editor,"DeckSave").PerformClick();
+                    Require(editor.Result!=null&&editor.Result.target==shortcut&&editor.Result.kind=="Open file or app",
+                        "A legacy app shortcut did not round-trip.");
+                }
+
+                owner.tiles[0]=old;
+                var occupied=Path.Combine(folder,"not-a-folder");
+                File.WriteAllText(occupied,"Blocked path fixture.");
+                owner.config=Path.Combine(occupied,"deck-pages-v4.txt");
+                using(var editor=new DeckButtonEditor(owner,old,"Home",1,new Size(1280,720),96,
+                    value=>owner.TryCommitEditorTile(0,value)))
+                using(var confirm=new System.Windows.Forms.Timer{Interval=35}){
+                    editor.Show();Application.DoEvents();
+                    confirm.Tick+=(s,e)=>SyntheticUpdatePrompt.Choose("Remove Deck button",6);
+                    confirm.Start();
+                    EditorControl<Button>(editor,"DeckRemove").PerformClick();confirm.Stop();
+                    Require(editor.Visible&&editor.Result==null&&owner.tiles[0].Encode()==encoded&&
+                        EditorControl<Label>(editor,"DeckFeedback").Text.Contains("retry"),
+                        "An unsuccessful confirmed removal closed the editor or lost the original tile.");
+                    owner.config=Path.Combine(folder,"deck-pages-v4.txt");
+                    confirm.Start();EditorControl<Button>(editor,"DeckRemove").PerformClick();confirm.Stop();
+                    Require(editor.Result!=null&&editor.Result.kind==""&&owner.tiles[0].kind==""&&File.Exists(owner.config),
+                        "Confirmed removal did not transactionally save an empty slot.");
+                }
+
+                SaveDeckEditorPreview(owner,new Tile("Volume down","Volume down"),new Size(2560,720),output,"editor-media.png");
+                SaveDeckEditorPreview(owner,new Tile("Open file or app","Sample app",shortcut,art){
+                    alignment=TileAlignment.Center,textColor=Color.PaleTurquoise.ToArgb()
+                },new Size(2560,720),output,"editor-app.png");
+                SaveDeckEditorPreview(owner,new Tile("Website","Project homepage","https://example.com",art){
+                    alignment=TileAlignment.Top,subtitle="FAVORITE",fontSize=19
+                },new Size(2560,720),output,"editor-web.png");
+                SaveDeckEditorPreview(owner,new Tile("Website","Project homepage","https://example.com"),new Size(740,480),output,"editor-compact.png");
+            }
+        }finally{if(Directory.Exists(folder))Directory.Delete(folder,true);}
+    }
+
+    static void SaveDeckEditorPreview(Orbit owner,Tile tile,Size working,string output,string name){
+        using(var editor=new DeckButtonEditor(owner,tile,"Home",3,working,96)){
+            editor.Show();
+            var clock=System.Diagnostics.Stopwatch.StartNew();
+            do{Application.DoEvents();System.Threading.Thread.Sleep(15);}while(clock.ElapsedMilliseconds<250);
+            using(var image=new Bitmap(editor.Width,editor.Height)){
+                editor.DrawToBitmap(image,new Rectangle(Point.Empty,editor.Size));
+                image.Save(Path.Combine(output,name),ImageFormat.Png);
+            }
+            editor.Close();
         }
     }
 
