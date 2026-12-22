@@ -70,6 +70,27 @@ partial class Orbit {
         @"(?:^|[^0-9.])v?([0-9]+\.[0-9]+(?:\.[0-9]+){0,2})(?![0-9.])",
         RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
 
+    static Version SpoonerManifestVersion(string file) {
+        var parent=new DirectoryInfo(Path.GetDirectoryName(file));
+        // Inspect only the executable directory and a conventional bin parent.
+        for(int depth=0;parent!=null&&depth<2;depth++,parent=parent.Parent) {
+            foreach(var name in new[]{"VERSION","VERSION.txt"})try {
+                var marker=Path.Combine(parent.FullName,name);
+                if(!File.Exists(marker))continue;
+                using(var reader=new StreamReader(marker)) {
+                    var chars=new char[128];
+                    int n=reader.ReadBlock(chars,0,chars.Length);
+                    var match=spoonerVersionPart.Match(new string(chars,0,n));
+                    Version v;
+                    if(match.Success&&Version.TryParse(match.Groups[1].Value,out v))
+                        return new Version(v.Major,v.Minor,Math.Max(0,v.Build),Math.Max(0,v.Revision));
+                }
+            }catch(IOException){}catch(UnauthorizedAccessException){}
+            if(!string.Equals(parent.Name,"bin",StringComparison.OrdinalIgnoreCase))break;
+        }
+        return null;
+    }
+
     static Version SpoonerFolderVersion(string file) {
         // The distributed folder names identify the public version even when
         // the executable carries a generic Electron or .NET file version.
@@ -98,7 +119,7 @@ partial class Orbit {
     static string PreferredSpoonerCopy(IEnumerable<string> paths) {
         var copies=paths.Select(ValidSpoonerPath).Where(p=>p!=null)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(path=>{var folder=SpoonerFolderVersion(path);return new{Path=path,Folder=folder!=null,Version=folder??SpoonerFileVersion(path)};})
+            .Select(path=>{var folder=SpoonerManifestVersion(path)??SpoonerFolderVersion(path);return new{Path=path,Folder=folder!=null,Version=folder??SpoonerFileVersion(path)};})
             .OrderByDescending(copy=>copy.Folder).ThenByDescending(copy=>copy.Version).Take(2).ToArray();
         if(copies.Length==1)return copies[0].Path;
         if(copies.Length==2&&copies[0].Version!=null&&(copies[0].Folder!=copies[1].Folder||!copies[0].Version.Equals(copies[1].Version)))
@@ -130,18 +151,17 @@ partial class Orbit {
                 string path=SpoonerProcessPath(process);
                 if(path==null||(requestedPath!=null&&!string.Equals(path,requestedPath,StringComparison.OrdinalIgnoreCase)))continue;
                 IntPtr window;
-                try{window=process.MainWindowHandle;}catch(InvalidOperationException){continue;}
+                try{window=SpoonerReturnWindow.FindCompanionWindow(process.Id,true);}catch(InvalidOperationException){continue;}
                 if(window==IntPtr.Zero)continue;
                 if(window==foreground){chosen=process;target=window;matches=1;break;}
                 if(++matches==1){chosen=process;target=window;}
             }
             if(chosen==null||(requestedPath==null&&matches!=1))return false;
-            SpoonerReturnWindow.ActivateCompanion(target);
             var active=chosen;
             chosen=null;
             // Ownership transfers only after there is one verified, usable running window.
             processes=processes.Where(p=>p!=active).ToArray();
-            ShowSpoonerReturn(active);
+            ShowSpoonerReturn(active,false,target);
             return true;
         } finally {
             foreach(var process in processes)process.Dispose();
@@ -193,7 +213,9 @@ partial class Orbit {
                 .Select(ValidSpoonerPath).Where(p=>p!=null).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var preferred=PreferredSpoonerCopy(candidates);
             if(preferred!=null) {
-                var decision=MessageBox.Show(this,"Open this detected Spooner Systems copy? Only open it if you recognize it as the official package.\n\n"+preferred+
+                var version=SpoonerManifestVersion(preferred)??SpoonerFolderVersion(preferred);
+                string edition=version==null?"":" (version "+version.ToString(3)+")";
+                var decision=MessageBox.Show(this,"Open this detected Spooner Systems copy"+edition+"? Only open it if you recognize it as the official package.\n\n"+preferred+
                     "\n\nChoose No to browse for a different copy.",SpoonerAction,MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
                 if(decision==DialogResult.Cancel)return;
                 if(decision==DialogResult.Yes) {

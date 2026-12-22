@@ -24,7 +24,7 @@ jobs:
       - name: Package public executable
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/Orbit.exe, README.md, BETA-TEST.md -DestinationPath Orbit-Community-win-x64.zip
+          Compress-Archive -Path dist/Orbit.exe, README.md, BETA-TEST.md, LICENSE -DestinationPath Orbit-Community-win-x64.zip
           Add-Content $env:GITHUB_STEP_SUMMARY "Windows x64 build, updater replacement/reopen, Deck migration, live CPU, and layout smoke checks passed."
       - uses: actions/upload-artifact@v4
         with:
@@ -48,7 +48,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      BETA_TAG: v0.2.1-beta.4
+      BETA_TAG: v0.2.1-beta.5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -84,7 +84,7 @@ jobs:
         run: |
           set -euo pipefail
           latest="$(gh release view "$BETA_TAG" --json url --jq .url)"
-          for previous in v0.2.0-beta.1 v0.2.1-beta.1 v0.2.1-beta.2 v0.2.1-beta.3; do
+          for previous in v0.2.0-beta.1 v0.2.1-beta.1 v0.2.1-beta.2 v0.2.1-beta.3 v0.2.1-beta.4; do
             [[ "$previous" != "$BETA_TAG" ]] || continue
             notes="$(mktemp)"
             gh release view "$previous" --json body --jq .body > "$notes"
@@ -113,7 +113,7 @@ jobs:
       - name: Check notification and stage the official ZIP using the original public updater
         shell: powershell
         env:
-          ORBIT_SOURCE_BETA: ${{ github.event_name == 'pull_request' && 'v0.2.1-beta.2' || 'v0.2.1-beta.3' }}
-          ORBIT_DESTINATION_BETA: ${{ github.event_name == 'pull_request' && 'v0.2.1-beta.3' || 'v0.2.1-beta.4' }}
+          ORBIT_SOURCE_BETA: ${{ github.event_name == 'pull_request' && 'v0.2.1-beta.3' || 'v0.2.1-beta.4' }}
+          ORBIT_DESTINATION_BETA: ${{ github.event_name == 'pull_request' && 'v0.2.1-beta.4' || 'v0.2.1-beta.5' }}
           GITHUB_TOKEN: ${{ github.token }}
         run: tests/UpdatePublishedBeta.ps1

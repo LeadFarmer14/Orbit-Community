@@ -12,11 +12,11 @@ Orbit Community is a local Windows dashboard and touchscreen launcher. It runs i
 
 The package requires Windows x64 and [.NET Framework 4.8 or later](https://learn.microsoft.com/en-us/dotnet/framework/install/on-windows-11). Core monitoring works as a standard user. The release executable is unsigned.
 
-The Dashboard and Deck use a gold-on-navy appearance on a fresh profile. The wide header pairs The League’s mark with the ORBIT wordmark and uses a compact layout in smaller windows. Other accents are available in **Settings**, and existing accent choices, page names, and button layouts are preserved. On a wide display the Deck uses eight columns; narrower windows use six. The **Spooner Systems** header button opens the optional companion separately. Orbit’s **Return to Orbit** button stays at the bottom of the companion window and appears only while Spooner is active. Use **Alt+Tab** to switch back normally.
+The Dashboard and Deck use a gold-on-navy appearance on a fresh profile. The wide header pairs The League’s mark with the ORBIT wordmark and uses a compact layout in smaller windows. Other accents are available in **Settings**, and existing accent choices, page names, and button layouts are preserved. On a wide display the Deck uses eight columns; narrower windows use six. The **Spooner Systems** header button opens the optional companion separately. Orbit’s **Return to Orbit** button stays at the bottom of the displayed companion window, including when Spooner opens without taking keyboard focus. Use **Alt+Tab** to switch back normally.
 
 ## Updates
 
-Orbit checks this repository's official GitHub releases at startup and every six hours while open. Stable builds check stable releases; beta builds also check for newer betas. The original v0.2.0-beta.1 checks stable only, so download the newer beta once to move to the beta update channel. It does not install updates from ordinary Git commits. A gold wrench appears in the header only if the release is newer than the installed build. Tap it to review and install the update. Orbit downloads the official Windows x64 ZIP in the background, verifies GitHub's SHA-256 digest and the executable version, then briefly closes and reopens on the same display and Deck page. It waits while you are editing the Deck. Your Deck and preferences stay in place. If the install folder is not writable or the update cannot be verified, use the official release page instead. Orbit's executable remains unsigned. The optional release check can be turned off in **Settings** and does not send telemetry or layout data.
+Orbit checks this repository's official GitHub releases at startup and every six hours while open. Stable builds check stable releases; beta builds also check for newer betas. The original v0.2.0-beta.1 checks stable only, so download the newer beta once to move to the beta update channel. It does not install updates from ordinary Git commits. A gold wrench appears in the header only if the release is newer than the installed build. Tap it to review and install the update. Orbit downloads the official Windows x64 ZIP in the background, verifies GitHub's SHA-256 digest and the executable version, then briefly closes and reopens on the same display and Deck page. It waits while you are editing the Deck. Your Deck and preferences stay in place. If the install folder is not writable or the update cannot be verified, use the official release page instead. Orbit's executable remains unsigned. The optional release check can be turned off in **Settings**. When enabled, Orbit makes outbound HTTPS requests to GitHub for release metadata and, if an update is approved, the ZIP. Orbit does not upload telemetry, settings, or Deck layouts.
 
 ## Dashboard data sources
 
@@ -55,3 +55,9 @@ Run `build.cmd` from the repository root. It creates `dist/Orbit.exe` using the 
 Layouts and preferences live under `%LOCALAPPDATA%\OrbitCommunity` for each Windows user. Buttons may point to local paths and icons. Remove identifying details before sharing screenshots or diagnostics.
 
 See [Development handoff](HANDOFF.md) for the project map and test checklist.
+
+## License
+
+Copyright (c) Orbit Community contributors.
+
+The public Orbit Community source code is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). This license does not grant rights to use the ORBIT or The League names, logos, or other marks as trademarks. Spooner Systems is independent software, is not bundled with Orbit Community, and is not covered by this license.
