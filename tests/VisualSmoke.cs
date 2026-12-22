@@ -24,6 +24,7 @@ partial class Orbit {
         CheckDeckDrag();
         CheckHardwareIdentity();
         CheckFestiveTheme();
+        CheckFestiveSettings();
         CheckSpoonerDetection();
         using(var form=new Orbit()){
             form.FormBorderStyle=FormBorderStyle.None;
@@ -337,13 +338,24 @@ partial class Orbit {
                     Require(!cells[i].IntersectsWith(cells[j]),"Deck touch targets overlap.");
                 var layout=MeasureTile(cells[0],restored,false);
                 Require(layout.Title.Bottom<=layout.Art.Top&&layout.Second.Top>=layout.Art.Bottom,"Edge labels overlap artwork.");
-                restored.alignment=TileAlignment.Center;
-                var centered=MeasureTile(cells[0],restored,false);
-                Require(!centered.Second.IsEmpty&&!centered.Art.IntersectsWith(centered.Title)&&
-                    centered.Second.Top>=centered.Title.Bottom&&!centered.Art.IntersectsWith(centered.Second)&&
-                    Math.Abs((centered.Title.Top+centered.Title.Bottom)-(cells[0].Top+cells[0].Bottom))<=1,
-                    "Centered label or independent bottom label overlapped artwork.");
-                restored.alignment=TileAlignment.Top;
+                string subtitle=restored.subtitle;
+                foreach(string optional in new[]{"",subtitle}){
+                    restored.subtitle=optional;
+                    restored.alignment=TileAlignment.Bottom;
+                    var bottom=MeasureTile(cells[0],restored,false);
+                    restored.alignment=TileAlignment.Center;
+                    var centered=MeasureTile(cells[0],restored,false);
+                    Require(centered.Art==bottom.Art&&
+                        ContainImage(centered.Art,new Size(60,30))==ContainImage(bottom.Art,new Size(60,30)),
+                        "Center placement changed the icon's geometry compared to Bottom.");
+                    Require(centered.Art.IntersectsWith(centered.Title)&&
+                        Math.Abs((centered.Title.Top+centered.Title.Bottom)-(cells[0].Top+cells[0].Bottom))<=1,
+                        "Centered text must overlay the unchanged icon.");
+                    Require(optional==""?centered.Second.IsEmpty:
+                        centered.Second.Top>=centered.Title.Bottom&&!centered.Art.IntersectsWith(centered.Second),
+                        "The independent bottom label must remain clear of the artwork.");
+                }
+                restored.subtitle=subtitle;restored.alignment=TileAlignment.Top;
                 var fit=ContainImage(layout.Art,new Size(60,30));
                 Require(layout.Art.Contains(fit)&&Math.Abs(fit.Width-2*fit.Height)<=1,"Artwork was stretched.");
             }
@@ -474,6 +486,36 @@ partial class Orbit {
                 form.gold==C("EBC452")&&form.BackColor==C("0C101C")&&form.panel==C("141827"),
                 "Switching back did not restore the original Gold preset.");
         }
+    }
+
+    static void CheckFestiveSettings(){
+        string temp=Path.Combine(Path.GetTempPath(),"OrbitChristmasSmoke-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try{
+            using(var form=new Orbit())
+            using(var timer=new Timer{Interval=50}){
+                form.config=Path.Combine(temp,"deck-v1.txt");
+                form.theme=4;form.ApplyOrbitPalette();
+                string error="The Settings accent control was not exercised.";
+                timer.Tick+=(sender,args)=>{
+                    Form dialog=null;
+                    foreach(Form window in Application.OpenForms)if(window.Text=="Orbit preferences"){dialog=window;break;}
+                    if(dialog==null)return;
+                    timer.Stop();
+                    try{
+                        var dropdown=dialog.Controls.OfType<ComboBox>().Single(c=>c.Items.Contains("Christmas"));
+                        Require(dropdown.SelectedItem.ToString()=="Gold","The default selected accent was not Gold.");
+                        dropdown.SelectedItem="Christmas";
+                        dialog.Controls.OfType<Button>().Single(b=>b.Text=="Apply").PerformClick();
+                        error=null;
+                    }catch(Exception ex){error=ex.Message;dialog.Close();}
+                };
+                timer.Start();form.Settings();
+                Require(error==null,error);
+                Require(form.ChristmasTheme&&File.ReadAllLines(form.settingsFile)[3]==ChristmasAccent.ToString(),
+                    "Settings did not apply and persist the Christmas preset.");
+            }
+        }finally{Directory.Delete(temp,true);}
     }
 
     static void SaveVisual(Orbit form,string output,string name){
