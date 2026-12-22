@@ -559,16 +559,18 @@ partial class Orbit {
         Require(TaskSwitchPresentation.SwitchStyle(appWindow|unrelated,true,0)==(toolWindow|unrelated)&&
             TaskSwitchPresentation.SwitchStyle(toolWindow|unrelated|topMost,false,appWindow)==
             (appWindow|unrelated|topMost),"Spooner presentation changed unrelated extended window styles.");
-        using(var owner=new Form()){
+        using(var owner=new Form{StartPosition=FormStartPosition.Manual}){
             owner.Bounds=new Rectangle(57,92,640,260);
-            var beforeBounds=owner.Bounds;
             var handle=owner.Handle;
+            var beforeBounds=owner.Bounds;
             var beforeStyle=TaskSwitchPresentation.ReadStyle(handle);
             var scope=new TaskSwitchPresentation(owner);
             scope.SetPresented(true);
-            Require(owner.Handle==handle&&owner.Bounds==beforeBounds&&!owner.Visible&&owner.ShowInTaskbar&&
-                TaskSwitchPresentation.ReadStyle(handle)==TaskSwitchPresentation.SwitchStyle(beforeStyle,true,0),
-                "The window was recreated, moved, activated, or not excluded from the switcher.");
+            Require(owner.Handle==handle,"Marking the window for task switching recreated its HWND.");
+            Require(owner.Bounds==beforeBounds,"Marking the window for task switching changed its bounds.");
+            Require(!owner.Visible&&owner.ShowInTaskbar,"Marking the window for task switching changed its WinForms visibility settings.");
+            Require(TaskSwitchPresentation.ReadStyle(handle)==TaskSwitchPresentation.SwitchStyle(beforeStyle,true,0),
+                "The native HWND task-switch style did not change as intended.");
             // A covered companion / unrelated foreground app is still in the
             // same presentation; repeating sync must not change the saved style.
             scope.SetPresented(OwnsTaskSwitchPresentation(true,true,true));
