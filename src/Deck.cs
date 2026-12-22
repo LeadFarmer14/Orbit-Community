@@ -114,10 +114,11 @@ partial class Orbit {
  static TileLayout MeasureTile(Rectangle rect,Tile tile,bool empty){
  var inside=rect;inside.Inflate(-Math.Min(8,rect.Width/12),-Math.Min(7,rect.Height/12));
  int wanted=tile.fontSize==0?Math.Max(12,Math.Min(22,rect.Height/7)):tile.fontSize;
- int size=Math.Max(9,Math.Min(wanted,Math.Min(inside.Width/3,inside.Height/(tile.subtitle==""?2:3))));
- int band=Math.Min(inside.Height/2,size+5);
- var result=new TileLayout{Art=inside,Size=size};
  bool second=!empty&&tile.subtitle.Length!=0;
+ int maxBand=inside.Height/(second?3:2);
+ int size=Math.Max(9,Math.Min(wanted,Math.Min(inside.Width/3,maxBand-4)));
+ int band=Math.Min(maxBand,size+5);
+ var result=new TileLayout{Art=inside,Size=size};
  if(empty||tile.alignment==TileAlignment.Bottom){
    result.Title=new Rectangle(inside.X,inside.Bottom-band,inside.Width,band);
    result.Art.Height-=band;
