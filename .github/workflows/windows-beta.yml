@@ -65,7 +65,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      RELEASE_TAG: v0.7.1
+      RELEASE_TAG: v0.7.2
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -101,7 +101,7 @@ jobs:
           fi
           python3 scripts/check_release_summary.py RELEASE-BETA.md
           python3 scripts/package_orbit.py verify Orbit-Community-win-x64.zip ORBIT-App-win-x64.zip
-          gh release create "$tag" "ORBIT-App-win-x64.zip#Manual Windows download (ORBIT App folder)" Orbit-Community-win-x64.zip previews/dashboard.png previews/deck.png \
+          gh release create "$tag" "ORBIT-App-win-x64.zip#Manual Windows download (ORBIT App folder)" Orbit-Community-win-x64.zip previews/dashboard.png previews/deck.png previews/festive-dashboard.png previews/festive-deck.png \
             --target "$GITHUB_SHA" --title "Orbit Community $tag" "${release_flags[@]}" --notes-file RELEASE-BETA.md
           echo "published=true" >> "$GITHUB_OUTPUT"
       - name: Point previous release pages to the new download
@@ -110,7 +110,7 @@ jobs:
         run: |
           set -euo pipefail
           latest="$(gh release view "$RELEASE_TAG" --json url --jq .url)"
-          for previous in v0.2.0-beta.1 v0.2.1-beta.1 v0.2.1-beta.2 v0.2.1-beta.3 v0.2.1-beta.4 v0.2.1-beta.5 v0.3.0-beta.1 v0.4.0-beta v0.4.1-beta v0.4.2-beta v0.5.0-beta v0.5.1-beta v0.5.2-beta v0.6.0-beta v0.6.1-beta v0.7.0; do
+          for previous in v0.2.0-beta.1 v0.2.1-beta.1 v0.2.1-beta.2 v0.2.1-beta.3 v0.2.1-beta.4 v0.2.1-beta.5 v0.3.0-beta.1 v0.4.0-beta v0.4.1-beta v0.4.2-beta v0.5.0-beta v0.5.1-beta v0.5.2-beta v0.6.0-beta v0.6.1-beta v0.7.0 v0.7.1; do
             [[ "$previous" != "$RELEASE_TAG" ]] || continue
             notes="$(mktemp)"
             gh release view "$previous" --json body --jq .body > "$notes"
@@ -139,7 +139,7 @@ jobs:
       - name: Check notification and stage the official ZIP using the original public updater
         shell: powershell
         env:
-          ORBIT_SOURCE_BETA: ${{ github.event_name == 'pull_request' && 'v0.6.0-beta' || 'v0.7.0' }}
-          ORBIT_DESTINATION_BETA: ${{ github.event_name == 'pull_request' && 'v0.6.1-beta' || 'v0.7.1' }}
+          ORBIT_SOURCE_BETA: ${{ github.event_name == 'pull_request' && 'v0.6.0-beta' || 'v0.7.1' }}
+          ORBIT_DESTINATION_BETA: ${{ github.event_name == 'pull_request' && 'v0.6.1-beta' || 'v0.7.2' }}
           GITHUB_TOKEN: ${{ github.token }}
         run: tests/UpdatePublishedBeta.ps1
