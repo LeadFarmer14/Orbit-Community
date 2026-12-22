@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyInformationalVersion("0.3.0-beta.1")]
+[assembly: AssemblyInformationalVersion("0.4.0-beta")]
 
 partial class Orbit {
     const string OrbitRepo = "https://github.com/LeadFarmer14/Orbit-Community/releases/";

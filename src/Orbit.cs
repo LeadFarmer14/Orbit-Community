@@ -8,7 +8,7 @@ using System.Diagnostics;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Orbit Community")]
-[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyVersion("0.4.0.0")]
 
 partial class Orbit {
     volatile string[] drives = FixedDrives().Take(2).ToArray();
@@ -25,7 +25,7 @@ partial class Orbit {
     const TextFormatFlags alignment = TextFormatFlags.HorizontalCenter |
         TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
         TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-    readonly Color[] accents = {C("5DE5C2"),C("8ABEFF"),C("FFD06A"),C("D4A8FF"),C("EBC452")};
+    readonly Color[] accents = {C("5DE5C2"),C("8ABEFF"),C("FFD06A"),C("D4A8FF"),C("EBC452"),C("F2CF83")};
     int theme=4;
     string settingsFile {get{return Path.Combine(Path.GetDirectoryName(config),"preferences.txt");}}
 
@@ -66,7 +66,7 @@ partial class Orbit {
                 }
             }
         } catch(Exception ex){MessageBox.Show(ex.Message,"Preferences unavailable");}
-        gold=accents[theme];
+        ApplyOrbitPalette();
         LoadSources();
         LoadFpsSettings();
         InitDeck();
@@ -130,7 +130,8 @@ partial class Orbit {
 
     void RunOrbitDialog(Action show){
         orbitModalDepth++;
-        try{show();}finally{orbitModalDepth--;}
+        RefreshWork();
+        try{show();}finally{orbitModalDepth--;RefreshWork();}
     }
 
     void Settings(){
@@ -145,7 +146,7 @@ partial class Orbit {
             controls.Add(new Label{Text="Display",Left=20,Top=38});
             controls.Add(display);
             var color=new ComboBox{Left=193,Top=74,Width=330,DropDownStyle=ComboBoxStyle.DropDownList};
-            color.Items.AddRange(new[]{"Mint","Sky","Amber","Lilac","Gold"});
+            color.Items.AddRange(new[]{"Mint","Sky","Amber","Lilac","Gold","Christmas"});
             color.SelectedIndex=theme;
             controls.Add(new Label{Text="Accent",Left=20,Top=78});
             controls.Add(color);
@@ -177,7 +178,7 @@ partial class Orbit {
             controls.AddRange(new Control[]{ok,cancel});dialog.CancelButton=cancel;
             dialog.Height=Math.Min(dialog.Height,Screen.FromControl(this).WorkingArea.Height);
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-            routerPing=ping.Checked;interval=slow.Checked?2000:1000;theme=color.SelectedIndex;gold=accents[theme];
+            routerPing=ping.Checked;interval=slow.Checked?2000:1000;theme=color.SelectedIndex;ApplyOrbitPalette();
             if(checkOrbitUpdates!=updates.Checked){
                 checkOrbitUpdates=updates.Checked;orbitUpdate=null;nextOrbitCheck=DateTime.MinValue;
                 CheckForOrbitUpdate();
@@ -208,6 +209,7 @@ partial class Orbit {
             if(paintClip.Bottom>HeaderBottom){
                 if(deck)DrawDeck();else DrawDashboard();
             }
+            if(ChristmasTheme)DrawFestiveDetails();
         }finally{g=null;}
     }
 }

@@ -90,6 +90,7 @@ partial class Orbit : Form {
  void RefreshWork(){
   if(!runtimeStarted||closing)return;
   bool shown=RenderingVisible;
+  RefreshDeckMedia(shown&&deck);
   if(shown&&!deck)QueueHardwareDiscovery();
   Reading needed=NeededReadings(shown);
   UpdateFrameVisibility(Has(needed,Reading.Fps));
@@ -121,6 +122,7 @@ partial class Orbit : Form {
    UpdateFrames();
    bool fpsChanged=fpsText!=oldFps||frameDetail!=oldFrameDetail;
    Invalidate(HeaderClockBounds());
+   if(ChristmasTheme)AdvanceFestiveLights();
    if(!deck){
     if(sampled)Invalidate(new Rectangle(0,HeaderBottom,W,Math.Max(0,H-HeaderBottom-FooterHeight)));
     if(fpsChanged)Invalidate(new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight));
@@ -286,7 +288,7 @@ partial class Orbit : Form {
   frameDemand=new FrameDemand("");
   lock(frameLifecycle){StopFrames();}
   foreach(var font in fonts.Values)font.Dispose();
-  foreach(var image in images.Values)if(image!=null)image.Dispose();
+  DisposeDeckMedia();
   if(orbitIcon!=null)orbitIcon.Dispose();
  }
  protected override void Dispose(bool disposing){
