@@ -18,7 +18,7 @@ partial class Orbit {
         CheckFullscreenShell();
         CheckGraphMotion();
         if(args.Length>0&&args[0]=="--deck-only"){
-            CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckEmptyDeckTiles();
+            CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckEmptyDeckTiles();CheckDeckTileOperations();
             Console.WriteLine("Deck checks passed");return;
         }
         CheckFpsDialog();
@@ -29,6 +29,7 @@ partial class Orbit {
         CheckDeckAppearance();
         CheckEmptyDeckTiles();
         CheckDeckDrag();
+        CheckDeckTileOperations();
         CheckHardwareIdentity();
         CheckFestiveTheme();
         CheckFestiveSettings();

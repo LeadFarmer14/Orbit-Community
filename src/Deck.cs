@@ -153,7 +153,8 @@ partial class Orbit {
      return;
    }
    if(moved)return;
-   if(CanEditTile(e.Button))RunOrbitDialog(()=>EditTile(n));
+   if(editing)OpenDeckTileMenu(start);
+   else if(CanEditTile(e.Button))RunOrbitDialog(()=>EditTile(n));
    else if(e.Button==MouseButtons.Left&&tiles[n].kind!="")Execute(tiles[n]);
    return;
  }
@@ -164,8 +165,7 @@ partial class Orbit {
     int offset=bank*DeckPageSize;
     var revised=(Tile[])tiles.Clone();
     for(int i=0;i<DeckPageSize;i++)revised[offset+Destination(i,from,to)]=tiles[offset+i];
-    var old=tiles;tiles=revised;
-    if(!SaveDeck("Button moved")){tiles=old;RefreshWork();Invalidate();}
+    CommitDeckTileChanges(revised,"Button moved");
  }
  protected override void WndProc(ref Message m){
  if(m.Msg==0x0312&&HandleOrbitHotkey(m.WParam.ToInt32()))return;
@@ -382,7 +382,7 @@ partial class Orbit {
  if(type.Text!=SpoonerAction&&targetBox.Text!=""&&(name.Text==""||actions.Contains(name.Text)))name.Text=Path.GetFileNameWithoutExtension(targetBox.Text);};
  pic.Click+=(s,e)=>{using(var b=new OpenFileDialog{Filter="Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif"})if(b.ShowDialog(f)==DialogResult.OK){icon=b.FileName;sync();}};
  reset.Click+=(s,e)=>{icon="";sync();};
- clear.Enabled=old.kind!="";clear.Click+=(s,e)=>{if(MessageBox.Show(f,"Remove this button from your deck?","Clear button",MessageBoxButtons.YesNo)==DialogResult.Yes){tiles[n]=new Tile();SaveDeck();f.Close();}};
+ clear.Enabled=old.kind!="";clear.Click+=(s,e)=>{if(MessageBox.Show(f,"Remove this button from your deck?","Clear button",MessageBoxButtons.YesNo)==DialogResult.Yes){if(CommitDeckTileReplacement(n,new Tile(),"Button removed"))f.Close();}};
  save.Click+=(s,e)=>{int i=type.SelectedIndex;string target=targetBox.Text.Trim().Trim('"');Uri uri;
  if(type.Text==SpoonerAction&&target.Length>0){
  target=ValidSpoonerPath(target);
@@ -391,7 +391,7 @@ partial class Orbit {
  if((i==6||i==9)&&!File.Exists(target)||i==7&&!Directory.Exists(target)||i==10&&target==""||i==8&&(!Uri.TryCreate(target,UriKind.Absolute,out uri)||(uri.Scheme!="https"&&uri.Scheme!="http"))||i==9&&!new[]{".ps1",".cmd",".bat"}.Contains(Path.GetExtension(target).ToLowerInvariant())){hint.Text="Choose a valid target for this action before saving.";return;}
  var replacement=new Tile(type.Text,name.Text.Trim()==""?type.Text:name.Text.Trim(),target,icon){
  alignment=styling.alignment,fontSize=styling.fontSize,textColor=styling.textColor,subtitle=styling.subtitle,animateGif=styling.animateGif};
- tiles[n]=replacement;if(SaveDeck())f.Close();else{tiles[n]=old;InvalidateDeckMedia();RefreshWork();}};
+ if(CommitDeckTileReplacement(n,replacement,"Layout saved"))f.Close();};
  var area=Screen.FromControl(this).WorkingArea;f.Size=new Size(Math.Min(f.Width,area.Width-20),Math.Min(f.Height,area.Height-20));f.ShowDialog(this);Invalidate();
  }}
 }
