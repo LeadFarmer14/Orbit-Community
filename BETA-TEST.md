@@ -14,7 +14,7 @@ For an optional companion, download [Spooner Systems from CitizenSpooner](https:
 
 ## What to test
 
-- In **Settings → FPS setup**, download the official CLI, choose a running game or foreground mode, then enable and save. Check for FPS on the Dashboard or add a **Live FPS** Deck tile. **N/A** is shown until frames are available.
+- In **Settings → FPS setup**, download or approve the official CLI, choose a running game or foreground mode, check **Enable FPS tracking** and use **Enable and save FPS**. Selecting a game alone does not start capture; **Save with FPS off** preserves choices without measuring. Check for FPS on the Dashboard or add a **Live FPS** Deck tile. **N/A** is shown when unavailable, with the Dashboard explaining when PresentMon is required or tracking is off.
 
 - Launch in a normal window and full screen. If you have a secondary display or a touchscreen, test that too.
 - Let the Dashboard run for a minute. Check CPU, memory, network, and storage and make sure unavailable readings look sensible. Turn GPU monitoring off once and try running without PresentMon.

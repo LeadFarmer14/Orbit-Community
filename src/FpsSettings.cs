@@ -181,14 +181,35 @@ partial class Orbit {
         }
     }
 
+    static string FpsSetupError(bool enabled,bool approved,bool providerExists,bool foreground,int selectedCount){
+        if(selectedCount>MaxFpsApps)return "Select up to "+MaxFpsApps+" apps.";
+        if(!enabled)return "";
+        if(!approved)return "PresentMon required. Choose Download official CLI, Find or Browse.";
+        if(!providerExists)return "PresentMon is missing. Download or approve a local copy again.";
+        if(!foreground&&selectedCount==0)return "Select a running app, or use foreground mode.";
+        return "";
+    }
+    static string FpsSetupGuidance(bool enabled,bool approved,bool providerExists,bool foreground,int selectedCount){
+        string error=FpsSetupError(enabled,approved,providerExists,foreground,selectedCount);
+        if(error.Length!=0)return error;
+        if(!enabled)return approved&&providerExists?
+            "Tracking is OFF. Enable FPS above and save to start measuring.":
+            "Tracking is OFF. Approve PresentMon, enable FPS above, then save.";
+        return "Ready to enable FPS. Capture runs only when a Dashboard or Live FPS tile is visible.";
+    }
+    static string FpsSaveCaption(bool enabled){return enabled?"Enable and save FPS":"Save with FPS off";}
+
     void ConfigureFps(Form owner){
         string tool=fpsConfig.Tool, digest=fpsConfig.Digest;
-        using(var fps=new Form{Text="FPS setup",ClientSize=new Size(600,505),StartPosition=FormStartPosition.CenterParent,
+        bool providerBusy=false;
+        Action<int> refreshStatus=_=>{};
+        using(var fps=new Form{Text="FPS setup",ClientSize=new Size(600,530),StartPosition=FormStartPosition.CenterParent,
             Font=owner.Font,BackColor=BackColor,ForeColor=ink,AutoScroll=true,FormBorderStyle=FormBorderStyle.FixedDialog,
             MinimizeBox=false,MaximizeBox=false}){
-            var enable=new CheckBox{Text="Enable FPS on the Dashboard and Live FPS tiles",Checked=fpsConfig.Enabled,Left=18,Top=15,Width=550};
-            var instructions=new Label{Left=18,Top=48,Width=556,Height=40,Text="1. Choose Intel PresentMon CLI. If it isn't installed, download the x64 .exe and pick Find or Browse."};
-            var provider=new Label{Left=18,Top=91,Width=554,Height=24,ForeColor=dim,AutoEllipsis=true,Text=tool.Length==0?"No provider approved":Path.GetFileName(tool)};
+            var enable=new CheckBox{Name="EnableFps",Text="Enable FPS tracking (optional)",Checked=fpsConfig.Enabled,Left=18,Top=15,Width=550};
+            var instructions=new Label{Left=18,Top=48,Width=556,Height=40,Text="1. Approve Intel PresentMon CLI. Use Download official CLI, Find or Browse. FPS needs this provider."};
+            var provider=new Label{Left=18,Top=91,Width=554,Height=24,ForeColor=dim,AutoEllipsis=true,Text=tool.Length==0?"PresentMon required · not approved":
+                File.Exists(tool)?Path.GetFileName(tool):"Approved PresentMon file is missing"};
             var find=new Button{Left=18,Top=119,Width=113,Height=35,Text="Find"};
             var browse=new Button{Left=141,Top=119,Width=113,Height=35,Text="Browse"};
             var download=new Button{Left=265,Top=119,Width=203,Height=35,Text="Download official CLI"};
@@ -196,7 +217,7 @@ partial class Orbit {
             Action<string> choose=path=>{
                 string value=ConfirmProvider(fps,path);
                 if(value.Length==0)return;
-                tool=SafeProviderPath(path);digest=value;provider.Text=Path.GetFileName(tool);enable.Checked=true;
+                tool=SafeProviderPath(path);digest=value;provider.Text=Path.GetFileName(tool)+" · approved";refreshStatus(-1);
             };
             find.Click+=(s,e)=>{
                 var matches=FindFpsProviders().Take(12).ToArray();
@@ -227,21 +248,22 @@ partial class Orbit {
                 if(MessageBox.Show(fps,"Download and verify the pinned Intel PresentMon 2.6.1 x64 console executable from GitHub?\n\nNothing runs until you enable FPS and save this setup.","Download official PresentMon",
                     MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 string folder=Path.Combine(Path.GetDirectoryName(FpsSettingsFile),"providers");
-                download.Enabled=find.Enabled=browse.Enabled=false;provider.Text="Downloading and verifying PresentMon…";
+                download.Enabled=find.Enabled=browse.Enabled=false;providerBusy=true;provider.Text="Downloading and verifying PresentMon…";refreshStatus(-1);
                 ThreadPool.QueueUserWorkItem(_=>{
                     string result="",error="";
                     try{result=DownloadPresentMon(folder);}
                     catch(Exception){error="Official download could not be verified. Use GitHub and Browse instead.";}
                     try{fps.BeginInvoke((Action)(()=>{
                         if(fps.IsDisposed)return;
-                        download.Enabled=find.Enabled=browse.Enabled=true;
-                        if(error.Length!=0){provider.Text=error;return;}
+                        download.Enabled=find.Enabled=browse.Enabled=true;providerBusy=false;
+                        if(error.Length!=0){provider.Text=error;refreshStatus(-1);return;}
                         tool=result;digest=PresentMonDigest;
                         provider.Text=Path.GetFileName(tool)+" · verified download";
+                        refreshStatus(-1);
                     }));}catch(InvalidOperationException){}
                 });
             };
-            var targetHelp=new Label{Left=18,Top=169,Width=550,Height=25,Text="2. Choose which apps Orbit should measure."};
+            var targetHelp=new Label{Left=18,Top=169,Width=550,Height=25,Text="2. Choose apps to track. A selection alone does not enable FPS."};
             var foreground=new RadioButton{Left=18,Top=196,Width=260,Text="App I’m using (foreground)",Checked=fpsConfig.Foreground};
             var selected=new RadioButton{Left=290,Top=196,Width=267,Text="Only apps I select",Checked=!fpsConfig.Foreground};
             var list=new CheckedListBox{Left=18,Top=228,Width=553,Height=137,CheckOnClick=true,IntegralHeight=false,BackColor=BackColor,ForeColor=ink};
@@ -256,18 +278,38 @@ partial class Orbit {
             Func<string[]> checkedApps=()=>NormalizeFpsApps(list.CheckedItems.Cast<FrameApp>().Select(a=>a.Name));
             refresh(fpsConfig.Apps);
             var reload=new Button{Left=18,Top=374,Width=162,Height=35,Text="Refresh running apps"};
-            reload.Click+=(s,e)=>refresh(checkedApps());
+            reload.Click+=(s,e)=>{refresh(checkedApps());refreshStatus(-1);};
             var hint=new Label{Left=190,Top=378,Width=382,Height=39,Text="Open your game first, then refresh. Orbit remembers your choices.",ForeColor=dim};
             Action toggle=()=>{list.Enabled=reload.Enabled=selected.Checked;};
             selected.CheckedChanged+=(s,e)=>toggle();toggle();
-            var status=new Label{Left=18,Top=417,Width=555,Height=29,Text=frameDetail,ForeColor=dim,AutoEllipsis=true};
-            var ok=new Button{Left=410,Top=454,Width=160,Height=41,Text="Save FPS setup"};
-            var cancel=new Button{Left=245,Top=454,Width=150,Height=41,Text="Cancel",DialogResult=DialogResult.Cancel};
+            var status=new Label{Name="FpsSetupStatus",Left=18,Top=417,Width=555,Height=56,ForeColor=dim};
+            var ok=new Button{Name="FpsSave",Left=380,Top=479,Width=190,Height=41};
+            var cancel=new Button{Left=215,Top=479,Width=150,Height=41,Text="Cancel",DialogResult=DialogResult.Cancel};
+            Func<bool> providerApproved=()=>tool.Length!=0&&Regex.IsMatch(digest,@"\A[0-9A-Fa-f]{64}\z");
+            refreshStatus=count=>{
+                if(count<0)count=list.CheckedItems.Count;
+                bool approved=providerApproved(),exists=approved&&File.Exists(tool);
+                ok.Text=FpsSaveCaption(enable.Checked);
+                ok.AccessibleName=ok.Text;
+                ok.Enabled=!providerBusy;
+                status.Text=providerBusy?"Verifying PresentMon. Nothing will run until you enable FPS and save.":
+                    FpsSetupGuidance(enable.Checked,approved,exists,foreground.Checked,count);
+            };
+            enable.CheckedChanged+=(s,e)=>refreshStatus(-1);
+            selected.CheckedChanged+=(s,e)=>refreshStatus(-1);
+            list.ItemCheck+=(s,e)=>refreshStatus(list.CheckedItems.Count+
+                (e.NewValue==CheckState.Checked?1:0)-(e.CurrentValue==CheckState.Checked?1:0));
+            refreshStatus(-1);
+            // If the setup is valid and unchanged, keep the last capture diagnostic visible until an option is edited.
+            if(fpsConfig.Enabled&&providerApproved()&&File.Exists(tool)&&
+                frameDetail.Length!=0&&!frameDetail.StartsWith("FPS is not configured",StringComparison.Ordinal))
+                status.Text=frameDetail;
             ok.Click+=(s,e)=>{
                 var apps=checkedApps();
-                if(enable.Checked&&tool.Length==0){status.Text="Choose or find PresentMon first.";return;}
-                if(enable.Checked&&selected.Checked&&apps.Length==0){status.Text="Select a running app, or use foreground mode.";return;}
-                if(list.CheckedItems.Count>MaxFpsApps){status.Text="Select up to "+MaxFpsApps+" apps.";return;}
+                bool approved=providerApproved();
+                string error=FpsSetupError(enable.Checked,approved,approved&&File.Exists(tool),
+                    foreground.Checked,list.CheckedItems.Count);
+                if(error.Length!=0){status.Text=error;return;}
                 try{
                     SaveFpsSettings(new FpsConfig{Enabled=enable.Checked,Foreground=foreground.Checked,Tool=tool,Digest=digest,Apps=apps});
                     fps.DialogResult=DialogResult.OK;

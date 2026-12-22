@@ -105,6 +105,17 @@ partial class Orbit {
     static void CheckFpsSetup(){
         var fresh=ParseFpsSettings(new[]{"legacy-setting"});
         Require(!fresh.Enabled&&!fresh.Foreground&&fresh.Tool=="","Legacy config silently opted into FPS capture.");
+        var selectedWithoutProvider=new FpsConfig{Apps=new[]{"Game.exe"}};
+        var savedOff=ParseFpsSettings(WriteFpsSettings(selectedWithoutProvider));
+        Require(!savedOff.Enabled&&savedOff.Tool==""&&savedOff.Apps.SequenceEqual(new[]{"Game.exe"}),
+            "A remembered game silently enabled FPS without an approved provider.");
+        Require(FpsSaveCaption(false)=="Save with FPS off"&&FpsSaveCaption(true)=="Enable and save FPS"&&
+            FpsSetupGuidance(false,false,false,false,1).Contains("Tracking is OFF")&&
+            FpsSetupError(true,false,false,false,1).Contains("PresentMon required")&&
+            FpsSetupError(true,true,false,false,1).Contains("missing")&&
+            FpsSetupError(true,true,true,false,0).Contains("Select")&&
+            FpsSetupError(true,true,true,false,1)==""&&FpsSetupError(true,true,true,true,0)=="",
+            "FPS setup failed to distinguish disabled, provider missing, target missing, and ready states.");
         string tool=Path.Combine(Path.GetPathRoot(Path.GetTempPath()),"OrbitSmoke","PresentMon-2.6.1-x64.exe");
         var enabled=new FpsConfig{Enabled=true,Foreground=false,Tool=tool,Digest=new string('a',64),Apps=new[]{"Game.exe"}};
         var persisted=ParseFpsSettings(WriteFpsSettings(enabled));
@@ -170,22 +181,31 @@ partial class Orbit {
                 if(dialog==null)return;
                 timer.Stop();
                 try{
-                    Button save=null;CheckBox enable=null;CheckedListBox list=null;
+                    Button save=null;CheckBox enable=null;CheckedListBox list=null;Label status=null;
                     bool download=false,find=false,browse=false;
                     foreach(Control control in dialog.Controls){
                         if(control.Text=="Download official CLI")download=true;
                         if(control.Text=="Find")find=true;
                         if(control.Text=="Browse")browse=true;
-                        if(control.Text=="Save FPS setup")save=control as Button;
+                        if(control.Name=="FpsSave")save=control as Button;
+                        if(control.Name=="FpsSetupStatus")status=control as Label;
                         if(control is CheckBox)enable=(CheckBox)control;
                         if(control is CheckedListBox)list=(CheckedListBox)control;
                     }
-                    Require(download&&find&&browse&&save!=null&&enable!=null&&list!=null&&list.Enabled&&!enable.Checked,
-                        "Fresh FPS setup did not expose the novice workflow or default to opt-out.");
-                    enable.Checked=true;save.PerformClick();
-                    bool explains=false;
-                    foreach(Control control in dialog.Controls)if(control.Text=="Choose or find PresentMon first.")explains=true;
-                    Require(explains&&!form.fpsConfig.Enabled,"Invalid setup was saved instead of explaining the missing provider.");
+                    Require(download&&find&&browse&&save!=null&&status!=null&&enable!=null&&list!=null&&list.Enabled&&!enable.Checked&&
+                        save.Text=="Save with FPS off"&&status.Text.Contains("Tracking is OFF"),
+                        "Fresh FPS setup did not clearly expose the disabled state or default to opt-out.");
+                    list.Items.Add(new FrameApp(0,"Game.exe","Synthetic game",IntPtr.Zero),false);
+                    list.SetItemChecked(list.Items.Count-1,true);
+                    Require(save.Text=="Save with FPS off"&&status.Text.Contains("Tracking is OFF")&&!form.fpsConfig.Enabled&&
+                        form.FpsCaption().Contains("PRESENTMON REQUIRED"),
+                        "Selecting a game without a provider gave the misleading impression FPS started.");
+                    enable.Checked=true;
+                    Require(save.Text=="Enable and save FPS"&&status.Text.Contains("PresentMon required"),
+                        "Enabling FPS didn't guide the user to the missing provider.");
+                    save.PerformClick();
+                    Require(status.Text.Contains("PresentMon required")&&!form.fpsConfig.Enabled,
+                        "Invalid setup was saved instead of explaining the missing provider.");
                     error=null;
                 }catch(Exception ex){error=ex.Message;}
                 finally{dialog.Close();}
