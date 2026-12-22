@@ -15,6 +15,7 @@ partial class Orbit {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         CheckDisplayRetention();
+        CheckFullscreenShell();
         CheckGraphMotion();
         if(args.Length>0&&args[0]=="--deck-only"){
             CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckEmptyDeckTiles();
@@ -444,6 +445,67 @@ partial class Orbit {
             Require(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,button,IntPtr.Zero),"Return control did not recover.");
         }
         Console.WriteLine("Display and companion visibility checks passed.");
+    }
+    static void CheckFullscreenShell(){
+        var main=new Rectangle(0,0,1920,1080);
+        var secondary=new Rectangle(0,1080,1920,720);
+        var work=new Rectangle(0,1080,1920,672);
+        var left=new Rectangle(-1280,-200,1280,1024);
+        Require(FullscreenShellEligible(true,true,true,false,secondary,secondary)&&
+            FullscreenShellEligible(true,true,true,false,left,left),
+            "Fullscreen shell mark failed on secondary/negative-origin displays.");
+        Require(!FullscreenShellEligible(false,true,true,false,secondary,secondary)&&
+            !FullscreenShellEligible(true,false,true,false,secondary,secondary)&&
+            !FullscreenShellEligible(true,true,false,false,secondary,secondary)&&
+            !FullscreenShellEligible(true,true,true,true,secondary,secondary)&&
+            !FullscreenShellEligible(true,true,true,false,work,secondary)&&
+            !FullscreenShellEligible(true,true,true,false,main,secondary)&&
+            !FullscreenShellEligible(true,true,true,false,secondary,Rectangle.Empty),
+            "Shell mark allowed windowed, hidden/minimized, closing, partial or wrong-display window.");
+
+        var calls=new System.Collections.Generic.List<string>();
+        bool available=true;
+        var mark=new FullscreenShellMark((hwnd,value)=>{
+            calls.Add(hwnd.ToInt64()+":"+value.ToString());return available;
+        });
+        var one=new IntPtr(1);var two=new IntPtr(2);
+        mark.Update(one,false,false); // normal startup: do not modify taskbar
+        mark.Update(one,true,false); // F11 / fullscreen startup
+        mark.Update(one,true,false); // ordinary resize/location notification
+        mark.Update(one,true,true);  // focus or Shell taskbar recreation
+        mark.Update(one,true,false); // unchanged metrics sample
+        mark.Update(one,false,false); // minimize or leave fullscreen
+        mark.Update(one,false,true); // repeated notification
+        mark.Update(one,true,false); // restore
+        mark.ForgetDestroyedHandle();
+        mark.Update(two,true,true); // new HWND
+        mark.Clear(); // close
+        Require(calls.SequenceEqual(new[]{"1:True","1:True","1:False","1:True","2:True","2:False"}),
+            "Fullscreen lifecycle failed to re-mark focus/recreation, unmark on minimize/exit, or skip redundant calls.");
+
+        calls.Clear();available=false;
+        mark.Update(one,true,false);
+        available=true;
+        mark.Update(one,true,false); // retry at next real event after Explorer starts
+        available=false;
+        mark.Update(one,false,false); // failed clear is retried on next event
+        available=true;
+        mark.Update(one,false,false);
+        Require(calls.SequenceEqual(new[]{"1:True","1:True","1:False","1:False"}),
+            "Unavailable Shell made fullscreen marking permanent or prevented an event-driven retry.");
+
+        // Exercise the real Windows COM boundary without requiring an interactive
+        // Explorer taskbar on the hosted worker, and unmark before disposing.
+        using(var dummy=new PassiveTestWindow(new Rectangle(-2000,-2000,800,480))){
+            dummy.Show();
+            var handle=dummy.Handle;var bounds=dummy.Bounds;
+            bool top=dummy.TopMost;
+            try{TryMarkShellFullscreen(handle,true);}
+            finally{TryMarkShellFullscreen(handle,false);}
+            Require(dummy.Handle==handle&&dummy.Bounds==bounds&&dummy.TopMost==top,
+                "Shell mark rebuilt, moved, or made Orbit's window topmost.");
+        }
+        Console.WriteLine("Fullscreen taskbar marking checks passed.");
     }
     static void CheckGraphMotion(){
         using(var form=new Orbit()){

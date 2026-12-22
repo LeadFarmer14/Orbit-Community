@@ -17,6 +17,7 @@ For an optional companion, download [Spooner Systems from CitizenSpooner](https:
 - In **Settings → FPS setup**, download or approve the official CLI, choose a running game or foreground mode, check **Enable FPS tracking** and use **Enable and save FPS**. Selecting a game alone does not start capture; **Save with FPS off** preserves choices without measuring. Check for FPS on the Dashboard or add a **Live FPS** Deck tile. **N/A** is shown when unavailable, with the Dashboard explaining when PresentMon is required or tracking is off.
 
 - Launch in a normal window and full screen. If you have a secondary display or a touchscreen, test that too.
+- In full screen, switch between a game and another app (also on separate monitors if available), then return from Spooner. Check that the taskbar does not unexpectedly cover Orbit's footer; press **F11**, minimize, restore, and close to confirm normal taskbar behavior returns. Never hide the taskbar globally to test.
 - Let the Dashboard run for a minute. Check CPU, memory, network, and storage and make sure unavailable readings look sensible. Turn GPU monitoring off once and try running without PresentMon.
 - Add and rename a Deck page, then rearrange a button. Close and reopen Orbit to confirm both are saved.
 - Open Spooner Systems and tap Orbit’s **Return to Orbit** button. Confirm Spooner stays open and Orbit comes forward.

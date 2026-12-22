@@ -169,7 +169,9 @@ partial class Orbit {
  }
  protected override void WndProc(ref Message m){
  if(m.Msg==0x0312&&HandleOrbitHotkey(m.WParam.ToInt32()))return;
- if(m.Msg==0x21&&deck&&!editing){m.Result=(IntPtr)3;return;}base.WndProc(ref m);}
+ if(m.Msg==0x21&&deck&&!editing){m.Result=(IntPtr)3;return;}
+ base.WndProc(ref m);
+ ObserveFullscreenShellMessage(m.Msg);}
  bool CanEditTile(MouseButtons button){return editing||button==MouseButtons.Right;}
  void PersistDeckLayout(){
  Directory.CreateDirectory(Path.GetDirectoryName(config));string tmp=config+".tmp";File.WriteAllLines(tmp,EncodeDeckPages());

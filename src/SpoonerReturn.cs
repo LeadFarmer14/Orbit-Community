@@ -61,17 +61,22 @@ partial class Orbit {
         }
         internal static int ReadStyle(IntPtr hwnd){return GetWindowLong(hwnd,ExStyle);}
 
-        internal void SetPresented(bool exclude){
+        internal bool SetPresented(bool exclude){
+            bool changed=false;
             var handle=owner.IsHandleCreated?owner.Handle:IntPtr.Zero;
             if(window!=IntPtr.Zero&&(window!=handle||!exclude)){
-                if(window==handle)WriteStyle(window,SwitchStyle(ReadStyle(window),false,priorBits));
+                if(window==handle){
+                    WriteStyle(window,SwitchStyle(ReadStyle(window),false,priorBits));
+                    changed=true;
+                }
                 window=IntPtr.Zero;
             }
-            if(!exclude||handle==IntPtr.Zero||handle==window)return;
+            if(!exclude||handle==IntPtr.Zero||handle==window)return changed;
             int style=ReadStyle(handle);
             priorBits=style&SwitchBits;
             WriteStyle(handle,SwitchStyle(style,true,priorBits));
             window=handle;
+            return true;
         }
 
         static void WriteStyle(IntPtr hwnd,int style){
@@ -187,6 +192,7 @@ partial class Orbit {
             if(!orbit.Visible)orbit.Show();
             if(orbit.WindowState==FormWindowState.Minimized)orbit.WindowState=FormWindowState.Normal;
             orbit.RestoreSelectedDisplay();
+            orbit.SyncFullscreenTaskbar(true);
             if(activate){
                 orbit.Activate();
                 SetForegroundWindow(orbit.Handle);
@@ -265,7 +271,8 @@ partial class Orbit {
             bool sameDisplay=ownerVisible&&companionVisible&&screen.Bounds==Screen.FromHandle(orbit.Handle).Bounds;
             // A different foreground app or transient cover (such as Alt+Tab's
             // picker) does not end the companion session or restore Orbit to Alt+Tab.
-            taskSwitch.SetPresented(OwnsTaskSwitchPresentation(ownerVisible,companionVisible,sameDisplay));
+            if(taskSwitch.SetPresented(OwnsTaskSwitchPresentation(ownerVisible,companionVisible,sameDisplay)))
+                orbit.SyncFullscreenTaskbar(true);
             if(!companionVisible){
                 bool hadPresentation=presented;
                 presented=false;
@@ -305,7 +312,7 @@ partial class Orbit {
         protected override void Dispose(bool disposing) {
             if(disposing&&!closingControl) {
                 closingControl=true;
-                taskSwitch.SetPresented(false);
+                if(taskSwitch.SetPresented(false))orbit.SyncFullscreenTaskbar(true);
                 if(foregroundHook!=IntPtr.Zero)UnhookWinEvent(foregroundHook);
                 if(locationHook!=IntPtr.Zero)UnhookWinEvent(locationHook);
                 if(moveEndHook!=IntPtr.Zero)UnhookWinEvent(moveEndHook);
