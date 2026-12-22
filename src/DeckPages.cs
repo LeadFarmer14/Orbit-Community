@@ -277,13 +277,14 @@ partial class Orbit {
             var left=make("MovePageLeft","← Move left",16,245);
             var right=make("MovePageRight","Move right →",171,245);
             var remove=make("RemoveSelectedPage","Remove",326,245);
+            var presets=make("OpenPagePresets","Presets…",16,342);
             var done=make("PageManagerDone","Done",326,342);done.BackColor=gold;done.ForeColor=panel;done.DialogResult=DialogResult.OK;
             bool refreshing=false;
             Action refresh=()=>{
                 refreshing=true;list.BeginUpdate();
                 try{
                     list.Items.Clear();
-                    for(int i=0;i<profiles.Length;i++)list.Items.Add(profiles[i]+"  ·  "+ConfiguredPageButtons(i)+" buttons");
+                    for(int i=0;i<profiles.Length;i++){int count=ConfiguredPageButtons(i);list.Items.Add(profiles[i]+"  ·  "+count+" button"+(count==1?"":"s"));}
                     list.SelectedIndex=bank;
                 }finally{list.EndUpdate();refreshing=false;}
                 add.Enabled=duplicate.Enabled=profiles.Length<DeckPageLimit;
@@ -301,7 +302,8 @@ partial class Orbit {
             left.Click+=(sender,args)=>perform(()=>MoveDeckPage(-1));
             right.Click+=(sender,args)=>perform(()=>MoveDeckPage(1));
             remove.Click+=(sender,args)=>perform(()=>ConfirmRemoveDeckPage(f));
-            f.Controls.AddRange(new Control[]{intro,list,add,rename,duplicate,left,right,remove,status,done});
+            presets.Click+=(sender,args)=>{ManageDeckPresets(f);refresh();};
+            f.Controls.AddRange(new Control[]{intro,list,add,rename,duplicate,left,right,remove,presets,status,done});
             f.AcceptButton=done;f.CancelButton=done;refresh();
             f.Height=Math.Min(f.Height,Screen.FromControl(this).WorkingArea.Height);
             f.ShowDialog(this);

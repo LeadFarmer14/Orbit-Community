@@ -18,7 +18,7 @@ partial class Orbit {
         CheckFullscreenShell();
         CheckGraphMotion();
         if(args.Length>0&&args[0]=="--deck-only"){
-            CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckDeckPageRemoval();CheckEmptyDeckTiles();
+            CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckDeckPageRemoval();CheckDeckPresets();CheckEmptyDeckTiles();
             Console.WriteLine("Deck checks passed");return;
         }
         CheckFpsDialog();
@@ -27,6 +27,7 @@ partial class Orbit {
         CheckRuntimeWork();
         CheckDeckPages();
         CheckDeckPageRemoval(output);
+        CheckDeckPresets(output);
         CheckDeckAppearance();
         CheckEmptyDeckTiles();
         CheckDeckDrag();
@@ -856,6 +857,94 @@ partial class Orbit {
                 Require(!form.AddDeckPage("Overflow")&&!form.DuplicateDeckPage()&&!form.MoveDeckPage(1),"Page cap or boundary was ignored.");
                 managerClick(null,manager=>Require(!manager.Controls["AddSelectedPage"].Enabled&&!manager.Controls["DuplicateSelectedPage"].Enabled&&!manager.Controls["MovePageRight"].Enabled,"Manager did not disable page cap/boundary actions."));
             }finally{Directory.Delete(path,true);}
+        }
+    }
+
+    static void CheckDeckPresets(string output=null){
+        using(var form=new Orbit()){
+            string dir=Path.Combine(Path.GetTempPath(),"OrbitPresetSmoke-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try{
+                form.config=Path.Combine(dir,"deck-pages-v4.txt");form.deck=true;form.editing=true;
+                form.profiles=new[]{"Home"};form.pageIds=new[]{Guid.NewGuid()};form.tiles=EmptyPage();form.bank=0;
+                string imagePath=Path.Combine(dir,"synthetic.gif");File.WriteAllText(imagePath,"synthetic");
+                var tile=new Tile("Website","Example","https://example.com",imagePath){alignment=TileAlignment.Center,fontSize=22,
+                    subtitle="Sample",textColor=Color.PaleTurquoise.ToArgb(),animateGif=false};
+                form.tiles[0]=tile;form.PersistDeckLayout();
+                var originalId=form.pageIds[0];string direct=form.DirectDeckHotkeyTarget(0);
+                form.hotkeyBindings[direct]=new OrbitChord(OrbitModCtrl|OrbitModShift,Keys.D2);
+                var presets=form.ReadDeckPresets();string error;
+                Require(form.SaveSelectedDeckPreset(presets,"Sample preset",false,out error)&&presets.Count==1&&
+                    presets[0].Tiles[0]!=tile&&presets[0].Tiles[0].Encode()==tile.Encode(),"Preset did not deep-copy complete tile fields.");
+                Require(!form.SaveSelectedDeckPreset(presets,"Sample preset",false,out error),"Preset overwrote without approval.");
+                tile.label="Changed current tile";
+                Require(presets[0].Tiles[0].label=="Example","Preset retained mutable live tile.");
+                Require(form.SaveSelectedDeckPreset(presets,"Sample preset",true,out error)&&presets[0].Tiles[0].label=="Changed current tile",
+                    "Approved preset overwrite failed.");
+                tile.label="Example";Require(form.SaveSelectedDeckPreset(presets,"Sample preset",true,out error),"Could not restore test preset.");
+                Require(form.RenameDeckPreset(presets,0,"Saved page",out error)&&form.ReadDeckPresets()[0].Name=="Saved page",
+                    "Preset rename was not persisted.");
+                presets=form.ReadDeckPresets();
+                var before=File.ReadAllLines(form.DeckPresetFile);
+                Directory.CreateDirectory(form.DeckPresetFile+".tmp");
+                try{
+                    Require(!form.DeleteDeckPreset(presets,0,out error)&&presets.Count==1&&
+                        File.ReadAllLines(form.DeckPresetFile).SequenceEqual(before),"Failed preset write altered saved state.");
+                }finally{Directory.Delete(form.DeckPresetFile+".tmp");}
+                // The actual native dialog is opened and its real buttons are invoked on the Windows test runner.
+                Action<string,bool> click=(button,confirm)=>{
+                    bool saw=false,confirmed=false;
+                    using(var timer=new System.Windows.Forms.Timer{Interval=30})
+                    using(var child=new System.Windows.Forms.Timer{Interval=30}){
+                        child.Tick+=(sender,args)=>{
+                            var prompt=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f.Name=="DeckPresetConfirmDialog");
+                            if(prompt==null)return;
+                            child.Stop();confirmed=true;
+                            ((Button)prompt.Controls[confirm?"ConfirmPresetAction":"CancelPresetAction"]).PerformClick();
+                        };
+                        timer.Tick+=(sender,args)=>{
+                            var manager=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f.Name=="DeckPresetManagerDialog");
+                            if(manager==null)return;
+                            timer.Stop();saw=true;
+                            if(output!=null&&button=="LoadNewPreset")using(var bitmap=new Bitmap(manager.Width,manager.Height)){
+                                manager.DrawToBitmap(bitmap,new Rectangle(Point.Empty,bitmap.Size));
+                                bitmap.Save(Path.Combine(output,"deck-page-presets.png"),ImageFormat.Png);
+                            }
+                            if(button=="ReplaceFromPreset"||button=="DeleteSelectedPreset")child.Start();
+                            ((Button)manager.Controls[button]).PerformClick();
+                            child.Stop();((Button)manager.Controls["PresetManagerDone"]).PerformClick();
+                        };
+                        timer.Start();form.ManageDeckPresets(form);timer.Stop();
+                    }
+                    Require(saw&&((button!="ReplaceFromPreset"&&button!="DeleteSelectedPreset")||confirmed),"Preset control did not open the intended native dialog.");
+                };
+                click("LoadNewPreset",false);
+                Require(form.profiles.Length==2&&form.bank==1&&form.pageIds[1]!=originalId&&
+                    !form.hotkeyBindings.ContainsKey(form.DirectDeckHotkeyTarget(1))&&form.tiles[DeckPageSize].Encode()==presets[0].Tiles[0].Encode(),
+                    "Load as new did not create independent page/ID or copied shortcut.");
+                var duplicate=form.pageIds[1];
+                form.bank=0;form.tiles[0].label="Temporary";form.PersistDeckLayout();
+                click("ReplaceFromPreset",false);
+                Require(form.tiles[0].label=="Temporary"&&form.pageIds[0]==originalId,"Cancel replace modified the page.");
+                click("ReplaceFromPreset",true);
+                Require(form.tiles[0].label=="Example"&&form.profiles[0]=="Home"&&form.pageIds[0]==originalId&&
+                    form.hotkeyBindings.ContainsKey(direct)&&form.pageIds[1]==duplicate,"Replace did not preserve current name, GUID and hotkey.");
+                Require(File.Exists(imagePath),"Preset load removed shared image.");
+                click("DeleteSelectedPreset",false);
+                Require(form.ReadDeckPresets().Count==1,"Cancel preset deletion removed it.");
+                click("DeleteSelectedPreset",true);
+                Require(form.ReadDeckPresets().Count==0&&form.profiles.Length==2&&File.Exists(imagePath),"Preset deletion removed layout or shared artwork.");
+                var cap=Enumerable.Range(1,DeckPresetLimit).Select(i=>new DeckPreset("Preset "+i,EmptyPage())).ToList();
+                Require(form.WriteDeckPresets(cap,out error)&&!form.SaveSelectedDeckPreset(cap,"Overflow",false,out error),"Preset cap ignored.");
+                form.profiles=Enumerable.Range(1,DeckPageLimit).Select(i=>"Page "+i).ToArray();
+                form.pageIds=form.profiles.Select(_=>Guid.NewGuid()).ToArray();
+                form.tiles=Enumerable.Range(0,DeckPageLimit).SelectMany(_=>EmptyPage()).ToArray();
+                form.bank=0;
+                Require(!form.LoadDeckPreset(cap[0],false),"New preset load ignored page limit.");
+                File.WriteAllText(form.DeckPresetFile,"invalid preset data");
+                bool rejected=false;try{form.ReadDeckPresets();}catch(InvalidDataException){rejected=true;}
+                Require(rejected&&File.ReadAllText(form.DeckPresetFile)=="invalid preset data","Invalid preset data was not rejected intact.");
+            }finally{Directory.Delete(dir,true);}
         }
     }
 
