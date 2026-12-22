@@ -197,7 +197,7 @@ partial class Orbit {
 
     void Settings(){
         using(var dialog=new Form{Text="Orbit preferences",BackColor=panel,ForeColor=ink,
-            ClientSize=new Size(550,390),StartPosition=FormStartPosition.CenterParent,
+            ClientSize=new Size(550,434),StartPosition=FormStartPosition.CenterParent,
             AutoScroll=true,MinimizeBox=false,MaximizeBox=false,Font=new Font("Segoe UI",11)}){
             var controls=dialog.Controls;
             var display=new ComboBox{Left=193,Top=34,Width=330,DropDownStyle=ComboBoxStyle.DropDownList};
@@ -233,11 +233,14 @@ partial class Orbit {
             var hotkeys=new Button{Left=20,Top=282,Width=505,Height=34,Text="Hotkeys…",BackColor=line};
             hotkeys.Click+=(s,e)=>ConfigureOrbitHotkeys(dialog);
             controls.Add(hotkeys);
-            var sources=new Button{Left=20,Top=330,Width=150,Height=44,Text="Data sources",BackColor=line};
+            var backup=new Button{Left=20,Top=322,Width=505,Height=34,Text="Deck backup and recovery…",BackColor=line};
+            backup.Click+=(s,e)=>ConfigureDeckBackups(dialog);
+            controls.Add(backup);
+            var sources=new Button{Left=20,Top=374,Width=150,Height=44,Text="Data sources",BackColor=line};
             sources.Click+=(s,e)=>Sources(dialog);
             controls.Add(sources);
-            var ok=new Button{Left=365,Top=330,Width=160,Height=44,Text="Apply",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
-            var cancel=new Button{Left=185,Top=330,Width=160,Height=44,Text="Cancel",BackColor=line,DialogResult=DialogResult.Cancel};
+            var ok=new Button{Left=365,Top=374,Width=160,Height=44,Text="Apply",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
+            var cancel=new Button{Left=185,Top=374,Width=160,Height=44,Text="Cancel",BackColor=line,DialogResult=DialogResult.Cancel};
             controls.AddRange(new Control[]{ok,cancel});dialog.CancelButton=cancel;
             dialog.Height=Math.Min(dialog.Height,Screen.FromControl(this).WorkingArea.Height);
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
