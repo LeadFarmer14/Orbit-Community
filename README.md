@@ -37,7 +37,7 @@ The Dashboard can show the CPU model and core/thread counts reported by Windows 
 ### FPS setup
 1. Open **Settings → FPS setup**. Choose **Download official CLI** to fetch and verify Intel PresentMon 2.6.1 x64, or use **Find** / **Browse** to approve a copy you already have. The GitHub button is a manual download fallback. Orbit does not install a service or run the provider just because you download it.
 2. Open your game, then choose **Only apps I select** and check it (use **Refresh running apps** if needed). Or choose **App I’m using (foreground)** to follow the active eligible window.
-3. Turn on FPS and save. The Dashboard shows the reading; to show it on the Deck, add a **Live FPS** tile. Choices persist on this PC. Orbit remembers only executable names, not window titles or game paths.
+3. Check **Enable FPS tracking**, then click **Enable and save FPS**. Selecting an app by itself does not start capture. If you prefer to remember the selection without tracking, choose **Save with FPS off**. The Dashboard shows the reading; to show it on the Deck, add a **Live FPS** tile. Choices persist on this PC. Orbit remembers only executable names, not window titles or game paths.
 
 FPS is an estimate from the busiest presenting swap chain, not a measurement of final displayed frames. **N/A** means there is no current reading. The Dashboard and the FPS setup screen distinguish waiting, starting, no frames and provider errors. Some protected or higher-privilege games may not be measurable by an unelevated capture; Orbit never requests elevation. Orbit captures one PID at a time and does not collect input, GPU timings or display timing through PresentMon.
 
