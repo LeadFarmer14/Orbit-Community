@@ -66,7 +66,7 @@ partial class Orbit {
             form.checkedVersion=OrbitVersionState.Current;
             SaveVisual(form,output,"version-current.png");
             form.checkedVersion=OrbitVersionState.Outdated;
-            form.orbitUpdate=new OrbitRelease{Tag="v0.5.2-beta",Digest=new string('c',64)};
+            form.orbitUpdate=new OrbitRelease{Tag="v0.5.3-beta",Digest=new string('c',64)};
             SaveVisual(form,output,"version-outdated.png");
             form.ClientSize=new Size(740,480);
             SaveVisual(form,output,"version-outdated-compact.png");
@@ -846,7 +846,7 @@ partial class Orbit {
                 finally{cancelPrompt.Stop();}
             })){
                 cancelPrompt.Tick+=(sender,args)=>{
-                    sawPrompt|=SyntheticUpdatePrompt.Cancel("v0.5.2-beta",
+                    sawPrompt|=SyntheticUpdatePrompt.Cancel("v0.5.3-beta",
                         Path.Combine(output,"update-confirmation.png"),promptClock.ElapsedMilliseconds>1500);
                 };
                 host.Controls.Add(surface);host.Show();
@@ -854,7 +854,7 @@ partial class Orbit {
                     surface.PerformClick();
                     Require(activated==0,"The non-outdated indicator offered an update.");
                     form.checkedVersion=OrbitVersionState.Outdated;
-                    form.orbitUpdate=new OrbitRelease{Tag="v0.5.2-beta",Digest=new string('c',64)};
+                    form.orbitUpdate=new OrbitRelease{Tag="v0.5.3-beta",Digest=new string('c',64)};
                     surface.PerformClick();
                     Require(activated==1&&sawPrompt&&result==DialogResult.No,
                         "The native wrench button did not open a cancelable update confirmation for the offered build.");
@@ -876,7 +876,7 @@ partial class Orbit {
                     foreach(OrbitVersionState state in new[]{OrbitVersionState.NotChecked,OrbitVersionState.Checking,
                         OrbitVersionState.Unavailable,OrbitVersionState.Ahead,OrbitVersionState.Current,OrbitVersionState.Outdated}){
                         form.checkedVersion=state;
-                        form.orbitUpdate=state==OrbitVersionState.Outdated?new OrbitRelease{Tag="v0.5.2-beta",Digest=new string('c',64)}:null;
+                        form.orbitUpdate=state==OrbitVersionState.Outdated?new OrbitRelease{Tag="v0.5.3-beta",Digest=new string('c',64)}:null;
                         form.UpdateVersionBadge();
                         Require(form.versionBadge.AccessibleName.Contains(installedVersionLabel)&&
                             form.versionBadge.AccessibleName.Contains(form.VersionBadgeText())&&
@@ -885,7 +885,7 @@ partial class Orbit {
                         bool actionable=state==OrbitVersionState.Outdated;
                         Require(form.versionBadge.TabStop==actionable&&
                             form.versionBadge.AccessibleRole==(actionable?AccessibleRole.PushButton:AccessibleRole.StaticText)&&
-                            (!actionable||form.versionBadge.AccessibleName.Contains("v0.5.2-beta")),
+                            (!actionable||form.versionBadge.AccessibleName.Contains("v0.5.3-beta")),
                             "Only an update should expose the version badge as an actionable control.");
                         int calls=0;
                         form.InvokeVersionBadge(()=>calls++);
