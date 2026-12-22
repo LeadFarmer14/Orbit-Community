@@ -80,7 +80,7 @@ partial class Orbit {
                 throw new InvalidOperationException("New media action requires a QC key expectation: "+choice.Id);
         }
     }
-    static void CheckDeckButtonLifecycle(){
+    internal static void CheckDeckButtonLifecycle(){
         string folder=Path.Combine(Path.GetTempPath(),"OrbitDeckLifecycle-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try{
