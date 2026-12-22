@@ -51,14 +51,14 @@ partial class Orbit {
  return t;}
  }
  Tile[] tiles=EmptyPage();
- string[] actions={"Play / pause","Previous track","Next track","Mute","Volume down","Volume up","Open file or app","Open folder","Website","Run script","Keyboard shortcut","CPU load","GPU load","GPU temperature","Memory used","Live FPS","Clock","First drive free","Second drive free","Download speed","Upload speed",SpoonerAction,MediaStopAction};
+ string[] actions=new[]{"Play / pause","Previous track","Next track","Mute","Volume down","Volume up","Open file or app","Open folder","Website","Run script","Keyboard shortcut","CPU load","GPU load","GPU temperature","Memory used","Live FPS","Clock","First drive free","Second drive free","Download speed","Upload speed",SpoonerAction,MediaStopAction}.Concat(DeckNavigationKinds).ToArray();
  string[] glyphs={"\uE768","\uE892","\uE893","\uE74F","\uE993","\uE995","\uE8A7","\uE8B7","\uE774","\uE756","\uE765"};
  void InitDeck(){
  for(int i=0;i<6;i++)tiles[i]=new Tile(actions[i],actions[i]);
  try{LoadDeckLayout();}catch{
   config+=".recovery";
   try{if(File.Exists(config))ReadDeckPages(File.ReadAllLines(config));}catch{config+=".new";}
-  MessageBox.Show("Could not load the original button layout. It has been preserved separately.");
+  OrbitDialog.Show("Could not load the original button layout. It has been preserved separately.");
  }
 
  MouseCaptureChanged+=(s,e)=>{if(!Capture&&tilePointer)CancelDrag();};
@@ -193,7 +193,7 @@ partial class Orbit {
  bool SaveDeck(string message="Layout saved"){
  InvalidateDeckMedia();RefreshWork();
  try{PersistDeckLayout();Notify(message);NotifyDeckAccessibilityChanged();return true;}
- catch(Exception ex){MessageBox.Show(this,ex.Message,"Could not save layout");return false;}}
+ catch(Exception ex){OrbitDialog.Show(this,ex.Message,"Could not save layout");return false;}}
  void Notify(string msg){note=msg;until=DateTime.Now.AddSeconds(3);Invalidate();}
 
  static readonly int[] deckColumnOptions={4,6,8,12};
@@ -320,6 +320,7 @@ partial class Orbit {
      if(!fit.IsEmpty)g.DrawImage(image,fit);
    }else if(t.builtInGlyph!="")DrawDeckGlyph(g,bounds.Art,t.builtInGlyph,gold);
    else if(t.kind==MediaStopAction)DrawDeckGlyph(g,bounds.Art,"stop",gold);
+   else if(IsDeckPageNavigation(t.kind))DrawDeckNavigationArt(t,bounds.Art,null);
    else{
      int size=Math.Max(9,Math.Min(128,Math.Min(bounds.Art.Height,bounds.Art.Width)*8/10));string key="glyph_"+size;
      Font font;
@@ -339,7 +340,8 @@ partial class Orbit {
  [DllImport("user32.dll")]static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
  void Key(byte k,bool up){keybd_event(k,0,(uint)((up?2:0)+(k>=0xAD&&k<=0xB3?1:0)),UIntPtr.Zero);}
  void Execute(Tile t){
- try{if(t.kind==SpoonerAction){LaunchSpooner(t);return;}
+ try{if(TryExecuteDeckNavigation(t))return;
+ if(t.kind==SpoonerAction){LaunchSpooner(t);return;}
  byte media=DeckMediaVirtualKey(t.kind);
  if(media!=0){Key(media,false);Key(media,true);Notify(t.label);return;}
  int i=Array.IndexOf(actions,t.kind);
@@ -367,9 +369,9 @@ partial class Orbit {
  Notify(t.label);}
  catch(Exception ex){
  int slot=Array.IndexOf(tiles,t);
- if(slot>=0&&MessageBox.Show(this,"This button could not run. Edit it to choose a new file, folder or action?\n\n"+ex.Message,"Button unavailable",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
+ if(slot>=0&&OrbitDialog.Show(this,"This button could not run. Edit it to choose a new file, folder or action?\n\n"+ex.Message,"Button unavailable",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
      RunOrbitDialog(()=>EditTile(slot));
- else if(slot<0)MessageBox.Show(this,ex.Message,"Button unavailable");
+ else if(slot<0)OrbitDialog.Show(this,ex.Message,"Button unavailable");
  }}
 
  void EditTile(int n){

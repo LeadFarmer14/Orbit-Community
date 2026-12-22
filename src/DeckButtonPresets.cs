@@ -28,7 +28,7 @@ partial class Orbit {
     static bool SafePresetText(string value,int max){return value!=null&&value.Length<=max&&!value.Any(char.IsControl);}
     bool ValidPresetTileSchema(Tile t){
         return t!=null&&actions.Contains(t.kind)&&SafePresetText(t.label,26)&&SafePresetText(t.subtitle,26)&&
-            SafePresetText(t.target,16384)&&SafePresetText(t.icon,16384)&&
+            SafePresetText(t.target,16384)&&(t.kind!=DeckGoToPageAction||ValidDeckPageTarget(t.target))&&SafePresetText(t.icon,16384)&&
             (t.builtInGlyph==""||t.icon==""&&KnownDeckGlyph(t.builtInGlyph))&&Enum.IsDefined(typeof(TileAlignment),t.alignment)&&
             (t.fontSize==0||t.fontSize>=9&&t.fontSize<=40)&&(!t.textColor.HasValue||(t.textColor.Value>>24)==-1);
     }
@@ -55,7 +55,7 @@ partial class Orbit {
         catch{return null;}finally{if(result!=IntPtr.Zero)Marshal.FreeCoTaskMem(result);}
     }
     IEnumerable<DeckButtonPreset> BuiltInDeckButtonPresets(){
-        foreach(string action in new[]{"Play / pause","Previous track","Next track","Mute","Volume down","Volume up",MediaStopAction,"Clock","CPU load","GPU load","GPU temperature","Memory used","Live FPS","First drive free","Second drive free","Download speed","Upload speed"})
+        foreach(string action in new[]{"Play / pause","Previous track","Next track","Mute","Volume down","Volume up",MediaStopAction,"Clock","CPU load","GPU load","GPU temperature","Memory used","Live FPS","First drive free","Second drive free","Download speed","Upload speed",DeckNextPageAction,DeckPreviousPageAction})
             yield return new DeckButtonPreset{Name=action,Tile=new Tile(action,action),BuiltIn=true};
         foreach(var tile in new[]{
             new Tile("Open file or app","Task Manager",Path.Combine(Environment.SystemDirectory,"Taskmgr.exe")),
@@ -164,12 +164,12 @@ partial class Orbit {
             string n=NormalizeButtonPresetName(name.Text);
             if(!validName(n,p)){hint.Text="Enter a unique preset name.";return;}
             if(n==p.Name)return;
-            if(MessageBox.Show(f,"Rename this saved preset? Existing Deck buttons will not change.","Rename saved preset",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            if(OrbitDialog.Show(f,"Rename this saved preset? Existing Deck buttons will not change.","Rename saved preset",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             update(saved.Select(x=>x==p?new DeckButtonPreset{Name=n,Tile=CloneDeckTile(p.Tile)}:x).ToList(),"Preset renamed.");
         };
         delete.Click+=(s,e)=>{
             var p=selected();if(p==null||p.BuiltIn)return;
-            if(MessageBox.Show(f,"Delete this saved preset? Existing Deck buttons will not change.","Delete saved preset",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            if(OrbitDialog.Show(f,"Delete this saved preset? Existing Deck buttons will not change.","Delete saved preset",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             update(saved.Where(x=>x!=p).ToList(),"Preset deleted. Existing buttons unchanged.");
         };
         apply.Click+=(s,e)=>{
@@ -187,7 +187,7 @@ partial class Orbit {
         try{
             using(var f=CreateButtonPresetDialog(index,ReadButtonPresets()))f.ShowDialog(this);
         }catch{
-            MessageBox.Show(this,"The saved preset library could not be read and was left unchanged. Check folder access or restore the library from your own backup.",
+            OrbitDialog.Show(this,"The saved preset library could not be read and was left unchanged. Check folder access or restore the library from your own backup.",
                 "Button presets",MessageBoxButtons.OK,MessageBoxIcon.Warning);
         }
     }

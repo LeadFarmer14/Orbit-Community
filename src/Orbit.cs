@@ -65,7 +65,7 @@ partial class Orbit {
                     if(lines.Length>=9)checkOrbitUpdates=lines[8]!="False";
                 }
             }
-        } catch(Exception ex){MessageBox.Show(ex.Message,"Preferences unavailable");}
+        } catch(Exception ex){OrbitDialog.Show(ex.Message,"Preferences unavailable");}
         ApplyOrbitPalette();
         LoadSources();
         LoadFpsSettings();
@@ -192,6 +192,13 @@ partial class Orbit {
         LayoutVersionBadge();
     }
 
+    internal Color DialogAccent {get{return gold;}}
+    internal DialogResult ShowOwnedOrbitPrompt(Func<DialogResult> show){
+        if(!runtimeStarted||orbitModalDepth!=0)return show();
+        DialogResult result=DialogResult.None;
+        RunOrbitDialog(()=>{result=show();});
+        return result;
+    }
     void RunOrbitDialog(Action show){
         orbitModalDepth++;
         RefreshWork();
@@ -258,7 +265,7 @@ partial class Orbit {
             try{
                 Directory.CreateDirectory(Path.GetDirectoryName(settingsFile));
                 File.WriteAllLines(settingsFile,legacyProfiles.Concat(new[]{theme.ToString(),routerPing.ToString(),interval.ToString(),screens[display.SelectedIndex].DeviceName,fill.Checked.ToString(),checkOrbitUpdates.ToString()}));
-            }catch(Exception ex){MessageBox.Show(ex.Message,"Preferences could not be saved");}
+            }catch(Exception ex){OrbitDialog.Show(ex.Message,"Preferences could not be saved");}
             RefreshWork();
             var chosen=screens[display.SelectedIndex];
             savedDisplay=chosen.DeviceName;

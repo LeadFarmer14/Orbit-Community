@@ -124,10 +124,10 @@ partial class Orbit {
             bool official=string.Equals(digest,PresentMonDigest,StringComparison.OrdinalIgnoreCase);
             string assessment=official?"Matches the SHA-256 fingerprint of the official Intel PresentMon 2.6.1 x64 asset.":
                 "Not the pinned 2.6.1 download. Continue only if you know this is an official Intel PresentMon 2.6.1 or compatible newer 2.x console executable.";
-            return MessageBox.Show(owner,assessment+"\n\n"+path+"\n\nAllow Orbit to run this exact file for FPS capture?",
+            return OrbitDialog.Show(owner,assessment+"\n\n"+path+"\n\nAllow Orbit to run this exact file for FPS capture?",
                 "Approve PresentMon CLI",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes?digest:"";
-        }catch(IOException ex){MessageBox.Show(owner,ex.Message,"Could not read PresentMon");return "";}
-        catch(UnauthorizedAccessException ex){MessageBox.Show(owner,ex.Message,"Could not read PresentMon");return "";}
+        }catch(IOException ex){OrbitDialog.Show(owner,ex.Message,"Could not read PresentMon");return "";}
+        catch(UnauthorizedAccessException ex){OrbitDialog.Show(owner,ex.Message,"Could not read PresentMon");return "";}
     }
 
     static Uri PresentMonRedirect(Uri current,string location){
@@ -222,7 +222,7 @@ partial class Orbit {
             find.Click+=(s,e)=>{
                 var matches=FindFpsProviders().Take(12).ToArray();
                 if(matches.Length==0){
-                    MessageBox.Show(fps,"No CLI found in the usual folders. Use the official download, then Browse for the x64 .exe.","Find PresentMon");
+                    OrbitDialog.Show(fps,"No CLI found in the usual folders. Use the official download, then Browse for the x64 .exe.","Find PresentMon");
                     return;
                 }
                 if(matches.Length==1){choose(matches[0]);return;}
@@ -242,10 +242,10 @@ partial class Orbit {
             };
             manual.Click+=(s,e)=>{
                 try{using(var launched=Process.Start(new ProcessStartInfo(PresentMonPage){UseShellExecute=true})){}}
-                catch(Exception){MessageBox.Show(fps,"Open the official GameTechDev/PresentMon releases page and download "+PresentMonAsset+".","Open download");}
+                catch(Exception){OrbitDialog.Show(fps,"Open the official GameTechDev/PresentMon releases page and download "+PresentMonAsset+".","Open download");}
             };
             download.Click+=(s,e)=>{
-                if(MessageBox.Show(fps,"Download and verify the pinned Intel PresentMon 2.6.1 x64 console executable from GitHub?\n\nNothing runs until you enable FPS and save this setup.","Download official PresentMon",
+                if(OrbitDialog.Show(fps,"Download and verify the pinned Intel PresentMon 2.6.1 x64 console executable from GitHub?\n\nNothing runs until you enable FPS and save this setup.","Download official PresentMon",
                     MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 string folder=Path.Combine(Path.GetDirectoryName(FpsSettingsFile),"providers");
                 download.Enabled=find.Enabled=browse.Enabled=false;providerBusy=true;provider.Text="Downloading and verifying PresentMon…";refreshStatus(-1);

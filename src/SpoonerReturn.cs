@@ -25,7 +25,7 @@ partial class Orbit {
             else started.Dispose();
         }
         if(passive){Notify("Spooner Return unavailable. Use Alt+Tab.");return;}
-        MessageBox.Show(this,"Spooner Systems opened, but the return button could not be shown. Use Alt+Tab to switch back to Orbit.",
+        OrbitDialog.Show(this,"Spooner Systems opened, but the return button could not be shown. Use Alt+Tab to switch back to Orbit.",
             SpoonerAction,MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
 

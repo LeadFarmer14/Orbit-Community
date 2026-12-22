@@ -57,10 +57,11 @@ partial class Orbit {
             string name=empty?"Empty button "+(slot+1)+", add button":
                 (string.IsNullOrWhiteSpace(t.label)?t.kind:t.label)+", button "+(slot+1);
             if(!empty&&action<0)name+=", unsupported action";
+            if(IsDeckPageNavigation(t.kind))name+=", "+DeckNavigationLabel(t);
             targets.Add(new DeckAccessTarget{
                 Key=new DeckAccessKey(DeckAccessKind.Tile,page,slot),Bounds=Cell(slot),Name=name,
                 Description=editing?"Edit the button; actions are not executed in Edit mode.":
-                    action<0?"Unsupported action. Edit to replace it.":invoke?"Activate "+t.kind:
+                    action<0?"Unsupported action. Edit to replace it.":IsDeckPageNavigation(t.kind)?DeckNavigationLabel(t):invoke?"Activate "+t.kind:
                     "Read-only live widget: "+t.kind,
                 Role=invoke?AccessibleRole.PushButton:AccessibleRole.StaticText,Action=invoke
             });

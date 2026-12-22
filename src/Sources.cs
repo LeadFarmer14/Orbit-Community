@@ -75,7 +75,7 @@ partial class Orbit {
             RefreshWork();
             Invalidate();
             try{Directory.CreateDirectory(Path.GetDirectoryName(sourceFile));File.WriteAllLines(sourceFile,new[]{gpuMode.ToString(),networkId}.Concat(drives));}
-            catch(Exception ex){MessageBox.Show(ex.Message,"Sources could not be saved");}
+            catch(Exception ex){OrbitDialog.Show(ex.Message,"Sources could not be saved");}
         }
     }
 }

@@ -200,11 +200,11 @@ partial class Orbit {
     }
 
     void RecoverSpoonerLaunch(string failure) {
-        if(MessageBox.Show(this,failure+"\n\nBrowse for a different copy from the official package? This will not modify any Deck tile.",
+        if(OrbitDialog.Show(this,failure+"\n\nBrowse for a different copy from the official package? This will not modify any Deck tile.",
             SpoonerAction,MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
         var path=BrowseSpoonerCopy("Select the official SpoonerSystems.exe");
         string retry;
-        if(path!=null&&!TryLaunchSpooner(path,out retry))MessageBox.Show(this,retry,SpoonerAction,MessageBoxButtons.OK,MessageBoxIcon.Information);
+        if(path!=null&&!TryLaunchSpooner(path,out retry))OrbitDialog.Show(this,retry,SpoonerAction,MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
 
     bool TryOpenSpoonerHotkey(bool allowLaunch){
@@ -232,7 +232,7 @@ partial class Orbit {
             if(preferred!=null) {
                 var version=SpoonerManifestVersion(preferred)??SpoonerFolderVersion(preferred);
                 string edition=version==null?"":" (version "+version.ToString(3)+")";
-                var decision=MessageBox.Show(this,"Open this detected Spooner Systems copy"+edition+"? Only open it if you recognize it as the official package.\n\n"+preferred+
+                var decision=OrbitDialog.Show(this,"Open this detected Spooner Systems copy"+edition+"? Only open it if you recognize it as the official package.\n\n"+preferred+
                     "\n\nChoose No to browse for a different copy.",SpoonerAction,MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
                 if(decision==DialogResult.Cancel)return;
                 if(decision==DialogResult.Yes) {
@@ -245,7 +245,7 @@ partial class Orbit {
             if(path!=null) {
                 string failure;
                 if(!TryLaunchSpooner(path,out failure))RecoverSpoonerLaunch(failure);
-            } else if(candidates.Length==0&&MessageBox.Show(this,
+            } else if(candidates.Length==0&&OrbitDialog.Show(this,
                 "No Spooner Systems copy was selected. Open CitizenSpooner's official download page?",
                 SpoonerAction,MessageBoxButtons.YesNo,MessageBoxIcon.Information)==DialogResult.Yes)OpenSpoonerDownload();
         } catch(Win32Exception) {

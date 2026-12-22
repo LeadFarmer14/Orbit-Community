@@ -372,11 +372,11 @@ partial class Orbit {
 
     void OpenOrbitRelease(OrbitRelease release){
         try{Process.Start(new ProcessStartInfo(release.Page.AbsoluteUri){UseShellExecute=true});}
-        catch{MessageBox.Show(this,"Could not open your browser. Look for the update in the Orbit Community GitHub releases.","Orbit update");}
+        catch{OrbitDialog.Show(this,"Could not open your browser. Look for the update in the Orbit Community GitHub releases.","Orbit update");}
     }
 
     void UpdateFallback(OrbitRelease release,string reason){
-        if(MessageBox.Show(this,reason+"\n\nOpen the official release page instead?",
+        if(OrbitDialog.Show(this,reason+"\n\nOpen the official release page instead?",
             "Orbit update",MessageBoxButtons.YesNo,MessageBoxIcon.Information)==DialogResult.Yes)OpenOrbitRelease(release);
     }
 
@@ -386,15 +386,15 @@ partial class Orbit {
     }
 
     DialogResult ConfirmOrbitUpdate(OrbitRelease release){
-        return MessageBox.Show(this,"Install Orbit "+release.Tag+"? You can keep using Orbit while it downloads.\n\nIt will close briefly and reopen automatically. Your settings and Deck are kept.",
+        return OrbitDialog.Show(this,"Install Orbit "+release.Tag+"? You can keep using Orbit while it downloads.\n\nIt will close briefly and reopen automatically. Your settings and Deck are kept.",
             "Orbit update available",MessageBoxButtons.YesNo,MessageBoxIcon.Information);
     }
 
     void OfferOrbitUpdate(){
         var release=orbitUpdate;
         if(release==null)return;
-        if(orbitInstalling){MessageBox.Show(this,"Orbit is downloading and verifying the update.","Orbit update");return;}
-        if(applyOrbitUpdate!=null){MessageBox.Show(this,"The update is ready. Finish editing the Deck to let Orbit reopen.","Orbit update");return;}
+        if(orbitInstalling){OrbitDialog.Show(this,"Orbit is downloading and verifying the update.","Orbit update");return;}
+        if(applyOrbitUpdate!=null){OrbitDialog.Show(this,"The update is ready. Finish editing the Deck to let Orbit reopen.","Orbit update");return;}
         if(release.Digest==null||ElevatedOrbit()||
             !string.Equals(Path.GetFileName(Application.ExecutablePath),"Orbit.exe",StringComparison.OrdinalIgnoreCase)){
             UpdateFallback(release,"This copy or release does not support a verified in-app update.");return;
@@ -446,7 +446,7 @@ partial class Orbit {
         string reopen=OrbitReopenArgs(display,args[4]=="1",page);
         string failure=ApplyOrbitUpdate(folder,target,pid,args[2],reopen,
             "--orbit-clean-update "+name.Substring(UpdatePrefix.Length));
-        if(failure!=null)MessageBox.Show(failure,"Orbit update");
+        if(failure!=null)OrbitDialog.Show(failure,"Orbit update");
         return true;
     }
 
