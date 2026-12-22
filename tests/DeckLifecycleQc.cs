@@ -246,7 +246,10 @@ partial class Orbit {
                         new Size(740,480),96,value=>owner.TryCommitEditorTile(index,value))){
                         editor.Show();Application.DoEvents();
                         QcControl<TextBox>(editor,"DeckLabel").Text="Canceled edit";
-                        if(choice.Id=="play")QcControl<Button>(editor,"DeckResetColor").PerformClick();
+                        if(choice.Id=="play"){
+                            QcControl<CheckBox>(editor,"DeckShowLabels").Checked=true;
+                            QcControl<Button>(editor,"DeckResetColor").PerformClick();
+                        }
                         QcControl<Button>(editor,"DeckCancel").PerformClick();
                         QCRequire(editor.Result==null&&owner.tiles[index].Encode()==committed,"Cancel mutated "+choice.Title);
                     }
@@ -347,6 +350,7 @@ partial class Orbit {
                 using(var editor=new DeckButtonEditor(owner,owner.tiles[presetIndex],owner.profiles[owner.bank],presetIndex%DeckPageSize+1,
                     new Size(1280,720),96,value=>owner.TryCommitEditorTile(presetIndex,value))){
                     editor.Show();Application.DoEvents();
+                    QcControl<CheckBox>(editor,"DeckShowLabels").Checked=true;
                     QcControl<TextBox>(editor,"DeckLabel").Text="New wording";
                     QcControl<Button>(editor,"DeckResetColor").PerformClick();
                     QcControl<Button>(editor,"DeckSave").PerformClick();
