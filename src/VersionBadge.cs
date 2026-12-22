@@ -6,7 +6,6 @@ partial class Orbit {
     VersionStatusControl versionBadge;
     ToolTip versionTip;
     static readonly Color versionGreen=Color.FromArgb(137,214,169);
-    static readonly Color versionRed=Color.FromArgb(249,146,144);
 
     OrbitVersionState VersionBadgeState{
         get{
@@ -30,7 +29,7 @@ partial class Orbit {
     string VersionBadgeDescription(){
         switch(VersionBadgeState){
             case OrbitVersionState.Current:return "Installed version matches the public release.";
-            case OrbitVersionState.Outdated:return "Latest available: "+(orbitUpdate==null?"unknown":orbitUpdate.Tag)+". Select to update.";
+            case OrbitVersionState.Outdated:return "Latest available: "+(orbitUpdate==null?"unknown":orbitUpdate.Tag)+". Use the gold wrench beside the clock to update.";
             case OrbitVersionState.Checking:return "Checking GitHub for releases.";
             case OrbitVersionState.Unavailable:return "No verified release result. Try Settings → Check now.";
             case OrbitVersionState.Ahead:return "Installed version is newer than the release on this channel.";
@@ -45,9 +44,14 @@ partial class Orbit {
         if(VersionBadgeActionable)RunOrbitDialog(offer);
     }
 
+    VersionStatusControl CreateVersionBadge(Action offer){
+        var control=new VersionStatusControl(this);
+        control.Click+=(s,e)=>InvokeVersionBadge(offer);
+        return control;
+    }
+
     void InitializeVersionBadge(){
-        versionBadge=new VersionStatusControl(this);
-        versionBadge.Click+=(s,e)=>InvokeVersionBadge(OfferOrbitUpdate);
+        versionBadge=CreateVersionBadge(OfferOrbitUpdate);
         versionTip=new ToolTip();
         Controls.Add(versionBadge);
         Resize+=(s,e)=>LayoutVersionBadge();
@@ -97,24 +101,63 @@ partial class Orbit {
     static int VersionStatusVersionSize(Rectangle r){return r.Width>=118?13:12;}
     static int VersionStatusTextSize(Rectangle r){return r.Width>=170?11:10;}
 
+    static Rectangle VersionUpdateActionArea(Rectangle r){
+        if(r.Width>=170)return new Rectangle(r.Left+88,r.Top+(r.Height-34)/2,r.Width-91,34);
+        int top=VersionStatusVersionArea(r).Bottom;
+        return new Rectangle(r.Left+3,top,r.Width-6,Math.Max(0,r.Bottom-top-2));
+    }
+
+    string VersionBadgeDisplayText(Rectangle r){
+        return VersionBadgeActionable?(r.Width>=170?"UPDATE AVAILABLE":"UPDATE"):VersionBadgeText();
+    }
+
     void DrawVersionBadge(Graphics graphics,Rectangle r,bool focused,bool hovered){
         bool actionable=VersionBadgeActionable;
-        Color signal=VersionBadgeState==OrbitVersionState.Outdated?versionRed:
-            VersionBadgeState==OrbitVersionState.Current?versionGreen:dim;
         using(var fill=new SolidBrush(BackColor))graphics.FillRectangle(fill,r);
-        using(var dot=new SolidBrush(signal))graphics.FillEllipse(dot,VersionStatusDot(r));
         var opts=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|
             TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.PreserveGraphicsClipping;
-        var status=VersionStatusTextArea(r);
         TextRenderer.DrawText(graphics,installedVersionLabel,VersionBadgeFont(VersionStatusVersionSize(r)),
             VersionStatusVersionArea(r),ink,opts);
-        TextRenderer.DrawText(graphics,VersionBadgeText(),VersionBadgeFont(VersionStatusTextSize(r)),
-            status,signal,opts);
-        if(actionable&&(focused||hovered)){
-            // A simple underline communicates that the red text opens the updater.
-            using(var rule=new SolidBrush(signal))graphics.FillRectangle(rule,status.X,
-                status.Top+status.Height/2+7,Math.Min(57,status.Width),1);
-            if(focused)ControlPaint.DrawFocusRectangle(graphics,Rectangle.Inflate(r,-2,-5));
+        if(actionable){
+            var action=VersionUpdateActionArea(r);
+            bool wide=r.Width>=170;
+            using(var fill=new SolidBrush(hovered?Color.FromArgb(255,218,113):gold))graphics.FillRectangle(fill,action);
+            int mark=wide?15:12;
+            DrawVersionWrench(graphics,action.X+7,action.Top+(action.Height-mark)/2,mark);
+            int left=action.X+mark+14;
+            int textWidth=Math.Max(0,action.Right-left-5);
+            if(wide){
+                TextRenderer.DrawText(graphics,"UPDATE",VersionBadgeFont(12),
+                    new Rectangle(left,action.Top+2,textWidth,15),BackColor,opts);
+                TextRenderer.DrawText(graphics,"AVAILABLE",VersionBadgeFont(11),
+                    new Rectangle(left,action.Top+16,textWidth,15),BackColor,opts);
+            }else{
+                TextRenderer.DrawText(graphics,VersionBadgeDisplayText(r),VersionBadgeFont(11),
+                    new Rectangle(left,action.Top,textWidth,action.Height),BackColor,opts);
+            }
+            if(focused)ControlPaint.DrawFocusRectangle(graphics,Rectangle.Inflate(action,-2,-2),BackColor,gold);
+        }else{
+            Color signal=VersionBadgeState==OrbitVersionState.Current?versionGreen:dim;
+            using(var dot=new SolidBrush(signal))graphics.FillEllipse(dot,VersionStatusDot(r));
+            TextRenderer.DrawText(graphics,VersionBadgeDisplayText(r),VersionBadgeFont(VersionStatusTextSize(r)),
+                VersionStatusTextArea(r),signal,opts);
+        }
+    }
+
+    void DrawVersionWrench(Graphics graphics,int x,int y,int size){
+        float scale=size/18f;
+        using(var pen=new Pen(BackColor,Math.Max(1.4f,2*scale))){
+            pen.StartCap=pen.EndCap=System.Drawing.Drawing2D.LineCap.Round;
+            pen.LineJoin=System.Drawing.Drawing2D.LineJoin.Round;
+            graphics.DrawLines(pen,new[]{
+                new PointF(x+1*scale,y+15*scale),new PointF(x+8*scale,y+8*scale),
+                new PointF(x+8*scale,y+4*scale),new PointF(x+11*scale,y+1*scale),
+                new PointF(x+15*scale,y+1*scale),new PointF(x+12*scale,y+4*scale),
+                new PointF(x+14*scale,y+6*scale),new PointF(x+17*scale,y+3*scale),
+                new PointF(x+17*scale,y+7*scale),new PointF(x+14*scale,y+10*scale),
+                new PointF(x+10*scale,y+10*scale),new PointF(x+3*scale,y+17*scale),
+                new PointF(x+1*scale,y+15*scale)
+            });
         }
     }
 

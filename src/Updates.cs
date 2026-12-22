@@ -13,7 +13,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyInformationalVersion("0.5.1-beta")]
+[assembly: AssemblyInformationalVersion("0.5.2-beta")]
 
 partial class Orbit {
     const string OrbitRepo = "https://github.com/LeadFarmer14/Orbit-Community/releases/";
@@ -385,6 +385,11 @@ partial class Orbit {
         var apply=applyOrbitUpdate;applyOrbitUpdate=null;apply();
     }
 
+    DialogResult ConfirmOrbitUpdate(OrbitRelease release){
+        return MessageBox.Show(this,"Install Orbit "+release.Tag+"? You can keep using Orbit while it downloads.\n\nIt will close briefly and reopen automatically. Your settings and Deck are kept.",
+            "Orbit update available",MessageBoxButtons.YesNo,MessageBoxIcon.Information);
+    }
+
     void OfferOrbitUpdate(){
         var release=orbitUpdate;
         if(release==null)return;
@@ -394,8 +399,7 @@ partial class Orbit {
             !string.Equals(Path.GetFileName(Application.ExecutablePath),"Orbit.exe",StringComparison.OrdinalIgnoreCase)){
             UpdateFallback(release,"This copy or release does not support a verified in-app update.");return;
         }
-        if(MessageBox.Show(this,"Install Orbit "+release.Tag+"? You can keep using Orbit while it downloads.\n\nIt will close briefly and reopen automatically. Your settings and Deck are kept.",
-            "Orbit update available",MessageBoxButtons.YesNo,MessageBoxIcon.Information)!=DialogResult.Yes)return;
+        if(ConfirmOrbitUpdate(release)!=DialogResult.Yes)return;
         string token=Guid.NewGuid().ToString("N");
         string folder=Path.Combine(Path.GetDirectoryName(Application.ExecutablePath),UpdatePrefix+token);
         int pid=Process.GetCurrentProcess().Id;

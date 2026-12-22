@@ -39,7 +39,7 @@ public static class OrbitUpdateCiReflection {
         }
     }
 
-    public static void VerifyVersionBadge(MethodInfo paint, MethodInfo bounds, MethodInfo inlineDot, FieldInfo state, Form form) {
+    public static void VerifyVersionBadge(MethodInfo paint, MethodInfo bounds, MethodInfo inlineDot, MethodInfo goldAction, FieldInfo state, Form form) {
         object previous = state.GetValue(form);
         if (previous == null || previous.ToString() != "Outdated")
             throw new InvalidOperationException("Published update did not set the badge to Outdated.");
@@ -50,23 +50,29 @@ public static class OrbitUpdateCiReflection {
                 if (target.Width < 100 || !form.ClientRectangle.Contains(target))
                     throw new InvalidOperationException("The version badge was outside the header.");
                 state.SetValue(form, previous);
-                var outdated = VersionDot(paint, inlineDot, form, target);
+                var outdated = VersionDot(paint, inlineDot, goldAction, form, target);
                 state.SetValue(form, Enum.Parse(state.FieldType, "NotChecked"));
-                var neutral = VersionDot(paint, inlineDot, form, target);
-                if (outdated.R < 210 || outdated.G >= 170 || outdated.B >= 170 || neutral == outdated)
-                    throw new InvalidOperationException("The public updater badge did not render the red state.");
+                var neutral = VersionDot(paint, inlineDot, goldAction, form, target);
+                bool expected = goldAction == null ? outdated.R >= 210 && outdated.G < 170 && outdated.B < 170 :
+                    outdated.R >= 175 && outdated.G >= 135 && outdated.B < 140;
+                if (!expected || neutral == outdated)
+                    throw new InvalidOperationException("The public updater did not render its available update action.");
             }
         } finally {
             state.SetValue(form, previous);
         }
     }
 
-    static Color VersionDot(MethodInfo paint, MethodInfo inlineDot, Form form, Rectangle target) {
+    static Color VersionDot(MethodInfo paint, MethodInfo inlineDot, MethodInfo goldAction, Form form, Rectangle target) {
         using (var bitmap = new Bitmap(form.ClientSize.Width, form.ClientSize.Height))
         using (var graphics = Graphics.FromImage(bitmap)) {
             graphics.SetClip(target);
             using (var e = new PaintEventArgs(graphics, target))
                 paint.Invoke(form, new object[] { e });
+            if (goldAction != null) {
+                Rectangle action = (Rectangle)goldAction.Invoke(null, new object[] { target });
+                return bitmap.GetPixel(action.Left + 1, action.Top + 1);
+            }
             if (inlineDot == null)
                 return bitmap.GetPixel(target.Left + 13, target.Top + (target.Height - 34) / 2 + 24);
             Rectangle dot = (Rectangle)inlineDot.Invoke(null, new object[] { target });
@@ -128,8 +134,8 @@ try {
     if ($offeredTag -cne $toTag) { throw "The source beta offered $offeredTag rather than $toTag." }
     $badgeState = $orbit.GetField('checkedVersion', $instance)
     if ($null -ne $badgeState) {
-        [OrbitUpdateCiReflection]::VerifyVersionBadge($orbit.GetMethod('OnPaint', $instance), $orbit.GetMethod('UpdateButton', $instance), $orbit.GetMethod('VersionStatusDot', $static), $badgeState, $form)
-        Write-Output 'The actual installed build painted its red Outdated version badge at 2560 and 800 pixels wide.'
+        [OrbitUpdateCiReflection]::VerifyVersionBadge($orbit.GetMethod('OnPaint', $instance), $orbit.GetMethod('UpdateButton', $instance), $orbit.GetMethod('VersionStatusDot', $static), $orbit.GetMethod('VersionUpdateActionArea', $static), $badgeState, $form)
+        Write-Output 'The actual installed build painted its available-update action at 2560 and 800 pixels wide.'
     } else {
         [OrbitUpdateCiReflection]::VerifyWrench($orbit.GetMethod('OnPaint', $instance),
             $orbit.GetMethod('UpdateButton', $instance), $orbit.GetField('full', $instance), $field, $form)

@@ -4,7 +4,7 @@ Orbit Community is a portable Windows dashboard and touchscreen Deck. It is an i
 
 ## Install the beta
 
-1. On the [official beta release](https://github.com/LeadFarmer14/Orbit-Community/releases/tag/v0.5.1-beta), use **Manual Windows download** for **ORBIT-App-win-x64.zip**. If the manual asset is not listed, **Orbit-Community-win-x64.zip** still works. The automatically generated source archives do not contain the app.
+1. On the [official beta release](https://github.com/LeadFarmer14/Orbit-Community/releases/tag/v0.5.2-beta), use **Manual Windows download** for **ORBIT-App-win-x64.zip**. If the manual asset is not listed, **Orbit-Community-win-x64.zip** still works. The automatically generated source archives do not contain the app.
 2. On **64-bit Windows with .NET Framework 4.8 or newer**, extract the ZIP to a local folder you can write to, such as Documents. Open **ORBIT App → Orbit.exe** (or `Orbit.exe` in the folder where you extracted the flat ZIP), not from inside the archive. The beta is unsigned; check that the ZIP came from the repository linked above before running it.
 3. Use the **settings gear** to choose a display, accent, and data sources. **F11** toggles full screen. On Deck, tap **Edit** to reveal **+ Add** on empty tiles and drag tiles to reorder. Use the footer **+** to add a page. Use **Edit → Rename** to rename a page.
 
@@ -20,10 +20,10 @@ For an optional companion, download [Spooner Systems from CitizenSpooner](https:
 - In full screen, switch between a game and another app (also on separate monitors if available), then return from Spooner. Check that the taskbar does not unexpectedly cover Orbit's footer; press **F11**, minimize, restore, and close to confirm normal taskbar behavior returns. Never hide the taskbar globally to test.
 - Let the Dashboard run for a minute. Check CPU, memory, network, and storage and make sure unavailable readings look sensible. Turn GPU monitoring off once and try running without PresentMon.
 - Add and rename a Deck page, then rearrange a button. Close and reopen Orbit to confirm both are saved.
-- Open Spooner Systems and tap Orbit’s **Return to Orbit** button. Confirm Spooner stays open and Orbit comes forward. On a wide display, check that the strip sits just after the bottom indicator group (around the two-fifths-width point); the placement adapts to the companion size and clamps in small windows. Spooner layouts can vary by version; report remaining overlap.
+- Open Spooner Systems and tap Orbit’s **Return to Orbit** button. Confirm Spooner stays open and Orbit comes forward. On a wide display, check that the strip has balanced spacing after the bottom indicator group and before the adjacent status text (around the two-fifths-width point); the placement adapts to the companion size and clamps in small windows. Spooner layouts can vary by version; report remaining overlap.
 - If coming from the original beta, install this beta manually once. In-app update prompts are for newer published builds, not ordinary Git commits.
 - If you use Spooner Systems, try detection and selecting a custom location. Orbit should still run when Spooner Systems is not installed.
-- The header shows the installed version. Select the red **OUTDATED** badge to review a newer build on your channel; builds before v0.5.0-beta used a gold wrench. The beta can find new betas and stable releases; stable builds do not switch to the beta channel. Orbit never installs an update without your approval.
+- The header shows the installed version. Select the gold wrench button beside the clock to review a newer build on your channel. Earlier builds showed either red **OUTDATED** text or a gold wrench. The beta can find new betas and stable releases; stable builds do not switch to the beta channel. Orbit never installs an update without your approval.
 
 ## Send feedback
 
