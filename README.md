@@ -30,7 +30,9 @@ Orbit checks this repository's official GitHub releases at startup and every six
 | Storage | Windows fixed volumes and Storage Management health status | Choose up to two fixed drives |
 | FPS | Optional [PresentMon CLI](https://github.com/GameTechDev/PresentMon/releases) | Select an executable in Settings for the current session |
 
-Select **Settings → Data sources** to change the GPU source, drives, and adapter. The Windows GPU figure is the busiest individual 3D engine across adapters. The NVIDIA source reads the first NVIDIA device. GPU temperature and power depend on NVIDIA driver support. When GPU utilization is unavailable the dashboard uses that tile for available memory. Unavailable widget and sensor readings show a dash.
+Select **Settings → Data sources** to change the GPU source, drives, and adapter. The Windows GPU figure is the busiest individual 3D engine across adapters. The NVIDIA source reads the first NVIDIA device. GPU temperature and power depend on NVIDIA driver support. Unavailable widget and sensor readings show a dash.
+
+The Dashboard can show the CPU model and core/thread counts reported by Windows WMI. With NVIDIA selected, it can show the model and sensors of the same device that supplies GPU utilization. The Windows 3D reading stays generically labeled because the sampled engine can move between adapters. A drive model appears only when Windows can map the selected volume to one direct, basic disk; RAID, Storage Spaces, virtual disks, ambiguous mappings, and missing metadata keep the drive-letter label. These details are cached locally in memory, not sent anywhere.
 
 Choose a trusted PresentMon CLI if you want FPS. Orbit estimates foreground presentation FPS from the busiest swap chain. Processes running at a different privilege may require additional Windows permissions for frame capture.
 
