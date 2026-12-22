@@ -61,18 +61,18 @@ $folder=Join-Path ([IO.Path]::GetTempPath()) ('orbit-backup-test-'+[Guid]::NewGu
 [IO.Directory]::CreateDirectory($folder)|Out-Null
 try{
  $path=Join-Path $folder 'fixture.orbitdeck'
- $writeArgs=[object[]]::new(2);$writeArgs[0]=$path;$writeArgs[1]=$rows
+ $writeArgs=[object[]]::new(2);$writeArgs[0]=$path.PSObject.BaseObject;$writeArgs[1]=$rows
  $write.Invoke($null,$writeArgs)
- $loaded=[string[]]$read.Invoke($null,@($path))
+ $loaded=[string[]]$read.Invoke($null,@($path.PSObject.BaseObject))
  Assert (($loaded -join "`n") -eq ($rows -join "`n")) 'Roundtrip text differs.'
  $failed=$false;try{$write.Invoke($null,$writeArgs)}catch{$failed=$true}
  Assert $failed 'Overwrote backup.'
- Assert (([string[]]$read.Invoke($null,@($path)) -join "`n") -eq ($rows -join "`n")) 'Existing backup changed.'
- $failed=$false;$writeArgs[0]=Join-Path $folder 'missing\blocked.orbitdeck'
+ Assert (([string[]]$read.Invoke($null,@($path.PSObject.BaseObject)) -join "`n") -eq ($rows -join "`n")) 'Existing backup changed.'
+ $failed=$false;$writeArgs[0]=(Join-Path $folder 'missing\blocked.orbitdeck').PSObject.BaseObject
  try{$write.Invoke($null,$writeArgs)}catch{$failed=$true}
  Assert $failed 'Unexpectedly wrote inaccessible destination.'
  $large=Join-Path $folder 'oversize.orbitdeck';[IO.File]::WriteAllBytes($large,(New-Object byte[] (4MB+1)))
- $failed=$false;try{$null=$read.Invoke($null,@($large))}catch{$failed=$true}
+ $failed=$false;try{$null=$read.Invoke($null,@($large.PSObject.BaseObject))}catch{$failed=$true}
  Assert $failed 'Read oversized backup.'
 }finally{Remove-Item $folder -Recurse -Force}
 Write-Output 'Deck backup format, migration, validation, bounded read, and atomic new-file write checks passed.'
