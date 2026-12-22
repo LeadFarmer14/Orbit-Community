@@ -8,7 +8,7 @@ using System.Diagnostics;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Orbit Community")]
-[assembly: AssemblyVersion("0.5.0.0")]
+[assembly: AssemblyVersion("0.5.1.0")]
 
 partial class Orbit {
     volatile string[] drives = FixedDrives().Take(2).ToArray();
@@ -243,7 +243,7 @@ partial class Orbit {
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
             routerPing=ping.Checked;interval=slow.Checked?2000:1000;theme=color.SelectedIndex;ApplyOrbitPalette();
             if(checkOrbitUpdates!=updates.Checked){
-                checkOrbitUpdates=updates.Checked;orbitUpdate=null;nextOrbitCheck=DateTime.MinValue;
+                checkOrbitUpdates=updates.Checked;orbitUpdate=null;priorOrbitLookup=null;orbitPoll.ResetPreference();
                 orbitCheckGeneration++;
                 checkedVersion=OrbitVersionState.NotChecked;
                 UpdateVersionBadge();

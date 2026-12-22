@@ -81,26 +81,41 @@ partial class Orbit {
         return font;
     }
 
+    static Rectangle VersionStatusDot(Rectangle r){
+        return r.Width>=170?new Rectangle(r.Left+90,r.Top+(r.Height-7)/2,7,7):
+            new Rectangle(r.Left+6,r.Top+(r.Height-32)/2+20,7,7);
+    }
+    static Rectangle VersionStatusVersionArea(Rectangle r){
+        return r.Width>=170?new Rectangle(r.Left+6,r.Top,80,r.Height):
+            new Rectangle(r.Left+6,r.Top+(r.Height-32)/2,r.Width-12,17);
+    }
+    static Rectangle VersionStatusTextArea(Rectangle r){
+        var dot=VersionStatusDot(r);
+        return new Rectangle(dot.Right+6,r.Width>=170?r.Top:dot.Top-4,
+            r.Right-dot.Right-9,r.Width>=170?r.Height:15);
+    }
+    static int VersionStatusVersionSize(Rectangle r){return r.Width>=118?13:12;}
+    static int VersionStatusTextSize(Rectangle r){return r.Width>=170?11:10;}
+
     void DrawVersionBadge(Graphics graphics,Rectangle r,bool focused,bool hovered){
-        bool compact=r.Width<118;
         bool actionable=VersionBadgeActionable;
         Color signal=VersionBadgeState==OrbitVersionState.Outdated?versionRed:
             VersionBadgeState==OrbitVersionState.Current?versionGreen:dim;
-        using(var fill=new SolidBrush(hovered&&actionable?line:panel))
-        using(var rule=new SolidBrush(actionable?signal:Color.FromArgb(110,gold)))
-        using(var dot=new SolidBrush(signal)){
-            graphics.FillRectangle(fill,r);
-            graphics.FillRectangle(rule,r.X,r.Y,r.Width,1);
-            int y=r.Top+(r.Height-34)/2;
-            graphics.FillEllipse(dot,r.X+10,y+21,7,7);
-            var opts=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|
-                TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.PreserveGraphicsClipping;
-            TextRenderer.DrawText(graphics,installedVersionLabel,VersionBadgeFont(compact?13:15),
-                new Rectangle(r.X+10,y,r.Width-20,17),ink,opts);
-            TextRenderer.DrawText(graphics,VersionBadgeText(),VersionBadgeFont(compact?10:11),
-                new Rectangle(r.X+22,y+17,r.Width-27,15),signal,opts);
+        using(var fill=new SolidBrush(BackColor))graphics.FillRectangle(fill,r);
+        using(var dot=new SolidBrush(signal))graphics.FillEllipse(dot,VersionStatusDot(r));
+        var opts=TextFormatFlags.NoPadding|TextFormatFlags.NoPrefix|TextFormatFlags.SingleLine|
+            TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.PreserveGraphicsClipping;
+        var status=VersionStatusTextArea(r);
+        TextRenderer.DrawText(graphics,installedVersionLabel,VersionBadgeFont(VersionStatusVersionSize(r)),
+            VersionStatusVersionArea(r),ink,opts);
+        TextRenderer.DrawText(graphics,VersionBadgeText(),VersionBadgeFont(VersionStatusTextSize(r)),
+            status,signal,opts);
+        if(actionable&&(focused||hovered)){
+            // A simple underline communicates that the red text opens the updater.
+            using(var rule=new SolidBrush(signal))graphics.FillRectangle(rule,status.X,
+                status.Top+status.Height/2+7,Math.Min(57,status.Width),1);
+            if(focused)ControlPaint.DrawFocusRectangle(graphics,Rectangle.Inflate(r,-2,-5));
         }
-        if(focused&&actionable)ControlPaint.DrawFocusRectangle(graphics,Rectangle.Inflate(r,-3,-3));
     }
 
     sealed class VersionStatusControl : Button {

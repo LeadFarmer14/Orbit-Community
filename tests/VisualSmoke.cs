@@ -66,7 +66,7 @@ partial class Orbit {
             form.checkedVersion=OrbitVersionState.Current;
             SaveVisual(form,output,"version-current.png");
             form.checkedVersion=OrbitVersionState.Outdated;
-            form.orbitUpdate=new OrbitRelease{Tag="v0.4.3-beta",Digest=new string('c',64)};
+            form.orbitUpdate=new OrbitRelease{Tag="v0.5.2-beta",Digest=new string('c',64)};
             SaveVisual(form,output,"version-outdated.png");
             form.ClientSize=new Size(740,480);
             SaveVisual(form,output,"version-outdated-compact.png");
@@ -631,15 +631,21 @@ partial class Orbit {
                     form.HeaderClockBounds().Left>controls[4].Right,"Version badge/clock overlaps navigation.");
                 using(var canvas=new Bitmap(form.W,form.HeaderBottom))
                 using(var graphics=Graphics.FromImage(canvas))form.OnPaint(new PaintEventArgs(graphics,new Rectangle(0,0,form.W,form.HeaderBottom)));
-                form.HandleHeaderClick(controls[3].Location);
+                Require(controls[3].IsEmpty&&controls[1].Right+HeaderGap==controls[2].Left&&
+                    controls[2].Right+HeaderGap==controls[4].Left,"Dashboard retained an empty slot between its tabs.");
+                form.HandleHeaderClick(Point.Empty);
                 Require(!form.deck&&!form.editing,"The hidden Dashboard Edit slot accepted a click.");
                 form.HandleHeaderClick(controls[1].Location);
                 Require(form.deck&&!form.editing,"Deck did not open at the same header position.");
-                form.HandleHeaderClick(controls[3].Location);
+                var edit=form.HeaderButton(3);
+                form.HandleHeaderClick(edit.Location);
                 Require(form.deck&&form.editing,"Deck Edit must open the editor.");
-                form.HandleHeaderClick(controls[3].Location);
+                form.HandleHeaderClick(edit.Location);
                 Require(form.deck&&!form.editing,"Done must finish editing.");
-                Require(controls.SequenceEqual(Enumerable.Range(0,4).Select(form.HeaderButton).Concat(new[]{form.SettingsButton()})),"Navigation moved on Deck.");
+                Require(controls[0]==form.HeaderButton(0)&&controls[1]==form.HeaderButton(1)&&
+                    controls[1].Right+HeaderGap==edit.Left&&edit.Right+HeaderGap==form.HeaderButton(2).Left&&
+                    form.HeaderButton(2).Right+HeaderGap==form.SettingsButton().Left,
+                    "Deck must keep its leading anchor and order Edit immediately after Deck.");
                 form.orbitUpdate=null;
                 var cells=Enumerable.Range(0,DeckPageSize).Select(form.Cell).ToArray();
                 Require(cells[0].Top-form.HeaderButton(0).Bottom==14&&form.FooterLayout().Tabs[0].Top-cells.Last().Bottom==14,"Deck bar gaps must match.");
@@ -830,14 +836,14 @@ partial class Orbit {
                     form.full=full;form.LayoutVersionBadge();
                     var r=form.UpdateButton();
                     var clock=form.HeaderClockBounds();
-                    var nav=Enumerable.Range(0,4).Select(form.HeaderButton).Concat(new[]{form.SettingsButton()}).ToArray();
+                    var nav=Enumerable.Range(0,4).Select(form.HeaderButton).Concat(new[]{form.SettingsButton()}).Where(x=>!x.IsEmpty).ToArray();
                     Require(form.versionBadge.Bounds==r&&r.Width>=108&&r.Height>=43&&form.ClientRectangle.Contains(r)&&
                         nav.All(button=>button.Width>=44&&!button.IntersectsWith(clock)&&!button.IntersectsWith(r)),
                         "The version badge broke clock or touch navigation geometry.");
                     foreach(OrbitVersionState state in new[]{OrbitVersionState.NotChecked,OrbitVersionState.Checking,
                         OrbitVersionState.Unavailable,OrbitVersionState.Ahead,OrbitVersionState.Current,OrbitVersionState.Outdated}){
                         form.checkedVersion=state;
-                        form.orbitUpdate=state==OrbitVersionState.Outdated?new OrbitRelease{Tag="v0.4.3-beta",Digest=new string('c',64)}:null;
+                        form.orbitUpdate=state==OrbitVersionState.Outdated?new OrbitRelease{Tag="v0.5.2-beta",Digest=new string('c',64)}:null;
                         form.UpdateVersionBadge();
                         Require(form.versionBadge.AccessibleName.Contains(installedVersionLabel)&&
                             form.versionBadge.AccessibleName.Contains(form.VersionBadgeText())&&
@@ -846,7 +852,7 @@ partial class Orbit {
                         bool actionable=state==OrbitVersionState.Outdated;
                         Require(form.versionBadge.TabStop==actionable&&
                             form.versionBadge.AccessibleRole==(actionable?AccessibleRole.PushButton:AccessibleRole.StaticText)&&
-                            (!actionable||form.versionBadge.AccessibleName.Contains("v0.4.3-beta")),
+                            (!actionable||form.versionBadge.AccessibleName.Contains("v0.5.2-beta")),
                             "Only an update should expose the version badge as an actionable control.");
                         int calls=0;
                         form.InvokeVersionBadge(()=>calls++);
@@ -856,13 +862,17 @@ partial class Orbit {
                             form.DrawVersionBadge(graphics,new Rectangle(Point.Empty,r.Size),false,false);
                             Color expected=state==OrbitVersionState.Current?versionGreen:
                                 state==OrbitVersionState.Outdated?versionRed:form.dim;
-                            var pixel=canvas.GetPixel(13,(r.Height-34)/2+24);
-                            Require(pixel.ToArgb()==expected.ToArgb(),"The rendered dot did not reflect release status.");
-                            int labelWidth=TextRenderer.MeasureText(installedVersionLabel,form.VersionBadgeFont(r.Width<118?13:15),
+                            var inline=new Rectangle(Point.Empty,r.Size);
+                            var dot=VersionStatusDot(inline);
+                            var pixel=canvas.GetPixel(dot.X+dot.Width/2,dot.Y+dot.Height/2);
+                            Require(pixel.ToArgb()==expected.ToArgb()&&canvas.GetPixel(2,2).ToArgb()==form.BackColor.ToArgb(),
+                                "The rendered inline dot or unboxed background did not reflect release status.");
+                            int labelWidth=TextRenderer.MeasureText(installedVersionLabel,form.VersionBadgeFont(VersionStatusVersionSize(r)),
                                 new Size(int.MaxValue,r.Height),TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;
-                            int statusWidth=TextRenderer.MeasureText(form.VersionBadgeText(),form.VersionBadgeFont(r.Width<118?10:11),
+                            int statusWidth=TextRenderer.MeasureText(form.VersionBadgeText(),form.VersionBadgeFont(VersionStatusTextSize(r)),
                                 new Size(int.MaxValue,r.Height),TextFormatFlags.NoPadding|TextFormatFlags.SingleLine).Width;
-                            Require(labelWidth<=r.Width-20&&statusWidth<=r.Width-27,"Badge version or state text clipped.");
+                            Require(labelWidth<=VersionStatusVersionArea(inline).Width&&statusWidth<=VersionStatusTextArea(inline).Width,
+                                "Inline version or state text clipped at "+width+" ("+labelWidth+"/"+statusWidth+").");
                         }
                     }
                 }
