@@ -42,6 +42,7 @@ partial class Orbit {
         CheckSpoonerTaskSwitch();
         CheckVersionBadge(output);
         CheckDeckButtonEditor(output);
+        CheckBrandedDialogs(output);
         CheckOrbitHotkeys();
         CheckDashboardCorners();
         CheckDashboardFpsFooter();
@@ -1169,7 +1170,7 @@ partial class Orbit {
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out NativeBounds bounds);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool PrintWindow(IntPtr hwnd,IntPtr dc,uint flags);
 
-        static void TryPreview(IntPtr dialog,string path){
+        internal static void TryPreview(IntPtr dialog,string path){
             NativeBounds rect;
             if(!GetWindowRect(dialog,out rect))return;
             int width=rect.Right-rect.Left,height=rect.Bottom-rect.Top;
@@ -1187,33 +1188,20 @@ partial class Orbit {
             GetWindowText(hwnd,buffer,buffer.Capacity);return buffer.ToString();
         }
         public static bool Choose(string caption,int command){
-            bool found=false;
-            EnumThreadWindows(GetCurrentThreadId(),(window,unused)=>{
-                if(Text(window)!=caption)return true;
-                var button=GetDlgItem(window,command);
-                if(button==IntPtr.Zero)return true;
-                found=PostMessage(window,0x0111,new IntPtr(command),button);
-                return !found;
-            },IntPtr.Zero);
-            return found;
+            var dialog=Application.OpenForms.OfType<OrbitDialog>().FirstOrDefault(d=>d.Text==caption);
+            if(dialog==null)return false;
+            var result=(DialogResult)command;
+            var button=dialog.Controls.Find("OrbitDialog"+result,true).OfType<Button>().FirstOrDefault();
+            if(button==null)return false;
+            button.PerformClick();return true;
         }
-
         public static bool Cancel(string tag,string preview,bool fallback){
-            bool saw=false;
-            EnumThreadWindows(GetCurrentThreadId(),(hwnd,unused)=>{
-                bool exact=Text(hwnd)=="Orbit update available";
-                var kind=new System.Text.StringBuilder(32);
-                if(!exact&&(!fallback||GetClassName(hwnd,kind,kind.Capacity)==0||kind.ToString()!="#32770"))return true;
-                var no=GetDlgItem(hwnd,7);
-                if(no==IntPtr.Zero)return true;
-                EnumChildWindows(hwnd,(child,arg)=>{
-                    if(Text(child).Contains("Install Orbit "+tag+"?"))saw=true;
-                    return true;
-                },IntPtr.Zero);
-                if(exact&&saw)try{TryPreview(hwnd,preview);}catch(System.Runtime.InteropServices.ExternalException){}
-                PostMessage(hwnd,0x0111,new IntPtr(7),no);
-                return false;
-            },IntPtr.Zero);
+            var dialog=Application.OpenForms.OfType<OrbitDialog>().FirstOrDefault(d=>d.Text=="Orbit update available");
+            if(dialog==null&&fallback)dialog=Application.OpenForms.OfType<OrbitDialog>().FirstOrDefault();
+            if(dialog==null)return false;
+            bool saw=dialog.Text=="Orbit update available"&&dialog.MessageText.Contains("Install Orbit "+tag+"?");
+            if(saw)try{TryPreview(dialog.Handle,preview);}catch(System.Runtime.InteropServices.ExternalException){}
+            ((Button)dialog.CancelButton).PerformClick();
             return saw;
         }
     }

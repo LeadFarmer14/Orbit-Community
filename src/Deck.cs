@@ -51,7 +51,7 @@ partial class Orbit {
  try{LoadDeckLayout();}catch{
   config+=".recovery";
   try{if(File.Exists(config))ReadDeckPages(File.ReadAllLines(config));}catch{config+=".new";}
-  MessageBox.Show("Could not load the original button layout. It has been preserved separately.");
+  OrbitDialog.Show("Could not load the original button layout. It has been preserved separately.");
  }
 
  MouseCaptureChanged+=(s,e)=>{if(!Capture&&tilePointer)CancelDrag();};
@@ -186,7 +186,7 @@ partial class Orbit {
  bool SaveDeck(string message="Layout saved"){
  InvalidateDeckMedia();RefreshWork();
  try{PersistDeckLayout();Notify(message);NotifyDeckAccessibilityChanged();return true;}
- catch(Exception ex){MessageBox.Show(this,ex.Message,"Could not save layout");return false;}}
+ catch(Exception ex){OrbitDialog.Show(this,ex.Message,"Could not save layout");return false;}}
  void Notify(string msg){note=msg;until=DateTime.Now.AddSeconds(3);Invalidate();}
 
  static readonly int[] deckColumnOptions={4,6,8,12};
@@ -354,9 +354,9 @@ partial class Orbit {
  Notify(t.label);}
  catch(Exception ex){
  int slot=Array.IndexOf(tiles,t);
- if(slot>=0&&MessageBox.Show(this,"This button could not run. Edit it to choose a new file, folder or action?\n\n"+ex.Message,"Button unavailable",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
+ if(slot>=0&&OrbitDialog.Show(this,"This button could not run. Edit it to choose a new file, folder or action?\n\n"+ex.Message,"Button unavailable",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
      RunOrbitDialog(()=>EditTile(slot));
- else if(slot<0)MessageBox.Show(this,ex.Message,"Button unavailable");
+ else if(slot<0)OrbitDialog.Show(this,ex.Message,"Button unavailable");
  }}
 
  void EditTile(int n){

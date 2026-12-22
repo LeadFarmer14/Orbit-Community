@@ -65,7 +65,7 @@ partial class Orbit {
             string message="Your original buttons are unchanged. Try freeing disk space or checking folder access, then try again.";
             if(reportError!=null)reportError(message);
             else if(deckTileSaveError!=null)deckTileSaveError(message);
-            else MessageBox.Show(this,message,"Could not save Deck changes",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            else OrbitDialog.Show(this,message,"Could not save Deck changes",MessageBoxButtons.OK,MessageBoxIcon.Warning);
             return false;
         }
         if(recordUndo){
@@ -159,7 +159,7 @@ partial class Orbit {
     }
     bool ConfirmDeckTileOverwrite(int index){
         if(tiles[index].kind=="")return true;
-        return MessageBox.Show(this,"Replace the button in this slot? You can undo the change during this session.",
+        return OrbitDialog.Show(this,"Replace the button in this slot? You can undo the change during this session.",
             "Replace button",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
     }
     void ConfirmAndPasteDeckTile(int index){
@@ -171,7 +171,7 @@ partial class Orbit {
     }
     void ConfirmAndClearDeckTile(int index){
         if(tiles[index].kind=="")return;
-        if(MessageBox.Show(this,"Remove this button? You can undo the change during this session.",
+        if(OrbitDialog.Show(this,"Remove this button? You can undo the change during this session.",
             "Remove button",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
             CommitDeckTileReplacement(index,new Tile(),"Button removed");
     }
