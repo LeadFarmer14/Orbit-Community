@@ -6,8 +6,8 @@ Orbit Community is a local Windows dashboard and touchscreen launcher. It runs i
 
 ## Download and run
 
-1. Download the Windows x64 ZIP from [Releases](../../releases).
-2. Extract it and open `Orbit.exe`.
+1. On the [release page](../../releases), use the **Manual Windows download** link for **ORBIT-App-win-x64.zip**. If that file is not listed on an older release, download **Orbit-Community-win-x64.zip** instead.
+2. Extract the ZIP to a writable location. Open **ORBIT App → Orbit.exe** for the manual ZIP, or `Orbit.exe` in the folder you extracted the older ZIP into.
 3. Open the **settings gear** to select a display, change the accent color, or enable full screen. **F11** toggles full screen.
 
 The package requires Windows x64 and [.NET Framework 4.8 or later](https://learn.microsoft.com/en-us/dotnet/framework/install/on-windows-11). Core monitoring works as a standard user. The release executable is unsigned.

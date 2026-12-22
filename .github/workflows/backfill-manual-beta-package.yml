@@ -1,0 +1,88 @@
+name: Add the ORBIT App folder ZIP to beta 0.3.0-beta.1
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Upload the verified package and add its download link to the existing beta"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: orbit-backfill-manual-beta-0301
+  cancel-in-progress: false
+
+jobs:
+  wrap:
+    if: github.ref == 'refs/heads/main' && github.repository == 'LeadFarmer14/Orbit-Community'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: LeadFarmer14/Orbit-Community
+      BETA_TAG: v0.3.0-beta.1
+      RELEASE_ID: '492090815'
+      RELEASE_SHA: ba892bbd313951d8fe5bb5b3a63e4c90cc85da3d
+      CANONICAL_ID: '918802450'
+      CANONICAL_DIGEST: sha256:c2cb809c9a0c9ef2285e4c73db8c2d497de88757c24e5a7678cf18182db35477
+      PUBLISH_MANUAL: ${{ inputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the published beta and create only the manual asset
+        id: manual
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          echo "work=$work" >> "$GITHUB_OUTPUT"
+          canonical=Orbit-Community-win-x64.zip
+          manual=ORBIT-App-win-x64.zip
+          release_api="repos/$GH_REPO/releases/tags/$BETA_TAG"
+          check_release() {
+            gh api "$release_api" > "$work/release.json"
+            [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$BETA_TAG" --jq '.object.type + ":" + .object.sha')" == "commit:$RELEASE_SHA" ]]
+            jq -e --arg tag "$BETA_TAG" --arg rid "$RELEASE_ID" --arg aid "$CANONICAL_ID" \
+                  --arg digest "$CANONICAL_DIGEST" --arg name "$canonical" '
+              .tag_name == $tag and (.id|tostring) == $rid and .draft == false and .prerelease == true and
+              ([.assets[] | select(.name == $name)] | length == 1 and
+                (.[0].id|tostring) == $aid and .[0].digest == $digest and .[0].state == "uploaded")
+              ' "$work/release.json" >/dev/null
+          }
+          check_release
+          gh release download "$BETA_TAG" --pattern "$canonical" --dir "$work"
+          if jq -e --arg name "$manual" 'any(.assets[]; .name == $name)' "$work/release.json" >/dev/null; then
+            gh release download "$BETA_TAG" --pattern "$manual" --dir "$work"
+            python3 scripts/package_orbit.py verify "$work/$canonical" "$work/$manual" --expected-canonical-digest "$CANONICAL_DIGEST"
+          else
+            python3 scripts/package_orbit.py wrap "$work/$canonical" "$work/$manual" --expected-canonical-digest "$CANONICAL_DIGEST"
+            if [[ "$PUBLISH_MANUAL" == true ]]; then
+              gh release upload "$BETA_TAG" "$work/$manual#Manual Windows download (ORBIT App folder)"
+            fi
+          fi
+          if [[ "$PUBLISH_MANUAL" == true ]]; then
+            check_release
+            mkdir "$work/verified-download"
+            gh release download "$BETA_TAG" --pattern "$manual" --dir "$work/verified-download"
+            cmp "$work/$manual" "$work/verified-download/$manual"
+            url="https://github.com/$GH_REPO/releases/download/$BETA_TAG/$manual"
+            jq -r '.body // ""' "$work/release.json" > "$work/original-notes.md"
+            if ! grep -Fq "$url" "$work/original-notes.md"; then
+              if grep -Fq '<!-- orbit-manual-folder-zip -->' "$work/original-notes.md"; then
+                echo 'A different manual download marker already exists; leave release notes unchanged.' >&2
+                exit 1
+              fi
+              {
+                printf '%s\n\n' '<!-- orbit-manual-folder-zip -->'
+                printf '**Manual Windows download:** [ORBIT-App-win-x64.zip](%s). Extract it and open **ORBIT App → Orbit.exe**. The original flat ZIP is unchanged for in-app updates.\n\n' "$url"
+                cat "$work/original-notes.md"
+              } > "$work/new-notes.md"
+              gh release edit "$BETA_TAG" --notes-file "$work/new-notes.md"
+              check_release
+            fi
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Retrofit-ORBIT-App-win-x64
+          path: ${{ steps.manual.outputs.work }}/ORBIT-App-win-x64.zip
+          if-no-files-found: error

@@ -25,11 +25,23 @@ jobs:
         shell: pwsh
         run: |
           Compress-Archive -Path dist/Orbit.exe, README.md, BETA-TEST.md, LICENSE -DestinationPath Orbit-Community-win-x64.zip
-          Add-Content $env:GITHUB_STEP_SUMMARY "Windows x64 build, updater replacement/reopen, Deck migration, live CPU, and layout smoke checks passed."
+      - name: Create and compare the manual download package
+        shell: pwsh
+        run: |
+          python tests/test_package_orbit.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/package_orbit.py wrap Orbit-Community-win-x64.zip ORBIT-App-win-x64.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content $env:GITHUB_STEP_SUMMARY "Windows build, updater/Deck/layout smoke tests, and byte-identical ZIP package checks passed."
       - uses: actions/upload-artifact@v4
         with:
           name: Orbit-Community-win-x64
           path: Orbit-Community-win-x64.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ORBIT-App-win-x64
+          path: ORBIT-App-win-x64.zip
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
@@ -56,6 +68,9 @@ jobs:
           name: Orbit-Community-win-x64
       - uses: actions/download-artifact@v4
         with:
+          name: ORBIT-App-win-x64
+      - uses: actions/download-artifact@v4
+        with:
           name: Orbit-Community-page-previews
           path: previews
       - name: Publish the beta at the checked commit
@@ -76,7 +91,8 @@ jobs:
             echo "$tag already exists; leaving the published files unchanged."
             exit 0
           fi
-          gh release create "$tag" Orbit-Community-win-x64.zip previews/dashboard.png previews/deck.png \
+          python3 scripts/package_orbit.py verify Orbit-Community-win-x64.zip ORBIT-App-win-x64.zip
+          gh release create "$tag" "ORBIT-App-win-x64.zip#Manual Windows download (ORBIT App folder)" Orbit-Community-win-x64.zip previews/dashboard.png previews/deck.png \
             --target "$GITHUB_SHA" --title "Orbit Community $tag" --prerelease --latest=false --notes-file RELEASE-BETA.md
           echo "published=true" >> "$GITHUB_OUTPUT"
       - name: Point previous beta pages to the new download
