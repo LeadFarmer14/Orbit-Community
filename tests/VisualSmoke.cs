@@ -1037,7 +1037,9 @@ partial class Orbit {
                         var start=editor.PointToClient(save.PointToScreen(Point.Empty));
                         Require(editor.Size.Width<=size.Width&&editor.Size.Height<=size.Height&&
                             editor.ClientRectangle.Contains(new Rectangle(start,save.Size))&&cancel.Visible&&save.Visible,
-                            "Deck editor footer did not fit the compact/DPI work area.");
+                            "Deck editor footer did not fit work area "+size+" @"+dpi+
+                            ": size "+editor.Size+", client "+editor.ClientRectangle+", Save "+new Rectangle(start,save.Size)+
+                            ", visible "+save.Visible+"/"+cancel.Visible+".");
                         Require(!EditorControl<TextBox>(editor,"DeckSource").Visible&&
                             !EditorControl<Button>(editor,"DeckBrowse").Visible,"A simple media action showed a source field.");
                         cancel.PerformClick();
@@ -1097,7 +1099,7 @@ partial class Orbit {
                 }
 
                 SaveDeckEditorPreview(owner,new Tile("Volume down","Volume down"),new Size(2560,720),output,"editor-media.png");
-                SaveDeckEditorPreview(owner,new Tile("Open file or app","Sample app",shortcut,art){
+                SaveDeckEditorPreview(owner,new Tile("Open file or app","Sample app",@"C:\Program Files\Sample App\Sample.exe",art){
                     alignment=TileAlignment.Center,textColor=Color.PaleTurquoise.ToArgb()
                 },new Size(2560,720),output,"editor-app.png");
                 SaveDeckEditorPreview(owner,new Tile("Website","Project homepage","https://example.com",art){

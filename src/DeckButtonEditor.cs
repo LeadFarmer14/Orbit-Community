@@ -41,6 +41,11 @@ partial class Orbit {
 
         internal DeckButtonEditor(Orbit owner,Tile old,string page,int slot,Size working,float dpi,Func<Tile,string> commit=null){
             this.owner=owner;this.commit=commit;icon=old.icon;tint=old.textColor;
+            // A second monitor or a hosted test screen can have less space
+            // than the requested layout. Fit the actual owner screen first;
+            // otherwise Windows can shrink the HWND after controls are placed.
+            var monitor=Screen.FromControl(owner).WorkingArea.Size;
+            working=new Size(Math.Min(working.Width,monitor.Width),Math.Min(working.Height,monitor.Height));
             scale=Math.Max(.9f,Math.Min(Math.Min(2,dpi/96f),Math.Max(.9f,(working.Height-58)/318f)));
             regular=new Font("Segoe UI",10);
             bold=new Font("Segoe UI",10,FontStyle.Bold);
@@ -51,8 +56,9 @@ partial class Orbit {
             StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.FixedDialog;
             MaximizeBox=false;MinimizeBox=false;ShowInTaskbar=false;
             AutoScaleMode=AutoScaleMode.None;
-            ClientSize=new Size(Math.Min(S(1110),Math.Max(300,working.Width-32)),
-                Math.Min(S(618),Math.Max(240,working.Height-58)));
+            var chrome=SizeFromClientSize(Size.Empty);
+            ClientSize=new Size(Math.Min(S(1110),Math.Max(280,working.Width-chrome.Width-24)),
+                Math.Min(S(618),Math.Max(220,working.Height-chrome.Height-24)));
             int edge=S(13),gap=S(10),head=S(57),foot=S(56);
             int available=ClientSize.Width-2*edge;
             int body=Math.Max(S(60),ClientSize.Height-head-foot-gap);
