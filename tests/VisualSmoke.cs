@@ -14,6 +14,11 @@ partial class Orbit {
         CheckFpsSetup();
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        CheckGraphMotion();
+        if(args.Length>0&&args[0]=="--deck-only"){
+            CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckEmptyDeckTiles();
+            Console.WriteLine("Deck checks passed");return;
+        }
         CheckFpsDialog();
         string output=args.Length>0?args[0]:"preview";
         Directory.CreateDirectory(output);
@@ -275,6 +280,45 @@ partial class Orbit {
         }
     }
 
+    static void CheckGraphMotion(){
+        using(var form=new Orbit()){
+            form.deck=false;form.ClientSize=new Size(2560,720);
+            for(int i=0;i<60;i++)form.history.Add(new Data{cpu=i%2==0?80:20,gpu=i,ram=8,total=16});
+            using(var canvas=new Bitmap(form.W,form.H))
+            using(var graphics=Graphics.FromImage(canvas)){
+                Action paint=()=>{graphics.Clear(form.BackColor);form.OnPaint(new PaintEventArgs(graphics,form.ClientRectangle));};
+                paint();
+                var strip=form.graphStrip;
+                Require(strip.Height>0&&strip.Height<form.H/2,"Invalid chart strip.");
+                Func<int> fingerprint=()=>{
+                    int code=0;
+                    for(int x=strip.X;x<strip.Right;x+=3)
+                        for(int y=strip.Y;y<strip.Bottom;y+=3)
+                            code=unchecked(code*31+canvas.GetPixel(x,y).ToArgb());
+                    return code;
+                };
+                int before=fingerprint();
+                var first=form.history[0];
+                form.history.RemoveAt(0);form.outgoing=first;
+                form.history.Add(new Data{cpu=95,gpu=10,ram=9,total=16});
+                form.graphPhase=0;paint();
+                Require(before==fingerprint(),"Graph jumped at rollover.");
+                form.graphPhase=.5f;paint();int middle=fingerprint();
+                form.graphPhase=1;form.outgoing=null;paint();
+                Require(middle!=before&&middle!=fingerprint(),"Graph did not render intermediate motion.");
+                graphics.SetClip(strip);
+                var timer=System.Diagnostics.Stopwatch.StartNew();
+                for(int i=0;i<90;i++){
+                    form.graphPhase=i/90f;
+                    form.OnPaint(new PaintEventArgs(graphics,strip));
+                }
+                Console.WriteLine("Mean offscreen graph paint: "+(timer.Elapsed.TotalMilliseconds/90).ToString("F2")+" ms");
+                Require(form.history.Count==60,"Animation altered sample count.");
+                form.deck=true;form.RefreshGraphTimer();
+                Require(!form.graphTimer.Enabled&&form.graphPhase==1,"Graph timer active outside Dashboard.");
+            }
+        }
+    }
     static void CheckDeckDrag(){
         using(var form=new Orbit()){
             form.ClientSize=new Size(1280,720);
@@ -299,7 +343,27 @@ partial class Orbit {
                 drag(0,1);
                 Require(form.tiles[0]==first&&form.tiles[1]==other&&!File.Exists(form.config),
                     "Normal-mode dragging modified the Deck.");
-                form.editing=true;drag(0,1);
+                form.editing=true;
+                var third=new Tile("Website","Third","https://example.org","second.png");
+                form.tiles[2]=third;
+                var media=new DeckArtRequest(new[]{DeckArtKey(first),DeckArtKey(third)});
+                form.requestedMedia=media;form.visibleMedia=new DeckArtBatch(media);
+                var startPoint=form.Cell(0).Location;var endPoint=form.Cell(2).Location;
+                form.OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,startPoint.X,startPoint.Y,0));
+                form.OnMouseMove(new MouseEventArgs(MouseButtons.Left,0,endPoint.X,endPoint.Y,0));
+                Require(form.dragging&&form.Destination(1,0,2)==0&&form.tiles[0]==first,"Drag should preview only.");
+                using(var canvas=new Bitmap(form.W,form.H))
+                using(var graphics=Graphics.FromImage(canvas))form.OnPaint(new PaintEventArgs(graphics,form.ClientRectangle));
+                form.CancelDrag();
+                Require(!form.dragging&&!form.slideTimer.Enabled&&!File.Exists(form.config),"Cancel must discard preview.");
+                drag(0,2);
+                form.RefreshDeckMedia(true);
+                Require(form.requestedMedia==media&&form.visibleMedia!=null,"Reorder cleared icons.");
+                Require(form.tiles[0]==other&&form.tiles[1]==third&&form.tiles[2]==first,"Insertion failed.");
+                drag(2,0);
+                Require(form.tiles[0]==first&&form.tiles[1]==other&&form.tiles[2]==third,"Reverse insertion failed.");
+                drag(2,5);Require(form.tiles[5]==third&&form.tiles[2].kind=="","Direct move failed.");
+                drag(0,1);
                 Require(form.tiles[1]==first&&form.tiles[0]==other,
                     "Edit-mode drag did not swap complete occupied tiles.");
                 drag(1,2);
@@ -331,7 +395,23 @@ partial class Orbit {
             foreach(var size in new[]{new Size(740,480),new Size(1280,720),new Size(2560,720)}){
                 form.ClientSize=size;
                 if(size.Width==2560)Require(form.Columns==8,"The 2560 x 720 Deck must retain its 8 x 3 grid.");
+                form.deck=false;
+                var controls=Enumerable.Range(0,4).Select(form.HeaderButton).Concat(new[]{form.SettingsButton()}).ToArray();
+                Require(form.UpdateNotice().IsEmpty,"Update notice visible without a release.");
+                form.orbitUpdate=new OrbitRelease{Tag="test"};
+                var notice=form.UpdateNotice();
+                Require(size.Width!=2560||notice.Width>=142,"Missing wide update banner.");
+                Require(notice.IsEmpty||(notice.Left>controls[4].Right&&notice.Right<form.HeaderClockBounds().Left),"Update banner overlaps navigation.");
+                using(var canvas=new Bitmap(form.W,form.HeaderBottom))
+                using(var graphics=Graphics.FromImage(canvas))form.OnPaint(new PaintEventArgs(graphics,new Rectangle(0,0,form.W,form.HeaderBottom)));
+                form.HandleHeaderClick(controls[3].Location);
+                Require(form.deck&&form.editing,"Edit Deck must open the editor.");
+                form.HandleHeaderClick(controls[3].Location);
+                Require(form.deck&&!form.editing,"Done must finish editing.");
+                Require(controls.SequenceEqual(Enumerable.Range(0,4).Select(form.HeaderButton).Concat(new[]{form.SettingsButton()})),"Navigation moved on Deck.");
+                form.orbitUpdate=null;
                 var cells=Enumerable.Range(0,DeckPageSize).Select(form.Cell).ToArray();
+                Require(cells[0].Top-form.HeaderButton(0).Bottom==14&&form.FooterLayout().Tabs[0].Top-cells.Last().Bottom==14,"Deck bar gaps must match.");
                 Require(cells.All(x=>x.Width>=60&&x.Height>=48&&x.Y>=form.HeaderBottom&&x.Bottom<=size.Height-form.FooterHeight),
                     "The Deck has a clipped or too-small touch target.");
                 for(int i=0;i<cells.Length;i++)for(int j=i+1;j<cells.Length;j++)

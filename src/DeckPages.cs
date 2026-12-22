@@ -124,7 +124,7 @@ partial class Orbit {
 
     DeckFooter FooterLayout(){
         const int gap=6,arrow=40,plus=42,rename=86;
-        int x=UiMargin,y=H-FooterHeight+6,height=FooterHeight-12;
+        int x=UiMargin,y=H-HeaderTop-HeaderHeight,height=HeaderHeight;
         int right=W-UiMargin;
         int budget=Math.Max(100,right-x-160-plus-gap-(editing?rename+gap:0));
         int wanted=Math.Max(1,Math.Min(8,budget/112));

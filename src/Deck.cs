@@ -54,6 +54,11 @@ partial class Orbit {
   MessageBox.Show("Could not load the original button layout. It has been preserved separately.");
  }
 
+ MouseCaptureChanged+=(s,e)=>{if(!Capture&&tilePointer)CancelDrag();};
+ Deactivate+=(s,e)=>CancelDrag();
+ Resize+=(s,e)=>CancelDrag();
+ Disposed+=(s,e)=>slideTimer.Dispose();
+ slideTimer.Tick+=(s,e)=>AdvanceSlide();
  MouseDown+=(s,e)=>DeckPointerDown(e);
  MouseMove+=(s,e)=>DeckPointerMove(e);
  MouseUp+=(s,e)=>DeckPointerUp(e);
@@ -74,27 +79,77 @@ partial class Orbit {
  pressed=tilePointer&&(CanEditTile(e.Button)||tiles[bank*DeckPageSize+hit].kind!="")?hit:-1;
  InvalidateSlot(previous);InvalidateSlot(pressed);
  }
+ readonly Timer slideTimer=new Timer{Interval=15};
+ readonly Stopwatch slideClock=new Stopwatch();
+ readonly Rectangle[] slideFrom=new Rectangle[DeckPageSize];
+ Point pointer;
+ bool dragging;
+ int DragTarget(Point p){
+    var bounds=Rectangle.Union(Cell(0),Cell(DeckPageSize-1));
+    if(!bounds.Contains(p))return -1;
+    for(int i=0;i<DeckPageSize;i++){
+        var r=Cell(i);r.Inflate(TileGap/2,TileGap/2);
+        if(r.Contains(p))return i;
+    }
+    return -1;
+ }
+ // An empty destination preserves the surrounding layout. Occupied slots insert in reading order.
+ int Destination(int i,int from,int to){
+    if(to<0)return i;
+    if(i==from)return to;
+    if(tiles[bank*DeckPageSize+to].kind=="")return i==to?from:i;
+    if(from<to&&i>from&&i<=to)return i-1;
+    if(to<from&&i>=to&&i<from)return i+1;
+    return i;
+ }
+ Rectangle PreviewCell(int i){
+    if(!dragging)return Cell(i);
+    var end=Cell(Destination(i,pressed,dragOver));
+    if(!slideTimer.Enabled)return end;
+    double remaining=Math.Pow(Math.Max(0,1-slideClock.ElapsedMilliseconds/155.0),3);
+    end.Offset((int)Math.Round((slideFrom[i].X-end.X)*remaining),
+               (int)Math.Round((slideFrom[i].Y-end.Y)*remaining));
+    return end;
+ }
+ void RepaintGrid(){
+    Invalidate(Rectangle.Union(Cell(0),Cell(DeckPageSize-1)));
+ }
+ void AdvanceSlide(){
+    if(slideClock.ElapsedMilliseconds>=155)slideTimer.Stop();
+    RepaintGrid();
+ }
+ void CancelDrag(){
+    if(!tilePointer)return;
+    slideTimer.Stop();dragging=false;tilePointer=false;dragMoved=false;
+    pressed=dragOver=-1;downPoint=new Point(-1,HeaderBottom);
+    RepaintGrid();
+ }
  void DeckPointerMove(MouseEventArgs e){
- if(!tilePointer||pressed<0||e.Button==MouseButtons.None)return;
- dragMoved|=BeyondDragThreshold(e.Location);
- if(!editing||!dragMoved||e.Button!=MouseButtons.Left)return;
- int target=Hit(e.Location);
- if(target==pressed)target=-1;
- if(target==dragOver)return;
- int previous=dragOver;dragOver=target;
- InvalidateSlot(previous);InvalidateSlot(dragOver);
+    if(!tilePointer||pressed<0||e.Button==MouseButtons.None)return;
+    dragMoved|=BeyondDragThreshold(e.Location);
+    if(!editing||!dragMoved||e.Button!=MouseButtons.Left||tiles[bank*DeckPageSize+pressed].kind=="")return;
+    pointer=e.Location;
+    int target=DragTarget(pointer);
+    if(target!=dragOver){
+        for(int i=0;i<DeckPageSize;i++)slideFrom[i]=PreviewCell(i);
+        dragOver=target;slideClock.Restart();slideTimer.Start();
+    }
+    dragging=true;RepaintGrid();
  }
  void DeckPointerUp(MouseEventArgs e){
+ bool wasDragging=dragging;
+ slideTimer.Stop();dragging=false;
+ if(wasDragging)RepaintGrid();
  int start=pressed,previous=dragOver;pressed=-1;dragOver=-1;
  bool fromTile=tilePointer,moved=dragMoved||BeyondDragThreshold(e.Location);
  tilePointer=false;dragMoved=false;
  InvalidateSlot(start);InvalidateSlot(previous);
  if(fromTile){
    if(!deck||start<0)return;
-   int end=Hit(e.Location);if(end<0)return;
+   int end=wasDragging?DragTarget(e.Location):Hit(e.Location);if(end<0)return;
    int n=bank*DeckPageSize+start,m=bank*DeckPageSize+end;
    if(n!=m){
-     if(editing&&e.Button==MouseButtons.Left)SwapDeckTiles(n,m);
+     if(editing&&moved&&e.Button==MouseButtons.Left&&tiles[n].kind!="")MoveDeckTile(start,end);
      return;
    }
    if(moved)return;
@@ -105,13 +160,12 @@ partial class Orbit {
  if(e.Y<HeaderBottom&&downPoint.Y<HeaderBottom){HandleHeaderClick(e.Location);return;}
  if(deck&&downPoint.Y>=H-FooterHeight)HandleDeckFooter(e.Location);
  }
- void SwapDeckTiles(int from,int to){
- var original=tiles[from];var destination=tiles[to];
- if(original.kind.Length==0&&destination.kind.Length==0)return;
- tiles[from]=destination;tiles[to]=original;
- if(!SaveDeck("Button moved")){
-   tiles[from]=original;tiles[to]=destination;InvalidateDeckMedia();RefreshWork();Invalidate();
- }
+ void MoveDeckTile(int from,int to){
+    int offset=bank*DeckPageSize;
+    var revised=(Tile[])tiles.Clone();
+    for(int i=0;i<DeckPageSize;i++)revised[offset+Destination(i,from,to)]=tiles[offset+i];
+    var old=tiles;tiles=revised;
+    if(!SaveDeck("Button moved")){tiles=old;RefreshWork();Invalidate();}
  }
  protected override void WndProc(ref Message m){
  if(m.Msg==0x21&&deck&&!editing){m.Result=(IntPtr)3;return;}base.WndProc(ref m);}
@@ -123,9 +177,10 @@ partial class Orbit {
  void Notify(string msg){note=msg;until=DateTime.Now.AddSeconds(3);Invalidate();}
 
  static readonly int[] deckColumnOptions={4,6,8,12};
+ bool deckGridMode;
  int deckGridWidth,deckGridHeight,deckGridColumns;
  int Columns {get{
- if(deckGridWidth==W&&deckGridHeight==H&&deckGridColumns>0)return deckGridColumns;
+ if(deckGridMode==deck&&deckGridWidth==W&&deckGridHeight==H&&deckGridColumns>0)return deckGridColumns;
  int best=6;double score=double.MaxValue;
  int width=Math.Max(1,W-2*UiMargin),height=Math.Max(1,H-HeaderBottom-FooterHeight);
  foreach(int cols in deckColumnOptions){
@@ -135,7 +190,7 @@ partial class Orbit {
   double mismatch=Math.Abs(Math.Log((w/h)/1.4));
   if(mismatch<score){score=mismatch;best=cols;}
  }
- deckGridWidth=W;deckGridHeight=H;deckGridColumns=best;return best;
+ deckGridMode=deck;deckGridWidth=W;deckGridHeight=H;deckGridColumns=best;return best;
  }}
  int TileGap{get{return W>=1440?12:8;}}
  Rectangle Cell(int i){
@@ -197,12 +252,32 @@ partial class Orbit {
  int width=Math.Max(1,(int)Math.Round(art.Width*scale)),height=Math.Max(1,(int)Math.Round(art.Height*scale));
  return new Rectangle(bounds.X+(bounds.Width-width)/2,bounds.Y+(bounds.Height-height)/2,width,height);}
  void DrawDeck(){
- for(int i=0;i<DeckPageSize;i++){
- var r=Cell(i);if(!paintClip.IntersectsWith(r))continue;
+    if(dragging){
+        var gap=Cell(dragOver<0?pressed:dragOver);
+        Box(gap.X,gap.Y,gap.Width,gap.Height,Color.FromArgb(45,gold));
+        using(var pen=new Pen(gold,2))g.DrawRectangle(pen,gap.X+1,gap.Y+1,gap.Width-2,gap.Height-2);
+    }
+    for(int i=0;i<DeckPageSize;i++){
+        if(dragging&&i==pressed)continue;
+        var r=PreviewCell(i);
+        if(paintClip.IntersectsWith(r))DrawDeckTile(i,r,false);
+    }
+    if(dragging){
+        var r=Cell(pressed);
+        r.Offset(pointer.X-downPoint.X,pointer.Y-downPoint.Y);
+        var state=g.Save();
+        g.SetClip(Rectangle.Union(Cell(0),Cell(DeckPageSize-1)),System.Drawing.Drawing2D.CombineMode.Intersect);
+        Box(r.X+4,r.Y+5,r.Width,r.Height,Color.FromArgb(125,Color.Black));
+        DrawDeckTile(pressed,r,true);
+        g.Restore(state);
+    }
+    DrawDeckFooter();
+ }
+ void DrawDeckTile(int i,Rectangle r,bool lifted){
  var t=tiles[bank*DeckPageSize+i];int index=Array.IndexOf(actions,t.kind);
- Box(r.X,r.Y,r.Width,r.Height,(pressed==i||dragOver==i)?gold:editing?Color.FromArgb(125,gold):line);
+ Box(r.X,r.Y,r.Width,r.Height,(pressed==i||lifted)?gold:editing?Color.FromArgb(125,gold):line);
  Box(r.X+1,r.Y+1,r.Width-2,r.Height-2,pressed==i?C("222839"):panel);
- if(index<0&&!editing)continue;
+ if(index<0&&!editing)return;
  var bounds=MeasureTile(r,t,index<0);
  if(index<0)Center("+",bounds.Art,Math.Min(34,bounds.Art.Height),dim);
  else if(index>=11&&t.kind!=SpoonerAction)Center(Value(t.kind,d),bounds.Art,Math.Max(10,Math.Min(38,Math.Min(r.Width/6,bounds.Art.Height/2))),gold);
@@ -225,8 +300,6 @@ partial class Orbit {
  }
  Center(index<0?"Add button":t.label,bounds.Title,bounds.Size,labelColor);
  if(!bounds.Second.IsEmpty)Center(t.subtitle,bounds.Second,bounds.Size,labelColor);
- }
- DrawDeckFooter();
  }
  [DllImport("user32.dll")]static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
  void Key(byte k,bool up){keybd_event(k,0,(uint)((up?2:0)+(k>=0xAD&&k<=0xB3?1:0)),UIntPtr.Zero);}

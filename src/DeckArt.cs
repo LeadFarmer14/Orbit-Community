@@ -172,7 +172,7 @@ partial class Orbit {
                 .Select(DeckArtKey).Distinct(deckArtComparer).ToArray();
             DeckArtRequest current;
             lock(deckMediaGate){current=requestedMedia;}
-            if(current==null||!current.Files.SequenceEqual(icons,deckArtComparer)){
+            if(current==null||!new HashSet<string>(current.Files,deckArtComparer).SetEquals(icons)){
                 ClearVisibleDeckMedia();
                 QueueDeckMedia(new DeckArtRequest(icons));
             }

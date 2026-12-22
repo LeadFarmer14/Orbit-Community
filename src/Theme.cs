@@ -6,8 +6,9 @@ using System.Windows.Forms;
 
 partial class Orbit {
     int UiMargin { get { return W>=1440?28:14; } }
-    int HeaderBottom { get { return W>=1440?74:63; } }
-    int FooterHeight { get { return W>=1440?61:51; } }
+    const int DeckBarGap=14;
+    int HeaderBottom { get { return deck?HeaderTop+HeaderHeight+DeckBarGap:(W>=1440?74:63); } }
+    int FooterHeight { get { return deck?HeaderBottom:(W>=1440?61:51); } }
 
     void UiText(string text,Rectangle rect,int pixels,Color color,bool bold=false,bool right=false){
         if(rect.Width<=0||rect.Height<=0)return;
@@ -33,7 +34,7 @@ partial class Orbit {
 
     int HeaderTop{get{return W>=1440?12:11;}}
     int HeaderHeight{get{return W>=1440?48:43;}}
-    int HeaderCount{get{return deck?4:3;}}
+    const int HeaderCount=4;
     int HeaderIconWidth{get{return W>=1440?48:44;}}
     const int HeaderGap=6;
 
@@ -70,12 +71,32 @@ partial class Orbit {
         return new Rectangle(right-width,HeaderTop,width,HeaderHeight);
     }
 
+    Rectangle UpdateNotice(){
+        if(orbitUpdate==null)return Rectangle.Empty;
+        var clockArea=HeaderClockBounds();
+        int available=clockArea.Left-SettingsButton().Right-2*HeaderGap;
+        if(available<68)return Rectangle.Empty;
+        int width=Math.Min(166,available);
+        return new Rectangle(clockArea.Left-HeaderGap-width,HeaderTop+(HeaderHeight-32)/2,width,32);
+    }
+
     void DrawUpdateWrench(){
         if(orbitUpdate==null)return;
+        var notice=UpdateNotice();
+        if(paintClip.IntersectsWith(notice)){
+            Box(notice.X,notice.Y,notice.Width,notice.Height,gold);
+            HeaderText(notice.Width>=142?"UPDATE AVAILABLE":"UPDATE",notice,12,BackColor,true,TextFormatFlags.HorizontalCenter);
+        }
         var r=UpdateButton();
         if(!paintClip.IntersectsWith(r))return;
         Box(r.X,r.Y,r.Width,r.Height,panel);
         int x=r.X+(r.Width-18)/2,y=r.Y+(r.Height-18)/2;
+        if(notice.IsEmpty){
+            y=r.Y+3;
+            var badge=new Rectangle(r.X,r.Bottom-18,r.Width,18);
+            Box(badge.X,badge.Y,badge.Width,badge.Height,gold);
+            HeaderText("NEW",badge,10,BackColor,true,TextFormatFlags.HorizontalCenter);
+        }
         using(var pen=new Pen(gold,2)){
             pen.StartCap=pen.EndCap=LineCap.Round;
             pen.LineJoin=LineJoin.Round;
@@ -212,7 +233,7 @@ partial class Orbit {
         DrawHeaderTab(0,"DASHBOARD",!deck);
         DrawHeaderTab(1,"DECK",deck);
         DrawHeaderTab(2,HeaderButton(2).Width>=112?"SPOONER SYSTEMS":"SPOONER",false);
-        if(deck)DrawHeaderTab(3,editing?"DONE":"EDIT",editing);
+        DrawHeaderTab(3,editing?"DONE":deck||HeaderButton(3).Width<75?"EDIT":"EDIT DECK",editing);
         DrawSettingsGear();
         DrawHeaderClock();
         DrawUpdateWrench();
@@ -224,13 +245,13 @@ partial class Orbit {
     }
 
     void HandleHeaderClick(Point point){
-        if(orbitUpdate!=null&&UpdateButton().Contains(point)){RunOrbitDialog(OfferOrbitUpdate);return;}
+        if(orbitUpdate!=null&&(UpdateButton().Contains(point)||UpdateNotice().Contains(point))){RunOrbitDialog(OfferOrbitUpdate);return;}
         if(full&&FullControl(true).Contains(point)){Close();return;}
         if(full&&FullControl(false).Contains(point)){WindowState=FormWindowState.Minimized;return;}
         if(HeaderButton(0).Contains(point)||HeaderButton(1).Contains(point)){
             deck=HeaderButton(1).Contains(point);editing=false;note="";
         }else if(HeaderButton(2).Contains(point))RunOrbitDialog(OpenSpoonerCompanion);
-        else if(deck&&HeaderButton(3).Contains(point))editing=!editing;
+        else if(HeaderButton(3).Contains(point)){editing=!deck||!editing;deck=true;note="";}
         else if(SettingsButton().Contains(point))RunOrbitDialog(Settings);
         RefreshWork();
         Invalidate();
@@ -252,25 +273,45 @@ partial class Orbit {
         int font=Math.Min(W>=1440?64:52,Math.Min(r.Width/5,r.Height/3));
         int asideWidth=r.Width>=395?r.Width/3:0;
         int compactAside=asideWidth==0&&aside.Length>0?r.Width*43/100:0;
-        UiText(title,new Rectangle(r.X+p,r.Y+8,r.Width-2*p-compactAside,28),compactAside>0?13:15,gold,true);
-        if(compactAside>0)UiText(aside,new Rectangle(r.Right-p-compactAside,r.Y+8,compactAside,28),11,dim,true,true);
-        UiText(value,new Rectangle(r.X+p,r.Y+34,r.Width-2*p-asideWidth,font+8),font,ink,true);
-        if(asideWidth>0)UiText(aside,new Rectangle(r.Right-p-asideWidth,r.Y+37,asideWidth,font+2),W>=1440?18:14,dim,true,true);
+        // Redrawing text into a bitmap on every animation frame is expensive.
+        bool chartOnly=paintClip==graphStrip;
+        if(!chartOnly){
+            UiText(title,new Rectangle(r.X+p,r.Y+8,r.Width-2*p-compactAside,28),compactAside>0?13:15,gold,true);
+            if(compactAside>0)UiText(aside,new Rectangle(r.Right-p-compactAside,r.Y+8,compactAside,28),11,dim,true,true);
+            UiText(value,new Rectangle(r.X+p,r.Y+34,r.Width-2*p-asideWidth,font+8),font,ink,true);
+            if(asideWidth>0)UiText(aside,new Rectangle(r.Right-p-asideWidth,r.Y+37,asideWidth,font+2),W>=1440?18:14,dim,true,true);
+        }
         int chartTop=r.Y+font+43,chartBottom=r.Bottom-35;
         if(chartBottom>chartTop+6){
             for(int i=0;i<3;i++)Box(r.X+p,chartTop+i*(chartBottom-chartTop)/2,r.Width-2*p,1,line);
+
             using(var pen=new Pen(gold,2)){
-                Point? lastPoint=null;
-                for(int i=0;i<history.Count;i++){
-                    double v=read(history[i]);
+                PointF? lastPoint=null;
+                float step=(r.Width-2*p)/59f;
+                for(int i=outgoing==null?0:-1;i<history.Count;i++){
+                    double v=read(i<0?outgoing:history[i]);
                     if(v<0){lastPoint=null;continue;}
-                    var pt=new Point(r.Right-p-(history.Count-i-1)*(r.Width-2*p)/59,
-                        chartBottom-(int)((chartBottom-chartTop)*Math.Min(1,v/100)));
-                    if(lastPoint.HasValue)g.DrawLine(pen,lastPoint.Value,pt);
+                    float x=r.Right-p-(history.Count-2-i+graphPhase)*step;
+                    float y=chartBottom-(float)((chartBottom-chartTop)*Math.Min(1,v/100));
+                    // Reveal the newest segment at the right edge while older samples scroll left.
+                    if(i==history.Count-1&&lastPoint.HasValue){
+                        x=r.Right-p;
+                        y=lastPoint.Value.Y+(y-lastPoint.Value.Y)*graphPhase;
+                    }
+                    var pt=new PointF(x,y);
+                    if(lastPoint.HasValue){
+                        var start=lastPoint.Value;
+                        if(start.X<r.X+p){
+                            float blend=(r.X+p-start.X)/(pt.X-start.X);
+                            start=new PointF(r.X+p,start.Y+(pt.Y-start.Y)*blend);
+                        }
+                        if(pt.X>start.X)g.DrawLine(pen,start,pt);
+                    }
                     lastPoint=pt;
                 }
             }
         }
+        if(chartOnly)return;
         int half=(r.Width-2*p)/2;
         UiText(footerLabel,new Rectangle(r.X+p,r.Bottom-30,half,24),14,dim);
         UiText(footerValue,new Rectangle(r.X+p+half,r.Bottom-30,r.Width-2*p-half,24),14,ink,true,true);
@@ -321,6 +362,8 @@ partial class Orbit {
         var cpu=new Rectangle(margin,HeaderBottom,card,h);
         var gpu=new Rectangle(cpu.Right+gap,HeaderBottom,card,h);
         var mem=new Rectangle(gpu.Right+gap,HeaderBottom,W-margin-gpu.Right-gap,h);
+        int stripTop=cpu.Y+42+Math.Min(W>=1440?64:52,Math.Min(card/5,h/3));
+        graphStrip=cpu.Bottom-33>stripTop?Rectangle.FromLTRB(cpu.Left,stripTop,mem.Right,cpu.Bottom-32):Rectangle.Empty;
         var identity=hardwareIdentity;
         var processor=identity==null?genericCpu:identity.Cpu;
         DrawReading(cpu,processor.Model==""?"CPU":"CPU  /  "+processor.Model,N(d.cpu,"%"),processor.Topology(),

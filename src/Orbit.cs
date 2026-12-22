@@ -8,7 +8,7 @@ using System.Diagnostics;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Orbit Community")]
-[assembly: AssemblyVersion("0.4.0.0")]
+[assembly: AssemblyVersion("0.4.1.0")]
 
 partial class Orbit {
     volatile string[] drives = FixedDrives().Take(2).ToArray();
@@ -73,6 +73,7 @@ partial class Orbit {
         KeyDown+=(s,e)=>{
             if(e.KeyCode==Keys.F11)ToggleFull();
             if(e.KeyCode==Keys.Escape){
+                if(tilePointer){CancelDrag();return;}
                 if(editing)editing=false;
                 else if(deck)deck=false;
                 else if(full)ToggleFull();
@@ -84,6 +85,8 @@ partial class Orbit {
         VisibleChanged+=(s,e)=>RefreshWork();
         clock.Interval=1000;
         clock.Tick+=(s,e)=>SamplingTick();
+        graphTimer.Tick+=(s,e)=>AdvanceGraph();
+        Disposed+=(s,e)=>graphTimer.Dispose();
         Shown+=(s,e)=>{
             var screen = Screen.AllScreens.FirstOrDefault(sc=>sc.DeviceName==savedDisplay);
             var args = Environment.GetCommandLineArgs();

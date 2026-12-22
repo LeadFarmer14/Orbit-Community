@@ -68,6 +68,32 @@ partial class Orbit : Form {
   for(int i=0;i<24;i++)needed|=WidgetReading(tiles[bank*24+i].kind);
   return needed;
  }
+ // Only the chart viewport moves. The history and numeric readings remain real samples.
+ readonly System.Windows.Forms.Timer graphTimer=new System.Windows.Forms.Timer{Interval=30};
+ readonly Stopwatch graphClock=new Stopwatch();
+ Data outgoing;
+ int graphDuration;
+ float graphPhase=1;
+ Rectangle graphStrip;
+ void AppendReading(Data sample){
+    outgoing=history.Count==60?history[0]:null;
+    if(outgoing!=null)history.RemoveAt(0);
+    history.Add(sample);
+    graphDuration=interval;
+    graphPhase=history.Count>1?0:1;
+    graphClock.Restart();
+    RefreshGraphTimer();
+ }
+ void RefreshGraphTimer(){
+    bool active=RenderingVisible&&!deck&&!closing&&orbitModalDepth==0;
+    if(!active){graphPhase=1;outgoing=null;}
+    graphTimer.Enabled=active&&graphPhase<1;
+ }
+ void AdvanceGraph(){
+    graphPhase=Math.Min(1,graphClock.ElapsedMilliseconds/(float)Math.Max(1,graphDuration));
+    if(graphPhase>=1){outgoing=null;graphTimer.Stop();}
+    if(!graphStrip.IsEmpty)Invalidate(graphStrip);
+ }
  bool RenderingVisible {get{return Visible&&WindowState!=FormWindowState.Minimized;}}
  sealed class ReadPlan {
   internal readonly Reading Mask;
@@ -90,6 +116,7 @@ partial class Orbit : Form {
  void RefreshWork(){
   if(!runtimeStarted||closing)return;
   bool shown=RenderingVisible;
+  RefreshGraphTimer();
   RefreshDeckMedia(shown&&deck);
   if(shown&&!deck)QueueHardwareDiscovery();
   Reading needed=NeededReadings(shown);
@@ -116,7 +143,7 @@ partial class Orbit : Form {
    bool sampled=latest!=null&&latest.Plan==plan;
    if(sampled){
     d=latest.Data;
-    if(!deck){history.Add(d);if(history.Count>60)history.RemoveAt(0);}
+    if(!deck)AppendReading(d);
    }
    string oldFps=fpsText,oldFrameDetail=frameDetail;
    UpdateFrames();
