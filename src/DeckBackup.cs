@@ -60,8 +60,8 @@ partial class Orbit {
     }
     static Tile DecodeBackupTile(string line,string[] known){
         string[] fields=line.Split('|');
-        if(fields.Length!=4&&fields.Length!=8&&fields.Length!=9)throw new InvalidDataException("Unknown button format.");
-        var f=fields.Select((s,i)=>BackupField(s,i==2||i==3?1024:i==0?80:i==6?8:i==1||i==7?26:3)).ToArray();
+        if(fields.Length!=4&&fields.Length!=8&&fields.Length!=9&&fields.Length!=11)throw new InvalidDataException("Unknown button format.");
+        var f=fields.Select((s,i)=>BackupField(s,i==2||i==3?1024:i==0?80:i==6?8:i==1||i==7||i==10?26:3)).ToArray();
         string kind=f[0],target=f[2],icon=f[3];
         if(kind!=""&&!known.Contains(kind))throw new InvalidDataException("This backup uses an unsupported button action.");
         if(kind==""&&(f[1]!=""||target!=""||icon!=""))throw new InvalidDataException("An empty button has unexpected data.");
@@ -82,14 +82,16 @@ partial class Orbit {
             if(!int.TryParse(f[4],NumberStyles.None,CultureInfo.InvariantCulture,out align)||align<0||align>2||
                 !int.TryParse(f[5],NumberStyles.None,CultureInfo.InvariantCulture,out size)||(size!=0&&(size<9||size>40))||
                 f[6]!=""&&(f[6].Length!=8||!int.TryParse(f[6],NumberStyles.HexNumber,CultureInfo.InvariantCulture,out color))||
-                fields.Length==9&&f[8]!="0"&&f[8]!="1")throw new InvalidDataException("Invalid button appearance.");
+                (fields.Length>=9&&f[8]!="0"&&f[8]!="1")||
+                (fields.Length==11&&((f[9]!="0"&&f[9]!="1")||(f[10]!=""&&(!KnownDeckGlyph(f[10])||icon!="")))))
+                throw new InvalidDataException("Invalid button appearance.");
         }
         return Tile.Decode(line);
     }
     static DeckBackupLayout ParseDeckBackup(string[] lines,string[] known){
         int count;
         bool v1=lines.Length==3*DeckPageSize&&!lines[0].StartsWith("OrbitCommunity Deck",StringComparison.Ordinal);
-        bool v4=!v1&&lines.Length>0&&lines[0]==DeckMagic;
+        bool v4=!v1&&lines.Length>0&&(lines[0]==DeckMagic||lines[0]==GuidDeckMagic);
         if(v1)count=3;
         else if(lines.Length<2||(!v4&&lines[0]!=PreviousDeckMagic&&lines[0]!=LegacyDeckMagic)||
             !int.TryParse(lines[1],NumberStyles.None,CultureInfo.InvariantCulture,out count)||count<1||count>DeckPageLimit||

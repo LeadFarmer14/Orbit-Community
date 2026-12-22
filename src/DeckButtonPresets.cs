@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 partial class Orbit {
     const int ButtonPresetLimit=64,ButtonPresetNameLimit=40,ButtonPresetFileLimit=8*1024*1024;
-    const string ButtonPresetMagic="OrbitCommunity Button Presets 1";
+    const string ButtonPresetMagic="OrbitCommunity Button Presets 2",LegacyButtonPresetMagic="OrbitCommunity Button Presets 1";
     sealed class DeckButtonPreset {
         internal string Name;
         internal Tile Tile;
@@ -19,7 +19,7 @@ partial class Orbit {
     }
     // Local library, intentionally separate from layout backups. Read only
     // when editing presets, with no background monitoring or artwork copying.
-    string ButtonPresetPath(){return Path.Combine(Path.GetDirectoryName(config),"button-presets-v1.txt");}
+    string ButtonPresetPath(){return Path.Combine(Path.GetDirectoryName(config),"button-presets-v2.txt");}
     static readonly UTF8Encoding PresetUtf8=new UTF8Encoding(false,true);
     static string NormalizeButtonPresetName(string name){
         name=(name??"").Trim();
@@ -28,7 +28,8 @@ partial class Orbit {
     static bool SafePresetText(string value,int max){return value!=null&&value.Length<=max&&!value.Any(char.IsControl);}
     bool ValidPresetTileSchema(Tile t){
         return t!=null&&actions.Contains(t.kind)&&SafePresetText(t.label,26)&&SafePresetText(t.subtitle,26)&&
-            SafePresetText(t.target,16384)&&SafePresetText(t.icon,16384)&&Enum.IsDefined(typeof(TileAlignment),t.alignment)&&
+            SafePresetText(t.target,16384)&&SafePresetText(t.icon,16384)&&
+            (t.builtInGlyph==""||t.icon==""&&KnownDeckGlyph(t.builtInGlyph))&&Enum.IsDefined(typeof(TileAlignment),t.alignment)&&
             (t.fontSize==0||t.fontSize>=9&&t.fontSize<=40)&&(!t.textColor.HasValue||(t.textColor.Value>>24)==-1);
     }
     bool PresetTargetAvailable(Tile t){
@@ -54,7 +55,7 @@ partial class Orbit {
         catch{return null;}finally{if(result!=IntPtr.Zero)Marshal.FreeCoTaskMem(result);}
     }
     IEnumerable<DeckButtonPreset> BuiltInDeckButtonPresets(){
-        foreach(string action in new[]{"Play / pause","Previous track","Next track","Mute","Volume down","Volume up","Clock","CPU load","GPU load","GPU temperature","Memory used","Live FPS","First drive free","Second drive free","Download speed","Upload speed"})
+        foreach(string action in new[]{"Play / pause","Previous track","Next track","Mute","Volume down","Volume up",MediaStopAction,"Clock","CPU load","GPU load","GPU temperature","Memory used","Live FPS","First drive free","Second drive free","Download speed","Upload speed"})
             yield return new DeckButtonPreset{Name=action,Tile=new Tile(action,action),BuiltIn=true};
         foreach(var tile in new[]{
             new Tile("Open file or app","Task Manager",Path.Combine(Environment.SystemDirectory,"Taskmgr.exe")),
@@ -65,11 +66,12 @@ partial class Orbit {
     }
     List<DeckButtonPreset> ReadButtonPresets(){
         string path=ButtonPresetPath();
+        if(!File.Exists(path))path=Path.Combine(Path.GetDirectoryName(config),"button-presets-v1.txt");
         var result=new List<DeckButtonPreset>();
         if(!File.Exists(path))return result;
         if(new FileInfo(path).Length>ButtonPresetFileLimit)throw new InvalidDataException();
         var lines=File.ReadAllLines(path,PresetUtf8);
-        if(lines.Length==0||lines[0]!=ButtonPresetMagic||lines.Length>ButtonPresetLimit+1)throw new InvalidDataException();
+        if(lines.Length==0||(lines[0]!=ButtonPresetMagic&&lines[0]!=LegacyButtonPresetMagic)||lines.Length>ButtonPresetLimit+1)throw new InvalidDataException();
         var names=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach(string line in lines.Skip(1)){
             int split=line.IndexOf('|');

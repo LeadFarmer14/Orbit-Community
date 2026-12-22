@@ -31,7 +31,7 @@ partial class Orbit {
     static Tile CloneDeckTile(Tile source){
         return new Tile(source.kind,source.label,source.target,source.icon){
             alignment=source.alignment,fontSize=source.fontSize,textColor=source.textColor,
-            subtitle=source.subtitle,animateGif=source.animateGif};
+            subtitle=source.subtitle,animateGif=source.animateGif,hideLabels=source.hideLabels,builtInGlyph=source.builtInGlyph};
     }
     DeckTileAddress DeckTileAt(int index){
         EnsureDeckPageIds();

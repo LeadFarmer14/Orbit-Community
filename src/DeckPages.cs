@@ -8,7 +8,7 @@ using System.Windows.Forms;
 
 partial class Orbit {
     const int DeckPageSize=24,DeckPageLimit=24,DeckNameLimit=12;
-    const string DeckMagic="OrbitCommunity Deck 4",PreviousDeckMagic="OrbitCommunity Deck 3",LegacyDeckMagic="OrbitCommunity Deck 2";
+    const string DeckMagic="OrbitCommunity Deck 5",GuidDeckMagic="OrbitCommunity Deck 4",PreviousDeckMagic="OrbitCommunity Deck 3",LegacyDeckMagic="OrbitCommunity Deck 2";
     string[] profiles={"Home"};
     Guid[] pageIds={Guid.NewGuid()};
 
@@ -30,7 +30,7 @@ partial class Orbit {
             ReadDeckPages(File.ReadAllLines(config));
             return;
         }
-        foreach(string file in new[]{"deck-pages-v3.txt","deck-pages-v2.txt"}){
+        foreach(string file in new[]{"deck-pages-v4.txt","deck-pages-v3.txt","deck-pages-v2.txt"}){
             string previous=Path.Combine(Path.GetDirectoryName(config),file);
             if(!File.Exists(previous))continue;
             ReadDeckPages(File.ReadAllLines(previous));
@@ -59,7 +59,7 @@ partial class Orbit {
 
     void ReadDeckPages(string[] lines){
         int count;
-        if(lines.Length<2||(lines[0]!=DeckMagic&&lines[0]!=PreviousDeckMagic&&lines[0]!=LegacyDeckMagic)||!int.TryParse(lines[1],out count)||count<1||count>DeckPageLimit||
+        if(lines.Length<2||(lines[0]!=DeckMagic&&lines[0]!=GuidDeckMagic&&lines[0]!=PreviousDeckMagic&&lines[0]!=LegacyDeckMagic)||!int.TryParse(lines[1],out count)||count<1||count>DeckPageLimit||
             lines.Length!=2+count*(DeckPageSize+1))throw new InvalidDataException();
         var names=new string[count];
         var ids=new Guid[count];
@@ -68,7 +68,7 @@ partial class Orbit {
         int at=2;
         for(int i=0;i<count;i++){
             string line=lines[at++];
-            if(lines[0]==DeckMagic){
+            if(lines[0]==DeckMagic||lines[0]==GuidDeckMagic){
                 int separator=line.IndexOf('|');
                 if(separator<1||!Guid.TryParseExact(line.Substring(separator+1),"N",out ids[i])||
                     ids[i]==Guid.Empty||!seen.Add(ids[i]))throw new InvalidDataException();

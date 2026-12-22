@@ -18,7 +18,7 @@ partial class Orbit {
         CheckFullscreenShell();
         CheckGraphMotion();
         if(args.Length>0&&args[0]=="--deck-only"){
-            CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckDeckPageRemoval();CheckEmptyDeckTiles();CheckDeckTileOperations();CheckDeckAccessibility();CheckDeckRecoveryIntegration();CheckDeckPresets();CheckButtonPresets();
+            CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckDeckPageRemoval();CheckEmptyDeckTiles();CheckDeckTileOperations();CheckDeckAccessibility();CheckDeckRecoveryIntegration();CheckDeckPresets();CheckButtonPresets();CheckDeckAppearanceP1();
             Console.WriteLine("Deck checks passed");return;
         }
         CheckFpsDialog();
@@ -42,6 +42,7 @@ partial class Orbit {
         CheckSpoonerTaskSwitch();
         CheckVersionBadge(output);
         CheckDeckButtonEditor(output);
+        CheckDeckAppearanceP1(output);
         CheckOrbitHotkeys();
         CheckDashboardCorners();
         CheckDashboardFpsFooter();
@@ -627,7 +628,7 @@ partial class Orbit {
             var lines=new[]{LegacyDeckMagic,"1",Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("Home"))}
                 .Concat(Enumerable.Repeat(legacyTile(new[]{"Website","Example","https://example.com",""}),DeckPageSize)).ToArray();
             form.ReadDeckPages(lines);
-            Require(form.tiles[0].label=="Example"&&form.EncodeDeckPages().First()==DeckMagic,"Deck v2 did not migrate to v4.");
+            Require(form.tiles[0].label=="Example"&&form.EncodeDeckPages().First()==DeckMagic,"Deck v2 did not migrate to v5.");
             foreach(var size in new[]{new Size(740,480),new Size(1280,720),new Size(2560,720)}){
                 form.ClientSize=size;
                 if(size.Width==2560)Require(form.Columns==8,"The 2560 x 720 Deck must retain its 8 x 3 grid.");
@@ -1225,7 +1226,7 @@ partial class Orbit {
     }
 
     static void CheckDeckButtonEditor(string output){
-        Require(deckChoices.Select(c=>c.Kind).Distinct().Count()==22&&
+        Require(deckChoices.Select(c=>c.Kind).Distinct().Count()==23&&
             FilterDeckChoices(MediaGroup,"volume").Length==2&&
             FilterDeckChoices(editorGroups[0],"PresentMon").Any(c=>c.Kind=="Live FPS"),
             "Deck action search lost an existing action or source description.");

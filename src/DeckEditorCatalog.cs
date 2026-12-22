@@ -25,6 +25,7 @@ partial class Orbit {
         new DeckChoice("mute","Mute","Toggle mute",MediaGroup,DeckInput.None,"Mute or unmute your Windows audio."),
         new DeckChoice("down","Volume down","Volume down",MediaGroup,DeckInput.None,"Lower your Windows audio volume. Nothing else to set up."),
         new DeckChoice("up","Volume up","Volume up",MediaGroup,DeckInput.None,"Raise your Windows audio volume. Nothing else to set up."),
+        new DeckChoice("stop",MediaStopAction,"Stop media",MediaGroup,DeckInput.None,"Stop playback in an app that supports the Windows media Stop command."),
         new DeckChoice("app","Open file or app","Launch an app",OpenGroup,DeckInput.App,"Pick a Start menu shortcut or browse to an app you already installed."),
         new DeckChoice("file","Open file or app","Open a file",OpenGroup,DeckInput.File,"Open a document, picture, or other file in its usual Windows app."),
         new DeckChoice("folder","Open folder","Open a folder",OpenGroup,DeckInput.Folder,"Open a local folder in File Explorer."),
@@ -135,6 +136,15 @@ partial class Orbit {
                 break;
         }
         return error==null;
+    }
+
+    static bool ValidDeckEditorImage(string path){
+        try{
+            if(!BackupIconPath(path)||!IsLocalLinkAvailable(path,false))return false;
+            long size=new FileInfo(path).Length;
+            return size>0&&size<=DeckArtFileLimit;
+        }catch(IOException){}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
+        return false;
     }
 
     static List<string> DiscoverDeckAppShortcuts(){
