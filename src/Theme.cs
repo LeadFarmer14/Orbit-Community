@@ -67,7 +67,7 @@ partial class Orbit {
 
     Rectangle UpdateButton(){
         int right=full?FullControl(false).Left-HeaderGap:W-UiMargin;
-        int width=W>=1920?181:W>=1440?124:108;
+        int width=W>=1920?194:W>=1440?124:108;
         return new Rectangle(right-width,HeaderTop,width,HeaderHeight);
     }
 
