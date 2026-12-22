@@ -23,6 +23,7 @@ partial class Orbit {
         CheckEmptyDeckTiles();
         CheckDeckDrag();
         CheckHardwareIdentity();
+        CheckFestiveTheme();
         CheckSpoonerDetection();
         using(var form=new Orbit()){
             form.FormBorderStyle=FormBorderStyle.None;
@@ -59,6 +60,23 @@ partial class Orbit {
             SaveVisual(form,output,"deck-2560x720.png");
             form.editing=true;
             SaveVisual(form,output,"deck-2560x720-edit.png");
+
+            form.editing=false;
+            form.theme=ChristmasAccent;
+            form.ApplyOrbitPalette();
+            form.festiveMotion=true;
+            form.festivePhase=3;
+            form.ClientSize=new Size(1920,550);
+            form.deck=false;
+            SaveVisual(form,output,"christmas-dashboard.png");
+            form.deck=true;
+            form.festivePhase=7;
+            SaveVisual(form,output,"christmas-deck.png");
+            form.editing=true;
+            SaveVisual(form,output,"christmas-deck-edit.png");
+            form.editing=false;
+            form.ClientSize=new Size(800,490);
+            SaveVisual(form,output,"christmas-deck-compact.png");
         }
     }
 
@@ -410,6 +428,52 @@ partial class Orbit {
             File.WriteAllText(Path.Combine(package,"VERSION"),"0.1.76");
             Require(PreferredSpoonerCopy(files)==files[0],"Installed package VERSION did not override the older folder name.");
         }finally{if(Directory.Exists(temp))Directory.Delete(temp,true);}
+    }
+
+    static void CheckFestiveTheme(){
+        Require(ChristmasAccent==5&&!ShouldAdvanceFestive(false,true,true)&&
+            !ShouldAdvanceFestive(true,false,true)&&!ShouldAdvanceFestive(true,true,false)&&
+            ShouldAdvanceFestive(true,true,true),"Festive animation escaped the opt-in/visible/reduced-motion gates.");
+        Require(FestiveBulbAlpha(1,0,false)==FestiveBulbAlpha(1,8,false)&&
+            FestiveBulbAlpha(1,0,true)!=FestiveBulbAlpha(1,8,true)&&
+            Enumerable.Range(0,FestivePhaseCount).All(phase=>FestiveBulbAlpha(0,phase,true)>0&&
+                FestiveBulbAlpha(0,phase,true)<255),"Festive motion did not remain a gentle shimmer.");
+        using(var form=new Orbit()){
+            form.theme=ChristmasAccent;form.ApplyOrbitPalette();
+            foreach(int width in new[]{740,800,1120,1920,2560}){
+                form.ClientSize=new Size(width,550);
+                var strip=form.FestiveStripBounds();
+                Require(!strip.IsEmpty&&strip.X>=form.UiMargin+form.BrandReserve&&strip.Right<form.W&&
+                    strip.Y>=form.HeaderTop+form.HeaderHeight&&strip.Bottom<=form.HeaderBottom,
+                    "Festive lights overlap brand, navigation, or content at width "+width+".");
+            }
+            form.ClientSize=new Size(1000,550);
+            var bounds=form.FestiveStripBounds();
+            using(var background=new Bitmap(form.W,form.HeaderBottom))
+            using(var animated=new Bitmap(form.W,form.HeaderBottom))
+            using(var first=Graphics.FromImage(background))
+            using(var next=Graphics.FromImage(animated)){
+                first.Clear(form.BackColor);next.Clear(form.BackColor);
+                form.festiveMotion=true;
+                form.g=first;
+                form.festivePhase=0;form.DrawFestiveStrip(bounds);
+                form.g=next;
+                form.festivePhase=5;form.DrawFestiveStrip(bounds);
+                form.g=null;
+                bool changed=false;
+                for(int y=0;y<form.HeaderBottom;y++)
+                    for(int x=0;x<form.W;x++)
+                        if(background.GetPixel(x,y)!=animated.GetPixel(x,y)){
+                            Require(bounds.Contains(x,y),"Decorative repaint escaped its dirty rectangle.");
+                            changed=true;
+                        }
+                Require(changed,"The Christmas phase shift did not change the painted string lights.");
+            }
+            form.theme=4;form.ApplyOrbitPalette();
+            Require(!form.ChristmasTheme&&!form.festiveMotion&&form.festivePhase==0&&
+                form.gold==C("EBC452")&&form.BackColor==C("0C101C")&&form.panel==C("141827"),
+                "Switching back did not restore the original Gold preset.");
+        }
     }
 
     static void SaveVisual(Orbit form,string output,string name){
