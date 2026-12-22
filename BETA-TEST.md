@@ -4,7 +4,7 @@ Orbit Community is a portable Windows dashboard and touchscreen Deck. It is an i
 
 ## Install the beta
 
-1. Download [Orbit Community v0.2.1-beta.3 for Windows x64](https://github.com/LeadFarmer14/Orbit-Community/releases/download/v0.2.1-beta.3/Orbit-Community-win-x64.zip) from the [official beta release](https://github.com/LeadFarmer14/Orbit-Community/releases/tag/v0.2.1-beta.3). The automatically generated source archives do not contain the app.
+1. Download [Orbit Community v0.2.1-beta.4 for Windows x64](https://github.com/LeadFarmer14/Orbit-Community/releases/download/v0.2.1-beta.4/Orbit-Community-win-x64.zip) from the [official beta release](https://github.com/LeadFarmer14/Orbit-Community/releases/tag/v0.2.1-beta.4). The automatically generated source archives do not contain the app.
 2. On **64-bit Windows with .NET Framework 4.8 or newer**, extract the ZIP to a local folder you can write to, such as a new folder in Documents. Open **Orbit.exe** from the extracted folder, not from inside the ZIP. The beta is unsigned; check that the ZIP came from the repository linked above before running it.
 3. Use the **settings gear** to choose a display, accent, and data sources. **F11** toggles full screen. Tap an empty tile to add a button or the footer **+** to add a page. Use **Edit → Rename** to rename a page.
 
