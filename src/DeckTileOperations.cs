@@ -175,7 +175,7 @@ partial class Orbit {
             "Remove button",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
             CommitDeckTileReplacement(index,new Tile(),"Button removed");
     }
-    enum DeckTileOperation{Cancel,Edit,Copy,Cut,Paste,Duplicate,Clear,Undo}
+    enum DeckTileOperation{Cancel,Edit,Copy,Cut,Paste,Duplicate,Clear,Undo,Presets}
 
     // A real dialog with regular accessible Windows controls; large buttons
     // work with mouse, touch and keyboard. No context menu long-press needed.
@@ -183,15 +183,15 @@ partial class Orbit {
         var area=Screen.FromControl(this).WorkingArea;
         float scale;
         using(var dc=CreateGraphics())scale=Math.Max(1f,Math.Min(2f,dc.DpiX/96f));
-        int width=Math.Min((int)Math.Round(480*scale),Math.Max(250,area.Width-36));
-        int height=Math.Min((int)Math.Round(380*scale),Math.Max(300,area.Height-88));
+        int width=Math.Min((int)Math.Round(540*scale),Math.Max(250,area.Width-36));
+        int height=Math.Min((int)Math.Round(460*scale),Math.Max(300,area.Height-88));
         var font=new Font("Segoe UI",11f);
         var f=new Form{Text="Deck button options",StartPosition=FormStartPosition.CenterParent,
             ClientSize=new Size(width,height),BackColor=panel,ForeColor=ink,FormBorderStyle=FormBorderStyle.FixedDialog,
             ShowInTaskbar=false,MaximizeBox=false,MinimizeBox=false,AutoScroll=true,
             AutoScaleMode=AutoScaleMode.None,Font=font};
         int margin=14,gap=8,left=margin,right=width-margin;
-        int col=(right-left-gap)/2,top=78,row=Math.Max(40,(height-166)/4);
+        int col=(right-left-gap)/2,top=78,row=Math.Max(40,(height-180)/5);
         bool populated=tiles[index].kind!="";
         f.Controls.Add(new Label{Text="Button "+(index%DeckPageSize+1)+"  /  "+profiles[index/DeckPageSize],
             AutoEllipsis=true,Left=margin,Top=12,Width=width-2*margin,Height=25,ForeColor=gold});
@@ -214,8 +214,9 @@ partial class Orbit {
         make("Duplicate",DeckTileOperation.Duplicate,0,2,populated);
         make("Remove button",DeckTileOperation.Clear,1,2,populated);
         make("Undo last edit",DeckTileOperation.Undo,0,3,deckTileUndo.Count>0);
-        make("Cancel",DeckTileOperation.Cancel,1,3,true);
-        var hint=new Label{Text=DeckTileTransferHint(),Left=margin,Top=top+4*(row+gap),Width=width-2*margin,
+        make("Button presets…",DeckTileOperation.Presets,1,3,true);
+        make("Cancel",DeckTileOperation.Cancel,1,4,true);
+        var hint=new Label{Text=DeckTileTransferHint(),Left=margin,Top=top+5*(row+gap),Width=width-2*margin,
             Height=48,ForeColor=dim,AutoEllipsis=false};
         f.Controls.Add(hint);
         // Escape closes this dialog without changing anything.
@@ -243,6 +244,7 @@ partial class Orbit {
                 case DeckTileOperation.Duplicate: DuplicateDeckTile(index);break;
                 case DeckTileOperation.Clear: ConfirmAndClearDeckTile(index);break;
                 case DeckTileOperation.Undo: UndoDeckTileEdit();break;
+                case DeckTileOperation.Presets: OpenDeckButtonPresets(index);break;
             }
         });
     }
