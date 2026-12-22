@@ -30,7 +30,7 @@ partial class Orbit {
                     using(var menu=form.CreateDeckTileMenu(0,_=>{})){
                         var buttons=menu.Controls.OfType<Button>().ToArray();
                         Require(buttons.Length==8&&buttons.All(b=>b.Width>=90&&b.Height>=40)&&
-                            buttons.Select(b=>b.AccessibleName).Distinct().Count()==8&&
+                            buttons.Select(b=>b.AccessibleName).Distinct().Count()==9&&
                             buttons.Any(b=>b.Text=="Edit button"),"Edit menu is not touch/keyboard friendly.");
                         Require(buttons.All(b=>b.Right<=menu.ClientSize.Width),"Edit menu controls overflow horizontally.");
                     }
@@ -147,14 +147,16 @@ partial class Orbit {
         [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr hwnd,int id);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd,uint msg,IntPtr wParam,IntPtr lParam);
         [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
-        internal static bool Cancel(string caption){
+        internal static bool Cancel(string caption){return Choose(caption,7);}
+        internal static bool Accept(string caption){return Choose(caption,6);}
+        static bool Choose(string caption,int id){
             bool saw=false;
             EnumThreadWindows(GetCurrentThreadId(),(hwnd,p)=>{
                 var text=new StringBuilder(128);GetWindowText(hwnd,text,text.Capacity);
                 if(text.ToString()!=caption)return true;
-                var no=GetDlgItem(hwnd,7);
+                var no=GetDlgItem(hwnd,id);
                 if(no==IntPtr.Zero)return true;
-                saw=true;PostMessage(hwnd,0x0111,new IntPtr(7),no);return false;
+                saw=true;PostMessage(hwnd,0x0111,new IntPtr(id),no);return false;
             },IntPtr.Zero);
             return saw;
         }

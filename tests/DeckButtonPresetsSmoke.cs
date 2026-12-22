@@ -27,7 +27,10 @@ partial class Orbit {
                     saved=form.ReadButtonPresets().Count==1;
                     list.SelectedIndex=list.Items.Count-1;
                     name.Text="Renamed";
-                    dialog.Controls.OfType<Button>().Single(b=>b.Text=="Rename saved preset").PerformClick();
+                    using(var timer=new Timer{Interval=50}){
+                        timer.Tick+=(s,e)=>{if(TilePromptSmoke.Accept("Rename saved preset"))timer.Stop();};
+                        timer.Start();dialog.Controls.OfType<Button>().Single(b=>b.Text=="Rename saved preset").PerformClick();
+                    }
                     renamed=form.ReadButtonPresets().Single().Name=="Renamed";
                     dialog.Close();
                 }
@@ -85,10 +88,13 @@ partial class Orbit {
                         timer.Start();dialog.Controls.OfType<Button>().Single(b=>b.Text=="Delete saved preset").PerformClick();
                     }
                     Require(canceled&&restarted.ReadButtonPresets().Count==1,"Cancel deleted saved preset.");
+                    using(var timer=new Timer{Interval=50}){
+                        timer.Tick+=(s,e)=>{if(TilePromptSmoke.Accept("Delete saved preset"))timer.Stop();};
+                        timer.Start();dialog.Controls.OfType<Button>().Single(b=>b.Text=="Delete saved preset").PerformClick();
+                    }
                     dialog.Close();
                 }
-                // Successful store deletion uses the same transaction as confirmed UI.
-                Require(restarted.WriteButtonPresets(new DeckButtonPreset[0])&&restarted.ReadButtonPresets().Count==0&&
+                Require(restarted.ReadButtonPresets().Count==0&&
                     restarted.tiles[1].kind=="Website"&&File.Exists(restarted.tiles[1].icon),"Deleting preset changed applied tile or artwork.");
             }
         }finally{Directory.Delete(folder,true);}

@@ -153,7 +153,7 @@ partial class Orbit {
             string n=NormalizeButtonPresetName(name.Text);
             if(!validName(n,null)){hint.Text="Enter a unique preset name.";return;}
             if(saved.Count>=ButtonPresetLimit){hint.Text="Preset limit reached (64).";return;}
-            if(!PresetTargetAvailable(tiles[index])){hint.Text="Edit the button and choose a valid action and source first.";return;}
+            if(!PresetTargetAvailable(tiles[index])||(!string.IsNullOrEmpty(tiles[index].icon)&&!File.Exists(tiles[index].icon))){hint.Text="Edit the button and choose a valid action and source first.";return;}
             var revised=saved.ToList();revised.Add(new DeckButtonPreset{Name=n,Tile=CloneDeckTile(tiles[index])});
             update(revised,"Current button saved as a preset.");
         };
@@ -161,6 +161,8 @@ partial class Orbit {
             var p=selected();if(p==null||p.BuiltIn)return;
             string n=NormalizeButtonPresetName(name.Text);
             if(!validName(n,p)){hint.Text="Enter a unique preset name.";return;}
+            if(n==p.Name)return;
+            if(MessageBox.Show(f,"Rename this saved preset? Existing Deck buttons will not change.","Rename saved preset",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             update(saved.Select(x=>x==p?new DeckButtonPreset{Name=n,Tile=CloneDeckTile(p.Tile)}:x).ToList(),"Preset renamed.");
         };
         delete.Click+=(s,e)=>{
