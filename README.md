@@ -6,7 +6,7 @@ Orbit Community is a local Windows dashboard and touchscreen launcher. It runs i
 
 ## Download and run
 
-1. Download the Windows x64 ZIP from [Releases](../../releases).
+1. Download **ORBIT-App-win-x64.zip** from the [release page](../../releases) and extract it. Open **ORBIT App → Orbit.exe**. Older releases may only list **Orbit-Community-win-x64.zip**; extract those to a folder before running Orbit.
 2. Extract it and open `Orbit.exe`.
 3. Open the **settings gear** to select a display, change the accent color, or enable full screen. **F11** toggles full screen.
 
