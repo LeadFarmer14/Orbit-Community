@@ -22,15 +22,15 @@ sealed class OrbitDialog : Form {
     static Color ContrastInk(Color c){
         return (299*c.R+587*c.G+114*c.B)>150000?Color.FromArgb(12,16,28):Color.White;
     }
-    internal OrbitDialog(string message,string caption,MessageBoxButtons choice,MessageBoxIcon icon,Color brand) {
+    internal OrbitDialog(string message,string caption,MessageBoxButtons choice,MessageBoxIcon icon,Color brand,OrbitPalette palette=null) {
         // ORBIT uses these four button sets. Reject unsupported calls,
         // rather than silently guessing semantics for an unfamiliar dialog.
         if(choice!=MessageBoxButtons.OK&&choice!=MessageBoxButtons.OKCancel&&choice!=MessageBoxButtons.YesNo&&choice!=MessageBoxButtons.YesNoCancel)
             throw new ArgumentOutOfRangeException("choice");
         bool high=SystemInformation.HighContrast;
-        background=high?SystemColors.Window:C(0x151927);
-        textColor=high?SystemColors.WindowText:C(0xF4F6FC);
-        muted=high?SystemColors.WindowText:C(0xBCC6D8);
+        background=high?SystemColors.Window:palette!=null?palette.Surface:C(0x151927);
+        textColor=high?SystemColors.WindowText:palette!=null?palette.Text:C(0xF4F6FC);
+        muted=high?SystemColors.WindowText:palette!=null?palette.Muted:C(0xBCC6D8);
         highlight=high?SystemColors.Highlight:brand;
         Text=String.IsNullOrWhiteSpace(caption)?"ORBIT":caption;
         Name=DialogName;AccessibleName=Text;AccessibleRole=AccessibleRole.Dialog;
@@ -53,28 +53,28 @@ sealed class OrbitDialog : Form {
         buttons=new FlowLayoutPanel{BackColor=background,FlowDirection=FlowDirection.RightToLeft,WrapContents=false,TabStop=false};
         Controls.AddRange(new Control[]{accent,badge,heading,scroll,buttons});
         bool yesNo=choice==MessageBoxButtons.YesNo||choice==MessageBoxButtons.YesNoCancel;
-        Button primary=AddButton(yesNo?"Yes":"OK",yesNo?DialogResult.Yes:DialogResult.OK,true,high);
+        Button primary=AddButton(yesNo?"Yes":"OK",yesNo?DialogResult.Yes:DialogResult.OK,true,high,palette);
         if(choice==MessageBoxButtons.OK)safeButton=primary;
-        else if(choice==MessageBoxButtons.YesNo)safeButton=AddButton("No",DialogResult.No,false,high);
+        else if(choice==MessageBoxButtons.YesNo)safeButton=AddButton("No",DialogResult.No,false,high,palette);
         else{
             // For Spooner, No means browse for another executable, whereas Cancel
             // means take no action. Keep these separate, with Cancel as the safe default.
-            if(choice==MessageBoxButtons.YesNoCancel)AddButton("No",DialogResult.No,false,high);
-            safeButton=AddButton("Cancel",DialogResult.Cancel,false,high);
+            if(choice==MessageBoxButtons.YesNoCancel)AddButton("No",DialogResult.No,false,high,palette);
+            safeButton=AddButton("Cancel",DialogResult.Cancel,false,high,palette);
         }
         // Explicitly affirmative click remains gold, but keyboard default is always safe.
         // This includes update, download, external link and recovery confirmations.
         safeResult=safeButton.DialogResult;
         AcceptButton=safeButton;CancelButton=safeButton;
-        titleStrip=OrbitChrome.AddHeader(this,C(0x0C101C),textColor,highlight,96f,safeResult);
+        titleStrip=OrbitChrome.AddHeader(this,palette==null?C(0x0C101C):palette.Background,textColor,highlight,96f,safeResult);
         Shown+=(s,e)=>{ActiveControl=safeButton;safeButton.Focus();};
     }
 
-    Button AddButton(string title,DialogResult result,bool primary,bool high){
+    Button AddButton(string title,DialogResult result,bool primary,bool high,OrbitPalette palette){
         var b=new Button{Name="OrbitDialog"+result,Text=title,AccessibleName=title,AccessibleRole=AccessibleRole.PushButton,
             DialogResult=result,Font=buttonFont,UseVisualStyleBackColor=false,FlatStyle=FlatStyle.Flat,
-            BackColor=primary?highlight:(high?SystemColors.Control:C(0x273144)),
-            ForeColor=primary?(high?SystemColors.HighlightText:ContrastInk(highlight)):(high?SystemColors.ControlText:textColor),TabStop=true};
+            BackColor=primary?highlight:(high?SystemColors.Control:palette!=null?OrbitPalette.Blend(palette.Surface,palette.Text,8):C(0x273144)),
+            ForeColor=primary?(high?SystemColors.HighlightText:OrbitPalette.OnColor(highlight,palette==null?ContrastInk(highlight):palette.Background)):(high?SystemColors.ControlText:textColor),TabStop=true};
         Color normalBorder=primary?highlight:muted;
         b.FlatAppearance.BorderSize=1;b.FlatAppearance.BorderColor=normalBorder;
         b.GotFocus+=(s,e)=>{b.FlatAppearance.BorderSize=3;b.FlatAppearance.BorderColor=primary?b.ForeColor:highlight;};
@@ -145,7 +145,7 @@ sealed class OrbitDialog : Form {
         MessageBoxIcon icon=MessageBoxIcon.None,MessageBoxDefaultButton defaultButton=MessageBoxDefaultButton.Button1){
         Form host=owner as Form;
         Orbit orbit=RootOrbit(host);
-        using(var dialog=new OrbitDialog(message,caption,choice,icon,orbit!=null?orbit.DialogAccent:C(0xEBC452))){
+        using(var dialog=new OrbitDialog(message,caption,choice,icon,orbit!=null?orbit.DialogAccent:C(0xEBC452),orbit==null?null:orbit.DialogPalette)){
             Rectangle work=owner!=null?Screen.FromHandle(owner.Handle).WorkingArea:Screen.FromPoint(Cursor.Position).WorkingArea;
             Rectangle anchor=host!=null?host.Bounds:work;
             using(var g=dialog.CreateGraphics())dialog.FitDialog(work,anchor,g.DpiX);

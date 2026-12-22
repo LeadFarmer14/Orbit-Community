@@ -29,7 +29,7 @@ partial class Orbit {
     string VersionBadgeDescription(){
         switch(VersionBadgeState){
             case OrbitVersionState.Current:return "Installed version matches the public release.";
-            case OrbitVersionState.Outdated:return "Latest available: "+(orbitUpdate==null?"unknown":orbitUpdate.Tag)+". Use the gold wrench beside the clock to update.";
+            case OrbitVersionState.Outdated:return "Latest available: "+(orbitUpdate==null?"unknown":orbitUpdate.Tag)+". Use the update wrench beside the clock to update.";
             case OrbitVersionState.Checking:return "Checking GitHub for releases.";
             case OrbitVersionState.Unavailable:return "No verified release result. Try Settings → Check now.";
             case OrbitVersionState.Ahead:return "Installed version is newer than the release on this channel.";
@@ -121,23 +121,23 @@ partial class Orbit {
         if(actionable){
             var action=VersionUpdateActionArea(r);
             bool wide=r.Width>=170;
-            using(var fill=new SolidBrush(hovered?Color.FromArgb(255,218,113):gold))graphics.FillRectangle(fill,action);
+            using(var fill=new SolidBrush(hovered?OrbitPalette.Blend(gold,AccentInk,12):gold))graphics.FillRectangle(fill,action);
             int mark=wide?15:12;
             DrawVersionWrench(graphics,action.X+7,action.Top+(action.Height-mark)/2,mark);
             int left=action.X+mark+14;
             int textWidth=Math.Max(0,action.Right-left-5);
             if(wide){
                 TextRenderer.DrawText(graphics,"UPDATE",VersionBadgeFont(14),
-                    new Rectangle(left,action.Top+2,textWidth,17),BackColor,opts);
+                    new Rectangle(left,action.Top+2,textWidth,17),AccentInk,opts);
                 TextRenderer.DrawText(graphics,"AVAILABLE",VersionBadgeFont(13),
-                    new Rectangle(left,action.Top+17,textWidth,17),BackColor,opts);
+                    new Rectangle(left,action.Top+17,textWidth,17),AccentInk,opts);
             }else{
                 TextRenderer.DrawText(graphics,VersionBadgeDisplayText(r),VersionBadgeFont(11),
-                    new Rectangle(left,action.Top,textWidth,action.Height),BackColor,opts);
+                    new Rectangle(left,action.Top,textWidth,action.Height),AccentInk,opts);
             }
             if(focused)ControlPaint.DrawFocusRectangle(graphics,Rectangle.Inflate(action,-2,-2),BackColor,gold);
         }else{
-            Color signal=VersionBadgeState==OrbitVersionState.Current?versionGreen:dim;
+            Color signal=VersionBadgeState==OrbitVersionState.Current?CurrentSignal:dim;
             using(var dot=new SolidBrush(signal))graphics.FillEllipse(dot,VersionStatusDot(r));
             TextRenderer.DrawText(graphics,VersionBadgeDisplayText(r),VersionBadgeFont(VersionStatusTextSize(r)),
                 VersionStatusTextArea(r),signal,opts);
@@ -146,7 +146,7 @@ partial class Orbit {
 
     void DrawVersionWrench(Graphics graphics,int x,int y,int size){
         float scale=size/18f;
-        using(var pen=new Pen(BackColor,Math.Max(1.4f,2*scale))){
+        using(var pen=new Pen(AccentInk,Math.Max(1.4f,2*scale))){
             pen.StartCap=pen.EndCap=System.Drawing.Drawing2D.LineCap.Round;
             pen.LineJoin=System.Drawing.Drawing2D.LineJoin.Round;
             graphics.DrawLines(pen,new[]{

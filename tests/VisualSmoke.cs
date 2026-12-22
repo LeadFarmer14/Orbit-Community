@@ -25,6 +25,8 @@ partial class Orbit {
         string output=args.Length>0?args[0]:"preview";
         Directory.CreateDirectory(output);
         CheckRuntimeWork();
+        CheckDashboardWidgets(output);
+        CheckAdvancedSensors(output);
         CheckDeckPages();
         CheckDeckPageRemoval(output);
         CheckDeckPresets(output);
@@ -38,6 +40,8 @@ partial class Orbit {
         CheckHardwareIdentity();
         CheckFestiveTheme();
         CheckFestiveSettings();
+        CheckLiveAppearance();
+        CheckCustomAppearanceEditor(output);
         CheckSpoonerDetection();
         CheckSpoonerHeaderNavigation(output);
         CheckSpoonerTaskSwitch();
@@ -105,21 +109,27 @@ partial class Orbit {
             SaveVisual(form,output,"deck-2560x720-edit.png");
 
             form.editing=false;
-            form.theme=ChristmasAccent;
+            form.theme=FestiveAccent;
             form.ApplyOrbitPalette();
             form.festiveMotion=true;
             form.festivePhase=3;
             form.ClientSize=new Size(1920,550);
             form.deck=false;
-            SaveVisual(form,output,"christmas-dashboard.png");
+            SaveVisual(form,output,"festive-dashboard.png");
             form.deck=true;
             form.festivePhase=7;
-            SaveVisual(form,output,"christmas-deck.png");
+            SaveVisual(form,output,"festive-deck.png");
+            form.deck=false;form.ClientSize=new Size(2560,720);
+            for(int phase=0;phase<8;phase++){
+                form.festivePhase=phase*3;
+                SaveVisual(form,output,"festive-twinkle-"+phase+".png");
+            }
+            form.ClientSize=new Size(1920,550);form.deck=true;
             form.editing=true;
-            SaveVisual(form,output,"christmas-deck-edit.png");
+            SaveVisual(form,output,"festive-deck-edit.png");
             form.editing=false;
             form.ClientSize=new Size(800,490);
-            SaveVisual(form,output,"christmas-deck-compact.png");
+            SaveVisual(form,output,"festive-deck-compact.png");
         }
     }
 
@@ -272,6 +282,24 @@ partial class Orbit {
                 form.bank=0;form.RefreshWork();
                 Require(form.readPlan.Mask==Reading.None,"Changing to a launcher page did not pause the collector.");
                 CheckDeckGif(form);
+                form.PreviewAppearance(FestiveAccent,null);
+                form.festiveMotion=true;form.RefreshFestiveTimer();
+                Require(form.festiveTimer.Enabled,"Visible FESTIVE did not start its light timer.");
+                int phase=form.festivePhase;
+                var festiveWait=System.Diagnostics.Stopwatch.StartNew();
+                while(form.festivePhase==phase&&festiveWait.ElapsedMilliseconds<1800){
+                    Application.DoEvents();System.Threading.Thread.Sleep(20);
+                }
+                Require(form.festivePhase!=phase,"Actual light timer did not advance.");
+                form.WindowState=FormWindowState.Minimized;form.RefreshWork();
+                Require(!form.festiveTimer.Enabled,"Minimized FESTIVE kept animating.");
+                form.WindowState=FormWindowState.Normal;form.RefreshWork();
+                Require(form.festiveTimer.Enabled,"Restored FESTIVE did not resume.");
+                form.festiveMotion=false;form.RefreshFestiveTimer();
+                Require(!form.festiveTimer.Enabled,"Reduced-motion FESTIVE kept animating.");
+                form.PreviewAppearance(4,null);
+                Require(!form.festiveTimer.Enabled,"Non-festive palette kept animating.");
+                Console.WriteLine("FESTIVE real timer, minimize, resume, and reduced-motion gates passed.");
 
             }finally{form.Close();}
         }
@@ -1559,22 +1587,26 @@ partial class Orbit {
     }
 
     static void CheckFestiveTheme(){
-        Require(ChristmasAccent==5&&!ShouldAdvanceFestive(false,true,true)&&
+        Require(FestiveAccent==5&&!ShouldAdvanceFestive(false,true,true)&&
             !ShouldAdvanceFestive(true,false,true)&&!ShouldAdvanceFestive(true,true,false)&&
             ShouldAdvanceFestive(true,true,true),"Festive animation escaped the opt-in/visible/reduced-motion gates.");
         Require(FestiveBulbAlpha(1,0,false)==FestiveBulbAlpha(1,8,false)&&
-            FestiveBulbAlpha(1,0,true)!=FestiveBulbAlpha(1,8,true)&&
+            FestiveBulbAlpha(1,0,true)!=FestiveBulbAlpha(1,3,true)&&
+            FestiveBulbColor(1,0,false)==FestiveBulbColor(1,8,false)&&
+            FestiveBulbColor(1,0,true)!=FestiveBulbColor(1,8,true)&&
             Enumerable.Range(0,FestivePhaseCount).All(phase=>FestiveBulbAlpha(0,phase,true)>0&&
                 FestiveBulbAlpha(0,phase,true)<255),"Festive motion did not remain a gentle shimmer.");
         using(var form=new Orbit()){
-            form.theme=ChristmasAccent;form.ApplyOrbitPalette();
+            form.theme=FestiveAccent;form.ApplyOrbitPalette();
             foreach(int width in new[]{740,800,1120,1920,2560}){
                 form.ClientSize=new Size(width,550);
                 var strip=form.FestiveStripBounds();
-                Require(!strip.IsEmpty&&strip.X>=form.UiMargin+form.BrandReserve&&strip.Right<form.W&&
+                Require(!strip.IsEmpty&&strip.X==form.UiMargin&&strip.Right<form.W&&strip.Height>=20&&
                     strip.Y>=form.HeaderTop+form.HeaderHeight&&strip.Bottom<=form.HeaderBottom,
-                    "Festive lights overlap brand, navigation, or content at width "+width+".");
+                    "FESTIVE strand layout is not readable at width "+width+".");
             }
+            Require(form.BackColor==C("091C14")&&form.panel==C("103421")&&form.gold==C("FF6A5F"),
+                "FESTIVE did not use its red/green palette.");
             form.ClientSize=new Size(1000,550);
             var bounds=form.FestiveStripBounds();
             using(var background=new Bitmap(form.W,form.HeaderBottom))
@@ -1595,17 +1627,17 @@ partial class Orbit {
                             Require(bounds.Contains(x,y),"Decorative repaint escaped its dirty rectangle.");
                             changed=true;
                         }
-                Require(changed,"The Christmas phase shift did not change the painted string lights.");
+                Require(changed,"The FESTIVE phase shift did not change the painted string lights.");
             }
             form.theme=4;form.ApplyOrbitPalette();
-            Require(!form.ChristmasTheme&&!form.festiveMotion&&form.festivePhase==0&&
+            Require(!form.FestiveTheme&&!form.festiveMotion&&form.festivePhase==0&&
                 form.gold==C("EBC452")&&form.BackColor==C("0C101C")&&form.panel==C("141827"),
                 "Switching back did not restore the original Gold preset.");
         }
     }
 
     static void CheckFestiveSettings(){
-        string temp=Path.Combine(Path.GetTempPath(),"OrbitChristmasSmoke-"+Guid.NewGuid().ToString("N"));
+        string temp=Path.Combine(Path.GetTempPath(),"OrbitFestiveSmoke-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(temp);
         try{
             using(var form=new Orbit())
@@ -1619,17 +1651,124 @@ partial class Orbit {
                     if(dialog==null)return;
                     timer.Stop();
                     try{
-                        var dropdown=dialog.Controls.OfType<ComboBox>().Single(c=>c.Items.Contains("Christmas"));
+                        var dropdown=dialog.Controls.OfType<ComboBox>().Single(c=>c.Items.Contains("FESTIVE"));
                         Require(dropdown.SelectedItem.ToString()=="Gold","The default selected accent was not Gold.");
-                        dropdown.SelectedItem="Christmas";
+                        dropdown.SelectedItem="FESTIVE";
                         dialog.Controls.OfType<Button>().Single(b=>b.Text=="Apply").PerformClick();
                         error=null;
                     }catch(Exception ex){error=ex.Message;dialog.Close();}
                 };
                 timer.Start();form.Settings();
                 Require(error==null,error);
-                Require(form.ChristmasTheme&&File.ReadAllLines(form.settingsFile)[3]==ChristmasAccent.ToString(),
-                    "Settings did not apply and persist the Christmas preset.");
+                Require(form.FestiveTheme&&File.ReadAllLines(form.settingsFile)[3]==FestiveAccent.ToString(),
+                    "Settings did not apply and persist the FESTIVE preset.");
+            }
+        }finally{Directory.Delete(temp,true);}
+    }
+
+    static void CheckLiveAppearance(){
+        string temp=Path.Combine(Path.GetTempPath(),"OrbitAppearanceSmoke-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try{
+            using(var form=new Orbit()){
+                form.config=Path.Combine(temp,"deck-v1.txt");
+                form.PreviewAppearance(4,null);
+                Require(form.gold.ToArgb()==C("EBC452").ToArgb()&&form.BackColor.ToArgb()==C("0C101C").ToArgb(),"Default League theme changed.");
+                for(int i=0;i<appearanceNames.Length;i++){
+                    if(i==CustomAccent)continue;
+                    var palette=form.PaletteFor(i);
+                    Require(palette.Validation()=="","Preset is unreadable: "+appearanceNames[i]);
+                }
+                var custom=form.PaletteFor(4).Change(2,C("8ABEFF")).Change(1,C("182538"));
+                OrbitPalette decoded;
+                Require(OrbitPalette.TryDecode(custom.Encode(),out decoded)&&decoded.Encode()==custom.Encode(),"Custom palette did not round trip.");
+                Require(!OrbitPalette.TryDecode("BROKEN",out decoded)&&!OrbitPalette.TryDecode("000000,000000,000000,000000,000000,000000",out decoded),"Invalid palette accepted.");
+                form.PreviewAppearance(CustomAccent,custom);
+                Require(form.gold.ToArgb()==C("8ABEFF").ToArgb()&&form.panel.ToArgb()==C("182538").ToArgb(),"Custom theme not applied immediately.");
+                string record=form.AppearancePreference();
+                form.PreviewAppearance(4,null);
+                form.LoadAppearance(new[]{"","","","4","False","1000","","False","True",record});
+                form.ApplyOrbitPalette();
+                Require(form.theme==CustomAccent&&form.customPalette.Encode()==custom.Encode(),"Custom palette persistence failed.");
+                form.PreviewAppearance(4,null);
+                // Preview through the actual Settings dropdown before committing.
+                foreach(bool apply in new[]{false,true}){
+                    using(var timer=new Timer{Interval=50}){
+                        string error="Settings was not exercised.";
+                        timer.Tick+=(sender,args)=>{
+                            var dialog=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f.Text=="Orbit preferences");
+                            if(dialog==null)return;timer.Stop();
+                            try{
+                                var dropdown=dialog.Controls.OfType<ComboBox>().Single(c=>c.Items.Contains("Ocean"));
+                                dropdown.SelectedItem="Ocean";
+                                Require(form.theme==8&&form.BackColor.ToArgb()==C("071B25").ToArgb(),"Settings did not live-preview the selected preset.");
+                                Require(!File.Exists(form.settingsFile),"Preview wrote to disk before Apply.");
+                                dialog.Controls.OfType<Button>().Single(b=>b.Text==(apply?"Apply":"Cancel")).PerformClick();
+                                error=null;
+                            }catch(Exception ex){error=ex.Message;dialog.Close();}
+                        };
+                        timer.Start();form.Settings();Require(error==null,error);
+                        if(!apply)Require(form.theme==4&&!File.Exists(form.settingsFile),"Cancel failed to restore the original theme.");
+                        else{
+                            Require(form.theme==8&&File.Exists(form.settingsFile),"Apply did not save theme.");
+                            Require(File.ReadAllLines(form.settingsFile)[9].StartsWith("appearance-v1|8|"),"Theme preference is missing.");
+                        }
+                    }
+                }
+            }
+        }finally{Directory.Delete(temp,true);}
+    }
+
+    static void CheckCustomAppearanceEditor(string output){
+        string temp=Path.Combine(Path.GetTempPath(),"OrbitCustomEditorSmoke-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(temp);
+        try{
+            using(var form=new Orbit())
+            using(var timer=new Timer{Interval=80}){
+                form.config=Path.Combine(temp,"deck.txt");
+                form.PreviewAppearance(4,null);
+                int stage=0;string error=null;
+                timer.Tick+=(s,e)=>{
+                    try{
+                        Form settings=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f.Text=="Orbit preferences");
+                        Form editor=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f.Name=="OrbitAppearanceEditor");
+                        if(stage==0&&settings!=null){
+                            settings.Controls.OfType<ComboBox>().Single(c=>c.Items.Contains("Ocean")).SelectedItem="Ocean";
+                            stage=1;settings.Controls.OfType<Button>().Single(b=>b.Name=="OrbitCustomizeAppearance").PerformClick();
+                        }else if(stage==1&&editor!=null){
+                            var hex=editor.Controls.OfType<TextBox>().Single(t=>t.Name=="OrbitColorHex2");
+                            var apply=editor.Controls.OfType<Button>().Single(b=>b.Name=="OrbitUseColors");
+                            Require(hex.Text=="#6EE2F1","Custom editor did not copy the active palette.");
+                            hex.Text="#XYZ";Require(!apply.Enabled,"Malformed hex could be saved.");
+                            hex.Text="#000000";Require(!apply.Enabled,"Unreadable accent could be saved.");
+                            hex.Text="#C9A7FF";
+                            Require(apply.Enabled&&form.gold.ToArgb()==C("C9A7FF").ToArgb(),"Valid hex did not live-preview.");
+                            using(var preview=new Bitmap(editor.ClientSize.Width,editor.ClientSize.Height)){
+                                editor.DrawToBitmap(preview,editor.ClientRectangle);
+                                preview.Save(Path.Combine(output,"appearance-custom.png"),ImageFormat.Png);
+                            }
+                            editor.Controls.OfType<Button>().Single(b=>b.Text=="Reset colors").PerformClick();
+                            Require(form.BackColor.ToArgb()==C("0C101C").ToArgb(),"Reset did not restore League colors.");
+                            stage=2;editor.Controls.OfType<Button>().Single(b=>b.Text=="Cancel").PerformClick();
+                        }else if(stage==2&&editor==null&&settings!=null){
+                            Require(form.theme==8&&form.BackColor.ToArgb()==C("071B25").ToArgb(),"Nested editor Cancel did not restore the prior theme.");
+                            stage=3;settings.Controls.OfType<Button>().Single(b=>b.Name=="OrbitCustomizeAppearance").PerformClick();
+                        }else if(stage==3&&editor!=null){
+                            editor.Controls.OfType<TextBox>().Single(t=>t.Name=="OrbitColorHex2").Text="#C9A7FF";
+                            stage=4;editor.Controls.OfType<Button>().Single(b=>b.Name=="OrbitUseColors").PerformClick();
+                        }else if(stage==4&&editor==null&&settings!=null){
+                            Require(form.theme==CustomAccent&&form.gold.ToArgb()==C("C9A7FF").ToArgb()&&!File.Exists(form.settingsFile),"Custom edit was not staged safely.");
+                            stage=5;settings.Controls.OfType<Button>().Single(b=>b.Text=="Apply").PerformClick();timer.Stop();
+                        }
+                    }catch(Exception ex){
+                        error=ex.Message;timer.Stop();
+                        foreach(var dialog in Application.OpenForms.Cast<Form>().Where(f=>f!=form).ToArray())dialog.Close();
+                    }
+                };
+                timer.Start();form.Settings();
+                Require(error==null,error);
+                Require(stage==5&&File.ReadAllLines(form.settingsFile)[9].StartsWith("appearance-v1|6|"),"Custom color lifecycle was not persisted.");
+                Console.WriteLine("Global appearance preview, hex validation, custom/reset/cancel and persistence checks passed.");
             }
         }finally{Directory.Delete(temp,true);}
     }
@@ -1664,7 +1803,7 @@ partial class Orbit {
                 Require(mark.X>=form.UiMargin+3&&mark.Y>=10&&form.HeaderBottom-mark.Bottom>=10&&
                     mark.Right<=form.HeaderButton(0).Left-8&&form.HeaderBottom-form.HeaderButton(0).Bottom>=8,
                     "League mark or Dashboard header had cramped edge or navigation spacing.");
-                foreach(int accent in new[]{4,ChristmasAccent}){
+                foreach(int accent in new[]{4,FestiveAccent}){
                     form.theme=accent;form.ApplyOrbitPalette();
                     int gap=width>=1440?20:12,margin=form.UiMargin;
                     int body=form.H-form.HeaderBottom-form.FooterHeight-gap,top=body*59/100;

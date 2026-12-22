@@ -7,8 +7,23 @@ using System.Windows.Forms;
 partial class Orbit {
     int UiMargin { get { return W>=1440?28:14; } }
     const int DeckBarGap=14;
-    int HeaderBottom { get { return deck?HeaderTop+HeaderHeight+DeckBarGap:(W>=1440?79:67); } }
-    int FooterHeight { get { return deck?HeaderBottom:(W>=1440?61:51); } }
+    int BaseHeaderBottom { get { return deck?HeaderTop+HeaderHeight+DeckBarGap:(W>=1440?79:67); } }
+    int HeaderBottom { get { return BaseHeaderBottom+(FestiveTheme?(W>=1440?29:25):0); } }
+    int FooterHeight { get { return deck?BaseHeaderBottom:(W>=1440?61:51); } }
+
+    // Measure the actual value in pixels rather than stretching a widget's content.
+    // Cached fonts keep resize/refresh cheap and the displayed units stay intact.
+    int FitWidgetText(string text,int width,int height,int maximum,bool bold=true){
+        if(width<=0||height<=0)return 10;
+        int low=10,high=Math.Max(10,Math.Min(64,Math.Min(maximum,height-2))),best=10;
+        while(low<=high){
+            int size=(low+high)/2;string key=size+"_"+bold;Font font;
+            if(!fonts.TryGetValue(key,out font))fonts[key]=font=new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel);
+            var measured=TextRenderer.MeasureText(g,text,font,new Size(int.MaxValue,int.MaxValue),TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);
+            if(measured.Width<=width-2&&measured.Height<=height){best=size;low=size+1;}else high=size-1;
+        }
+        return best;
+    }
 
     void UiText(string text,Rectangle rect,int pixels,Color color,bool bold=false,bool right=false){
         if(rect.Width<=0||rect.Height<=0)return;
@@ -29,7 +44,7 @@ partial class Orbit {
 
     void DrawButton(Rectangle r,string caption,bool active){
         Box(r.X,r.Y,r.Width,r.Height,active?gold:panel);
-        Center(caption,r,r.Width<101?12:15,active?BackColor:dim);
+        Center(caption,r,r.Width<101?12:15,active?AccentInk:dim);
     }
 
     int HeaderTop{get{return W>=1440?12:11;}}
@@ -108,7 +123,7 @@ partial class Orbit {
             g.TranslateTransform(x,y);
             float scale=height/726f;
             g.ScaleTransform(scale,scale);
-            using(var fill=new SolidBrush(leagueLogoGold)){
+            using(var fill=new SolidBrush(BrandMarkColor)){
                 g.FillPolygon(fill,leagueMarkFront);
                 g.FillPolygon(fill,leagueMarkBack);
             }
@@ -131,23 +146,23 @@ partial class Orbit {
         DrawLeagueMark(mark.X,mark.Y,mark.Height);
         if(W>=1440){
             HeaderText("THE LEAGUE",new Rectangle(x+71,13,222,49),
-                35,leagueTitleGold,true,TextFormatFlags.Left);
-            Box(x+304,17,1,40,Color.FromArgb(90,leagueTitleGold));
+                35,BrandTitleColor,true,TextFormatFlags.Left);
+            Box(x+304,17,1,40,Color.FromArgb(90,BrandTitleColor));
             HeaderText("O R B I T",new Rectangle(x+337,17,137,34),
                 25,ink,true,TextFormatFlags.Left);
             HeaderText("PC COMMAND CENTER",new Rectangle(x+337,46,137,19),
                 12,ink,true,TextFormatFlags.Left);
         }else if(W>=1000){
             HeaderText("THE LEAGUE",new Rectangle(x+45,13,144,37),
-                23,leagueTitleGold,true,TextFormatFlags.Left);
-            Box(x+189,16,1,32,Color.FromArgb(90,leagueTitleGold));
+                23,BrandTitleColor,true,TextFormatFlags.Left);
+            Box(x+189,16,1,32,Color.FromArgb(90,BrandTitleColor));
             HeaderText("O R B I T",new Rectangle(x+205,15,98,24),
                 17,ink,true,TextFormatFlags.Left);
             HeaderText("PC COMMAND CENTER",new Rectangle(x+205,35,98,15),
                 8,ink,true,TextFormatFlags.Left);
         }else{
             HeaderText("THE LEAGUE",new Rectangle(x+32,12,76,20),
-                11,leagueTitleGold,true,TextFormatFlags.Left);
+                11,BrandTitleColor,true,TextFormatFlags.Left);
             HeaderText("O R B I T",new Rectangle(x+32,31,76,20),
                 13,ink,true,TextFormatFlags.Left);
         }
@@ -157,7 +172,7 @@ partial class Orbit {
         var r=HeaderButton(i);
         if(!paintClip.IntersectsWith(r))return;
         Box(r.X,r.Y,r.Width,r.Height,active?gold:panel);
-        HeaderText(caption,r,r.Width<88?11:r.Width<112?12:15,active?BackColor:dim,
+        HeaderText(caption,r,r.Width<88?11:r.Width<112?12:15,active?AccentInk:dim,
             true,TextFormatFlags.HorizontalCenter);
     }
 
@@ -225,6 +240,10 @@ partial class Orbit {
     }
 
     void HandleHeaderClick(Point point){
+        if(DashboardEditing&&!(full&&FullControl(false).Contains(point))){
+            if(HeaderButton(0).Contains(point))return;
+            Notify("Finish or cancel Dashboard editing first.");return;
+        }
         if(UpdateButton().Contains(point)){InvokeVersionBadge(OfferOrbitUpdate);return;}
         if(full&&FullControl(true).Contains(point)){Close();return;}
         if(full&&FullControl(false).Contains(point)){WindowState=FormWindowState.Minimized;return;}
@@ -239,7 +258,7 @@ partial class Orbit {
 
     void PanelFrame(Rectangle r){
         if(r.Width<=0||r.Height<=0)return;
-        using(var brush=new LinearGradientBrush(r,C("1A2231"),panel,LinearGradientMode.ForwardDiagonal))
+        using(var brush=new LinearGradientBrush(r,PanelStart,panel,LinearGradientMode.ForwardDiagonal))
             g.FillRectangle(brush,r);
         // One subtle rectangular border, with the same short gold bracket at
         // each corner. FillRectangles align to whole pixels at either scale.
@@ -330,7 +349,7 @@ partial class Orbit {
         PanelFrame(r);
         int p=W>=1440?22:13,w=(r.Width-2*p)/3;
         UiText("NETWORK",new Rectangle(r.X+p,r.Y+7,r.Width/2,27),15,gold,true);
-        UiText(d.net,new Rectangle(r.X+r.Width/2,r.Y+7,r.Width/2-p,27),14,dim,false,true);
+        UiText(d.net,new Rectangle(r.X+r.Width/2,r.Y+7,Math.Max(0,r.Width/2-p-(DashboardEditing?34:0)),27),14,dim,false,true);
         string[] labels={"DOWNLOAD","UPLOAD","ROUTER PING"};
         string[] values={N(d.down,"",1),N(d.up,"",1),routerPing?N(d.ping):"OFF"};
         string[] units={"Mbps","Mbps",routerPing?"ms":""};
@@ -338,7 +357,7 @@ partial class Orbit {
         for(int i=0;i<3;i++){
             int x=r.X+p+w*i;
             UiText(labels[i],new Rectangle(x,r.Y+38,w-4,21),12,dim,true);
-            UiText(values[i],new Rectangle(x,r.Y+59,w-4,valueSize+4),valueSize,ink,true);
+            UiText(values[i],new Rectangle(x,r.Y+59,w-4,valueSize+4),FitWidgetText(values[i],w-4,valueSize+4,valueSize),ink,true);
             UiText(units[i],new Rectangle(x,r.Y+63+valueSize,w-4,20),13,dim);
         }
     }
@@ -348,7 +367,7 @@ partial class Orbit {
         PanelFrame(r);
         int p=W>=1440?22:13;
         UiText("STORAGE",new Rectangle(r.X+p,r.Y+7,r.Width/2,27),15,gold,true);
-        UiText(d.health,new Rectangle(r.X+r.Width/2,r.Y+7,r.Width/2-p,27),14,dim,false,true);
+        UiText(d.health,new Rectangle(r.X+r.Width/2,r.Y+7,Math.Max(0,r.Width/2-p-(DashboardEditing?34:0)),27),14,dim,false,true);
         if(d.driveNames.Length==0)UiText("No drive data",new Rectangle(r.X+p,r.Y+35,r.Width-2*p,27),14,dim);
         var hardware=hardwareIdentity;
         int width=r.Width-2*p,step=Math.Min(48,(r.Height-42)/2),labelWidth=width*2/3;
@@ -356,7 +375,8 @@ partial class Orbit {
             int y=r.Y+36+i*step;
             string root=d.driveNames[i],model=hardware!=null&&ReferenceEquals(hardware.Selection,d.driveNames)?hardware.DriveModel(root):"";
             UiText(DriveCaption(root,model),new Rectangle(r.X+p,y,labelWidth-5,24),15,ink,true);
-            UiText(N(d.free[i]," GB free"),new Rectangle(r.X+p+labelWidth,y,width-labelWidth,24),14,dim,false,true);
+            string free=N(d.free[i]," GB free");
+            UiText(free,new Rectangle(r.X+p+labelWidth,y,width-labelWidth,24),FitWidgetText(free,width-labelWidth,24,14,false),dim,false,true);
             Box(r.X+p,y+25,width,4,line);
             if(d.size[i]>0&&d.free[i]>=0)
                 Box(r.X+p,y+25,(int)(width*Math.Max(0,Math.Min(1,1-d.free[i]/d.size[i]))),4,gold);
@@ -367,7 +387,27 @@ partial class Orbit {
         return new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight-(hasCaption?17:0));
     }
 
+    void DrawDefaultMetric(DashKind kind,Rectangle card){
+        if(kind==DashKind.Cpu){
+            var identity=hardwareIdentity;
+            var processor=identity==null?genericCpu:identity.Cpu;
+            DrawReading(card,processor.Model==""?"CPU":"CPU  /  "+processor.Model,N(d.cpu,"%"),processor.Topology(),
+                "System load",W>=1080?history.Count+" samples":"",v=>v.cpu);
+        }else if(kind==DashKind.Gpu){
+            if(d.gpu>=0){
+                bool sameDevice=d.gpuSource=="GPU • NVIDIA";
+                DrawReading(card,GpuHeading(d),N(d.gpu,"%"),sameDevice&&(d.heat>=0||d.power>=0)?N(d.heat," °C")+"   "+N(d.power," W"):"",
+                    "VRAM",sameDevice&&d.vt>0&&d.vr>=0?N(d.vr,"",1)+" / "+N(d.vt," GB",1):"—",v=>v.gpu);
+            }else DrawReading(card,"GPU","—","","GPU activity","Unavailable",v=>v.gpu);
+        }else if(kind==DashKind.Memory){
+            DrawReading(card,"MEMORY",N(d.ram," GB",1),N(d.total>0?d.total:-1," GB usable",1),
+                "Available",N(d.ram>=0&&d.total>0?d.total-d.ram:-1," GB",1),
+                v=>v.total>0&&v.ram>=0?100*v.ram/v.total:-1);
+        }
+    }
+
     void DrawDashboard(){
+        if(DashboardStock){
         int margin=UiMargin,gap=W>=1440?20:12;
         int avail=H-HeaderBottom-FooterHeight-gap, h=avail*59/100;
         int width=W-2*margin,card=(width-2*gap)/3;
@@ -376,30 +416,21 @@ partial class Orbit {
         var mem=new Rectangle(gpu.Right+gap,HeaderBottom,W-margin-gpu.Right-gap,h);
         int stripTop=cpu.Y+42+Math.Min(W>=1440?64:52,Math.Min(card/5,h/3));
         graphStrip=cpu.Bottom-33>stripTop?Rectangle.FromLTRB(cpu.Left,stripTop,mem.Right,cpu.Bottom-32):Rectangle.Empty;
-        var identity=hardwareIdentity;
-        var processor=identity==null?genericCpu:identity.Cpu;
-        DrawReading(cpu,processor.Model==""?"CPU":"CPU  /  "+processor.Model,N(d.cpu,"%"),processor.Topology(),
-            "System load",W>=1080?history.Count+" samples":"",v=>v.cpu);
-        if(d.gpu>=0){
-            bool sameDevice=d.gpuSource=="GPU • NVIDIA";
-            DrawReading(gpu,GpuHeading(d),N(d.gpu,"%"),sameDevice&&(d.heat>=0||d.power>=0)?N(d.heat," °C")+"   "+N(d.power," W"):"",
-                "VRAM",sameDevice&&d.vt>0&&d.vr>=0?N(d.vr,"",1)+" / "+N(d.vt," GB",1):"—",v=>v.gpu);
-        }
-        else DrawReading(gpu,"GPU","—","","GPU activity","Unavailable",v=>v.gpu);
-        DrawReading(mem,"MEMORY",N(d.ram," GB",1),N(d.total>0?d.total:-1," GB usable",1),
-            "Available",N(d.ram>=0&&d.total>0?d.total-d.ram:-1," GB",1),
-            v=>v.total>0&&v.ram>=0?100*v.ram/v.total:-1);
+        DrawDefaultMetric(DashKind.Cpu,cpu);DrawDefaultMetric(DashKind.Gpu,gpu);DrawDefaultMetric(DashKind.Memory,mem);
         int y=cpu.Bottom+gap,lower=avail-h,half=(width-gap)/2;
         var net=new Rectangle(margin,y,half,lower);
         NetworkCard(net);
         StorageCard(new Rectangle(net.Right+gap,y,width-half-gap,lower));
+        }else DrawCustomDashboard();
         if(paintClip.Bottom<=H-FooterHeight)return;
+        DrawDashboardToolbar();
+        if(DashboardEditing)return;
         string fpsStatus=FpsCaption();
         Center(fpsText,FpsFooterReadout(fpsStatus.Length!=0),W>=1440?24:19,gold);
         if(fpsStatus.Length!=0)Center(fpsStatus,new Rectangle(W/2-130,H-23,260,19),11,dim);
         if(DateTime.Now<until&&note!="")
-            UiText(note,new Rectangle(margin,H-FooterHeight,Math.Max(0,W/2-140-margin),FooterHeight),12,dim,true);
+            UiText(note,new Rectangle(DashToolbarBounds(0,false).Right+8,H-FooterHeight,Math.Max(0,W/2-140-DashToolbarBounds(0,false).Right-8),FooterHeight),12,dim,true);
         UiText(full?"ESC  /  EXIT FULL SCREEN":"F11  /  FULL SCREEN",
-            new Rectangle(W/2+135,H-FooterHeight,Math.Max(0,W/2-135-margin),FooterHeight),13,dim,true,true);
+            new Rectangle(W/2+135,H-FooterHeight,Math.Max(0,W/2-135-UiMargin),FooterHeight),13,dim,true,true);
     }
 }

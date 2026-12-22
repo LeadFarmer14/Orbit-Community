@@ -63,7 +63,7 @@ partial class Orbit : Form {
  }
  Reading NeededReadings(bool visible){
   if(!visible)return Reading.None;
-  if(!deck)return Dashboard;
+  if(!deck)return DashboardNeededReadings();
   Reading needed=Reading.None;
   for(int i=0;i<24;i++)needed|=WidgetReading(tiles[bank*24+i].kind);
   return needed;
@@ -85,7 +85,7 @@ partial class Orbit : Form {
     RefreshGraphTimer();
  }
  void RefreshGraphTimer(){
-    bool active=RenderingVisible&&!deck&&!closing&&orbitModalDepth==0;
+    bool active=RenderingVisible&&!deck&&DashboardStock&&!closing&&orbitModalDepth==0;
     if(!active){graphPhase=1;outgoing=null;}
     graphTimer.Enabled=active&&graphPhase<1;
  }
@@ -114,10 +114,14 @@ partial class Orbit : Form {
  SampleResult pendingSample;
  static bool Has(Reading mask,Reading bits){return (mask&bits)!=0;}
  void RefreshWork(){
-  if(!runtimeStarted||closing)return;
+  if(closing)return;
+  RefreshDashboardToolbar();
+  RefreshAdvancedDemand();
+  if(!runtimeStarted)return;
   SyncOrbitHotkeys();
   bool shown=RenderingVisible;
   RefreshGraphTimer();
+  RefreshFestiveTimer();
   RefreshDeckMedia(DeckMediaShown());
   if(shown&&!deck)QueueHardwareDiscovery();
   Reading needed=NeededReadings(shown);
@@ -150,9 +154,10 @@ partial class Orbit : Form {
    UpdateFrames();
    bool fpsChanged=fpsText!=oldFps||frameDetail!=oldFrameDetail;
    Invalidate(HeaderClockBounds());
-   if(ChristmasTheme)AdvanceFestiveLights();
+   PollAdvancedSensors();
    if(!deck){
-    if(sampled)Invalidate(new Rectangle(0,HeaderBottom,W,Math.Max(0,H-HeaderBottom-FooterHeight)));
+    InvalidateDashboardWidgets(previous,sampled,fpsChanged);
+    if(DashboardEditing&&note.Length>0&&DateTime.Now>=until){note="";Invalidate(new Rectangle(0,H-FooterHeight,W,FooterHeight));}
     if(fpsChanged)Invalidate(new Rectangle(W/2-130,H-FooterHeight,260,FooterHeight));
    }else{
     for(int i=0;i<24;i++){
@@ -309,9 +314,10 @@ partial class Orbit : Form {
  }
  void ReleaseRuntime(){
   if(resourcesDisposed)return;
-  resourcesDisposed=true;closing=true;
+  resourcesDisposed=true;closing=true;advancedDemand=false;ReleaseBundledSensors();
   fullscreenMark.Clear();
   clock.Dispose();
+  festiveTimer.Dispose();
   if(runtimeStarted){try{sampleWake.Set();}catch(ObjectDisposedException){}}
   else sampleWake.Dispose();
   frameDemand=new FrameDemand("");

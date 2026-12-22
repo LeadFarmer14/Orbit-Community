@@ -8,7 +8,7 @@ using System.Diagnostics;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Orbit Community")]
-[assembly: AssemblyVersion("0.6.1.0")]
+[assembly: AssemblyVersion("0.7.0.0")]
 
 partial class Orbit {
     volatile string[] drives = FixedDrives().Take(2).ToArray();
@@ -25,7 +25,7 @@ partial class Orbit {
     const TextFormatFlags alignment = TextFormatFlags.HorizontalCenter |
         TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
         TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-    readonly Color[] accents = {C("5DE5C2"),C("8ABEFF"),C("FFD06A"),C("D4A8FF"),C("EBC452"),C("F2CF83")};
+    readonly Color[] accents = {C("5DE5C2"),C("8ABEFF"),C("FFD06A"),C("D4A8FF"),C("EBC452"),C("FF6A5F")};
     int theme=4;
     string settingsFile {get{return Path.Combine(Path.GetDirectoryName(config),"preferences.txt");}}
 
@@ -63,13 +63,17 @@ partial class Orbit {
                     interval=lines[5]=="2000"?2000:1000;
                     if(lines.Length>=8){savedDisplay=lines[6];full=lines[7]=="True";}
                     if(lines.Length>=9)checkOrbitUpdates=lines[8]!="False";
+                    LoadAppearance(lines);
                 }
             }
         } catch(Exception ex){OrbitDialog.Show(ex.Message,"Preferences unavailable");}
         ApplyOrbitPalette();
         LoadSources();
+        LoadAdvancedSettings();
         LoadFpsSettings();
         InitDeck();
+        LoadDashboardLayout();
+        InitializeDashboardToolbar();
         RestoreDeckSelection();
         InitializeOrbitHotkeys();
         InitializeVersionBadge();
@@ -77,7 +81,9 @@ partial class Orbit {
         InitializeFullscreenShell();
         KeyDown+=(s,e)=>{
             if(e.KeyCode==Keys.F11)ToggleFull();
+            if(!deck&&e.KeyCode==Keys.F2&&!DashboardEditing){BeginDashboardEditing();e.Handled=true;return;}
             if(e.KeyCode==Keys.Escape){
+                if(DashboardEditing){if(dashDragIndex>=0)CancelDashboardDrag();else CancelDashboardEditing();e.Handled=true;return;}
                 ClearDeckKeyboardFocus();
                 if(tilePointer){CancelDrag();return;}
                 if(editing)editing=false;
@@ -100,6 +106,7 @@ partial class Orbit {
         LocationChanged+=(s,e)=>QueueDisplayCheck();
         Resize+=(s,e)=>QueueDisplayCheck();
         graphTimer.Tick+=(s,e)=>AdvanceGraph();
+        festiveTimer.Tick+=(s,e)=>AdvanceFestiveLights();
         Disposed+=(s,e)=>graphTimer.Dispose();
         Shown+=(s,e)=>{
             var screen = Screen.AllScreens.FirstOrDefault(sc=>sc.DeviceName==savedDisplay);
@@ -206,8 +213,10 @@ partial class Orbit {
     }
 
     void Settings(){
+        int savedTheme=theme;var savedCustom=customPalette;bool applied=false;
+        try{
         using(var dialog=new Form{Text="Orbit preferences",BackColor=panel,ForeColor=ink,
-            ClientSize=new Size(550,434),StartPosition=FormStartPosition.CenterParent,
+            ClientSize=new Size(550,546),StartPosition=FormStartPosition.CenterParent,
             AutoScroll=true,MinimizeBox=false,MaximizeBox=false,Font=new Font("Segoe UI",11)}){
             var controls=dialog.Controls;
             var display=new ComboBox{Left=193,Top=34,Width=330,DropDownStyle=ComboBoxStyle.DropDownList};
@@ -216,11 +225,16 @@ partial class Orbit {
             display.SelectedIndex=Math.Max(0,Array.FindIndex(screens,s=>s.DeviceName==(SelectedDisplay()??Screen.FromControl(this)).DeviceName));
             controls.Add(new Label{Text="Display",Left=20,Top=38});
             controls.Add(display);
-            var color=new ComboBox{Left=193,Top=74,Width=330,DropDownStyle=ComboBoxStyle.DropDownList};
-            color.Items.AddRange(new[]{"Mint","Sky","Amber","Lilac","Gold","Christmas"});
+            var color=new ComboBox{Left=193,Top=74,Width=180,DropDownStyle=ComboBoxStyle.DropDownList};
+            color.Items.AddRange(appearanceNames);
             color.SelectedIndex=theme;
-            controls.Add(new Label{Text="Accent",Left=20,Top=78});
+            controls.Add(new Label{Text="Appearance",Left=20,Top=78,Width=165});
             controls.Add(color);
+            var customize=new Button{Name="OrbitCustomizeAppearance",Text="Customize…",Left=380,Top=72,Width=145,Height=30};
+            controls.Add(customize);
+            var preview=new Panel{Name="OrbitThemePreview",Left=20,Top=367,Width=505,Height=106,AccessibleName="Live Dashboard and Deck appearance preview"};
+            preview.Paint+=(s,e)=>DrawAppearancePreview(e.Graphics,preview.ClientRectangle);
+            controls.Add(preview);
             var ping=new CheckBox{Text="Ping the local router",Checked=routerPing,Left=20,Top=120,Width=255};
             var slow=new CheckBox{Text="Sample every 2 seconds",Checked=interval==2000,Left=280,Top=120,Width=255};
             var fill=new CheckBox{Text="Full screen (F11)",Left=20,Top=158,Width=480,Checked=full};
@@ -246,16 +260,39 @@ partial class Orbit {
             var backup=new Button{Left=20,Top=322,Width=505,Height=34,Text="Deck backup and recovery…",BackColor=line};
             backup.Click+=(s,e)=>ConfigureDeckBackups(dialog);
             controls.Add(backup);
-            var sources=new Button{Left=20,Top=374,Width=150,Height=44,Text="Data sources",BackColor=line};
+            var sources=new Button{Left=20,Top=484,Width=150,Height=44,Text="Data sources",BackColor=line};
             sources.Click+=(s,e)=>Sources(dialog);
             controls.Add(sources);
-            var ok=new Button{Left=365,Top=374,Width=160,Height=44,Text="Apply",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
-            var cancel=new Button{Left=185,Top=374,Width=160,Height=44,Text="Cancel",BackColor=line,DialogResult=DialogResult.Cancel};
+            var ok=new Button{Left=365,Top=484,Width=160,Height=44,Text="Apply",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
+            var cancel=new Button{Left=185,Top=484,Width=160,Height=44,Text="Cancel",BackColor=line,DialogResult=DialogResult.Cancel};
             controls.AddRange(new Control[]{ok,cancel});dialog.CancelButton=cancel;
+            bool settingColor=false;
+            Action restyle=()=>{
+                dialog.BackColor=panel;dialog.ForeColor=ink;
+                StyleAppearanceDialog(dialog,ok);
+                preview.BackColor=BackColor;preview.Invalidate();
+            };
+            color.SelectedIndexChanged+=(s,e)=>{
+                if(settingColor||color.SelectedIndex<0)return;
+                if(color.SelectedIndex==CustomAccent&&customPalette==null)customPalette=CurrentPalette();
+                PreviewAppearance(color.SelectedIndex,customPalette);restyle();
+            };
+            customize.Click+=(s,e)=>{
+                if(CustomizeAppearance(dialog)){
+                    settingColor=true;try{color.SelectedIndex=CustomAccent;}finally{settingColor=false;}
+                }
+                restyle();
+            };
+            restyle();
             dialog.Height=Math.Min(dialog.Height,Screen.FromControl(this).WorkingArea.Height);
             OrbitChrome.Apply(dialog,this,BackColor,ink,gold);
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-            routerPing=ping.Checked;interval=slow.Checked?2000:1000;theme=color.SelectedIndex;ApplyOrbitPalette();
+            try{
+                Directory.CreateDirectory(Path.GetDirectoryName(settingsFile));
+                File.WriteAllLines(settingsFile,legacyProfiles.Concat(new[]{(theme<accents.Length?theme:4).ToString(),ping.Checked.ToString(),(slow.Checked?2000:1000).ToString(),screens[display.SelectedIndex].DeviceName,fill.Checked.ToString(),updates.Checked.ToString(),AppearancePreference()}));
+            }catch(Exception ex){OrbitDialog.Show(ex.Message,"Preferences could not be saved");return;}
+            applied=true;
+            routerPing=ping.Checked;interval=slow.Checked?2000:1000;
             if(checkOrbitUpdates!=updates.Checked){
                 checkOrbitUpdates=updates.Checked;orbitUpdate=null;priorOrbitLookup=null;orbitPoll.ResetPreference();
                 orbitCheckGeneration++;
@@ -263,10 +300,6 @@ partial class Orbit {
                 UpdateVersionBadge();
                 CheckForOrbitUpdate();
             }
-            try{
-                Directory.CreateDirectory(Path.GetDirectoryName(settingsFile));
-                File.WriteAllLines(settingsFile,legacyProfiles.Concat(new[]{theme.ToString(),routerPing.ToString(),interval.ToString(),screens[display.SelectedIndex].DeviceName,fill.Checked.ToString(),checkOrbitUpdates.ToString()}));
-            }catch(Exception ex){OrbitDialog.Show(ex.Message,"Preferences could not be saved");}
             RefreshWork();
             var chosen=screens[display.SelectedIndex];
             savedDisplay=chosen.DeviceName;
@@ -275,6 +308,7 @@ partial class Orbit {
             if(fill.Checked)ToggleFull();
             Invalidate();
         }
+        }finally{if(!applied)PreviewAppearance(savedTheme,savedCustom);}
     }
 
     string N(double value,string unit="",int digits=0){
@@ -290,7 +324,7 @@ partial class Orbit {
             if(paintClip.Bottom>HeaderBottom){
                 if(deck)DrawDeck();else DrawDashboard();
             }
-            if(ChristmasTheme)DrawFestiveDetails();
+            if(FestiveTheme)DrawFestiveDetails();
         }finally{g=null;}
     }
 }

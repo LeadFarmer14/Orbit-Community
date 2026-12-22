@@ -5,129 +5,139 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 partial class Orbit {
-    const int ChristmasAccent=5;
-    const int FestivePhaseCount=12;
+    // Keep the old Christmas preference index so existing profiles automatically get FESTIVE.
+    const int FestiveAccent=5;
+    const int FestivePhaseCount=48;
+    readonly Timer festiveTimer=new Timer{Interval=360};
     int festivePhase;
     bool festiveMotion;
-    bool ChristmasTheme {get{return theme==ChristmasAccent;}}
-    static readonly Color[] festiveBulbs={C("F5CE86"),C("E89082"),C("91C7A3"),C("FFF1C7")};
-    static readonly Color festiveCord=C("65795F");
+    bool FestiveTheme {get{return theme==FestiveAccent;}}
+    static readonly Color[] festiveBulbs={C("FF414D"),C("4AF58B"),C("FFB93D"),C("FF6574"),C("62E7B0"),C("85C6FF")};
+    static readonly Color festiveCord=C("43865A");
+    static readonly Color hatRed=C("DC293C"),hatShade=C("A9192E"),hatFur=C("FFF9EB");
 
     [DllImport("user32.dll",EntryPoint="SystemParametersInfoW")]
     [return:MarshalAs(UnmanagedType.Bool)]
     static extern bool SystemAnimationParameters(uint action,uint parameter,out int value,uint flags);
 
     static bool FestiveMotionAllowed(){
-        // SPI_GETCLIENTAREAANIMATION honors Windows' existing animation preference.
         int enabled;
         return !SystemInformation.HighContrast&&SystemAnimationParameters(0x1042,0,out enabled,0)&&enabled!=0;
     }
-
     void ApplyOrbitPalette(){
-        gold=accents[theme];
-        if(ChristmasTheme){
-            BackColor=C("0D1716");
-            panel=C("16241F");
-            line=C("364C42");
-            dim=C("C7D7CF");
-            ink=C("F5F8ED");
-            festiveMotion=FestiveMotionAllowed();
-        }else{
-            BackColor=C("0C101C");
-            panel=C("141827");
-            line=C("293346");
-            dim=C("B8C5D6");
-            ink=C("F2F6FF");
-            festiveMotion=false;
-        }
-        festivePhase=0;
+        var palette=CurrentPalette();
+        BackColor=palette.Background;panel=palette.Surface;line=palette.Border;
+        ink=OrbitPalette.Readable(palette.Text,BackColor,panel);
+        dim=OrbitPalette.Readable(palette.Muted,BackColor,panel);
+        gold=OrbitPalette.Readable(palette.Accent,BackColor,panel);
+        RefreshDerivedPalette();
+        festiveMotion=FestiveTheme&&FestiveMotionAllowed();
+        festivePhase=0;RefreshFestiveTimer();
     }
 
     Rectangle FestiveStripBounds(){
-        // Under the navigation, clear of both the brand at left and the content below.
-        int left=UiMargin+BrandReserve+7,top=HeaderTop+HeaderHeight+1;
-        int width=W-UiMargin-left;
-        if(width<150||HeaderBottom-top<7)return Rectangle.Empty;
-        return new Rectangle(left,top,width,HeaderBottom-top);
+        // Use the full width under navigation. Reserve room for dangling bulbs
+        // while keeping the card labels, navigation and clock readable.
+        int top=Math.Max(BrandMarkBounds().Bottom+2,HeaderTop+HeaderHeight+4);
+        int width=W-2*UiMargin,height=HeaderBottom-top;
+        if(width<150||height<20)return Rectangle.Empty;
+        return new Rectangle(UiMargin,top,width,height);
     }
-
-    static bool ShouldAdvanceFestive(bool christmas,bool motion,bool visible){
-        return christmas&&motion&&visible;
+    Rectangle FestiveHatBounds(){
+        var mark=BrandMarkBounds();
+        int width=W>=1440?45:W>=1000?35:29,height=W>=1440?31:W>=1000?25:21;
+        return new Rectangle(mark.Left-5,Math.Max(1,mark.Top-8),width,height);
     }
-
+    static bool ShouldAdvanceFestive(bool festive,bool motion,bool visible){return festive&&motion&&visible;}
+    void RefreshFestiveTimer(){
+        bool active=runtimeStarted&&!closing&&ShouldAdvanceFestive(FestiveTheme,festiveMotion,RenderingVisible);
+        if(festiveTimer.Enabled!=active)festiveTimer.Enabled=active;
+    }
     void AdvanceFestiveLights(){
-        if(!ShouldAdvanceFestive(ChristmasTheme,festiveMotion,RenderingVisible))return;
+        if(!ShouldAdvanceFestive(FestiveTheme,festiveMotion,RenderingVisible)||closing){festiveTimer.Stop();return;}
         var strip=FestiveStripBounds();
         if(strip.IsEmpty)return;
         festivePhase=(festivePhase+1)%FestivePhaseCount;
         Invalidate(strip);
     }
-
     static int FestiveBulbAlpha(int bulb,int phase,bool motion){
-        if(!motion)return 208;
-        int wave=(phase+bulb*5)%FestivePhaseCount;
-        int rise=Math.Min(wave,FestivePhaseCount-wave);
-        // A slow, staggered shimmer. No bulb blinks completely off.
-        return 180+12*rise;
+        if(!motion)return 236;
+        int wave=(phase+bulb*3)%8,rise=Math.Min(wave,8-wave);
+        // A genuine staggered twinkle: bulbs dim, change hue, then brighten.
+        // No full blackout or synchronous full-screen strobe.
+        return 90+rise*40;
+    }
+    static Color FestiveBulbColor(int bulb,int phase,bool motion){
+        return festiveBulbs[(bulb+(motion?(phase+bulb*3)/8:0))%festiveBulbs.Length];
     }
 
     void DrawFestiveDetails(){
-        if(!ChristmasTheme)return;
+        if(!FestiveTheme)return;
+        var hat=FestiveHatBounds();
+        if(paintClip.IntersectsWith(hat))DrawFestiveHat(hat);
         var strip=FestiveStripBounds();
         if(!strip.IsEmpty&&paintClip.IntersectsWith(strip))DrawFestiveStrip(strip);
-        var detail=new Rectangle(2,H-16,Math.Min(11,UiMargin-3),13);
-        if(paintClip.IntersectsWith(detail))DrawFestiveParcel(detail);
     }
-
-    void DrawFestiveStrip(Rectangle strip){
-        var state=g.Save();
+    void DrawFestiveHat(Rectangle r){
+        var saved=g.Save();
         try{
-            g.SetClip(strip,CombineMode.Intersect);
-            float centerY=strip.Top+1.3f;
-            float sag=Math.Min(2.8f,(strip.Height-5)*.42f);
-            const int strand=88;
-            using(var wire=new Pen(Color.FromArgb(130,festiveCord),1))
-            using(var light=new SolidBrush(Color.White)){
-                for(int x=strip.Left+11;x<strip.Right-7;x+=strand){
-                    int end=Math.Min(strip.Right-7,x+strand),span=end-x;
-                    g.DrawBezier(wire,x,centerY,x+span/3f,centerY+sag,end-span/3f,centerY+sag,end,centerY);
-                }
-                int count=Math.Min(37,Math.Max(5,(strip.Width-25)/38));
-                float spacing=(strip.Width-38)/(float)(count-1);
-                for(int i=0;i<count;i++){
-                    float x=strip.Left+18+i*spacing;
-                    float part=((x-strip.Left-11)%strand)/strand;
-                    float y=centerY+3*sag*part*(1-part);
-                    Color hue=festiveBulbs[i%festiveBulbs.Length];
-                    int alpha=FestiveBulbAlpha(i,festivePhase,festiveMotion);
-                    light.Color=Color.FromArgb(alpha/8,hue);
-                    g.FillEllipse(light,x-4.1f,y+.25f,8.2f,6f);
-                    light.Color=Color.FromArgb(145,festiveCord);
-                    g.FillRectangle(light,x-1,y-.35f,2,1.8f);
-                    light.Color=Color.FromArgb(alpha,hue);
-                    g.FillEllipse(light,x-1.9f,y+1.1f,3.8f,3.8f);
-                }
-                // A tiny holly sprig hides at the end of the wire.
-                float endX=strip.Right-5, endY=strip.Top+3;
-                light.Color=Color.FromArgb(151,festiveBulbs[2]);
-                g.FillEllipse(light,endX-5,endY-2,5,2.5f);
-                g.FillEllipse(light,endX-0.7f,endY-0.6f,3.9f,2.4f);
-                light.Color=Color.FromArgb(172,festiveBulbs[1]);
-                g.FillEllipse(light,endX-2,endY-0.8f,2.6f,2.6f);
+            g.TranslateTransform(r.X,r.Y);g.ScaleTransform(r.Width/45f,r.Height/31f);
+            using(var cloth=new SolidBrush(hatRed))
+            using(var shade=new SolidBrush(hatShade))
+            using(var fur=new SolidBrush(hatFur))
+            using(var shape=new GraphicsPath()){
+                // Lean left, with a floppy pom-pom. The brim sits above the League mark.
+                shape.AddBezier(10,20,10,9,17,1,29,5);
+                shape.AddBezier(29,5,36,7,38,14,39,21);
+                shape.AddLine(39,21,10,20);shape.CloseFigure();
+                g.FillPath(cloth,shape);
+                g.FillPolygon(shade,new[]{new Point(10,20),new Point(23,10),new Point(16,21)});
+                g.FillEllipse(fur,4,6,11,11);
+                g.FillEllipse(fur,7,17,35,10);
+                g.FillEllipse(fur,10,20,28,9);
             }
-        }finally{g.Restore(state);}
+        }finally{g.Restore(saved);}
     }
-
-    void DrawFestiveParcel(Rectangle detail){
-        if(detail.Width<7)return;
-        using(var pine=new Pen(Color.FromArgb(152,festiveBulbs[2]),1))
-        using(var ribbon=new Pen(Color.FromArgb(178,festiveBulbs[0]),1)){
-            int x=detail.Left+1,y=detail.Top+5,w=detail.Width-2;
-            g.DrawRectangle(pine,x,y,w,6);
-            g.DrawLine(ribbon,x+w/2,y,x+w/2,y+6);
-            g.DrawLine(ribbon,x,y+2,x+w,y+2);
-            g.DrawArc(ribbon,x+w/2-3,y-4,3,4,0,300);
-            g.DrawArc(ribbon,x+w/2,y-4,3,4,-120,300);
-        }
+    void DrawFestiveStrip(Rectangle strip){DrawFestiveStripOn(g,strip,false);}
+    void DrawFestiveStripOn(Graphics canvas,Rectangle strip,bool miniature){
+        if(strip.Width<35||strip.Height<18)return;
+        var saved=canvas.Save();
+        try{
+            canvas.SetClip(strip,CombineMode.Intersect);
+            canvas.SmoothingMode=SmoothingMode.AntiAlias;
+            float bulbW=miniature?7:W>=1440?15:11,bulbH=miniature?10:W>=1440?20:15;
+            float wireY=strip.Top+2.0f,sag=Math.Min(7.0f,Math.Max(2.0f,strip.Height-bulbH-9));
+            int strand=miniature?62:W>=1440?135:94;
+            float margin=bulbW*.9f;
+            float left=strip.Left+margin,right=strip.Right-margin;
+            using(var wire=new Pen(festiveCord,miniature?1.2f:2.2f))
+            using(var light=new SolidBrush(Color.White)){
+                for(float x=left;x<right;x+=strand){
+                    float end=Math.Min(right,x+strand),span=end-x;
+                    canvas.DrawBezier(wire,x,wireY,x+span/3f,wireY+sag,end-span/3f,wireY+sag,end,wireY);
+                }
+                int maxCount=miniature?9:60;
+                int count=Math.Min(maxCount,Math.Max(2,(int)((right-left)/(miniature?22:W>=1440?49:35))));
+                float spacing=(right-left)/(count-1);
+                for(int i=0;i<count;i++){
+                    float x=left+i*spacing;
+                    float baseX=left+(float)Math.Floor((x-left)/strand)*strand;
+                    float segment=Math.Min(strand,right-baseX);
+                    float part=segment<=0?0:(x-baseX)/segment;
+                    float y=wireY+3*sag*part*(1-part);
+                    bool motion=festiveMotion&&!miniature;
+                    Color hue=FestiveBulbColor(i,festivePhase,motion);
+                    int alpha=FestiveBulbAlpha(i,festivePhase,motion);
+                    light.Color=Color.FromArgb(alpha/6,hue);
+                    canvas.FillEllipse(light,x-bulbW*.95f,y-2,bulbW*1.9f,bulbH+9);
+                    light.Color=festiveCord;
+                    canvas.FillRectangle(light,x-bulbW*.19f,y,bulbW*.38f,4);
+                    light.Color=Color.FromArgb(alpha,hue);
+                    canvas.FillEllipse(light,x-bulbW/2,y+3,bulbW,bulbH);
+                    light.Color=Color.FromArgb(alpha/2,Color.White);
+                    canvas.FillEllipse(light,x-bulbW*.24f,y+5,Math.Max(2,bulbW*.24f),bulbH*.29f);
+                }
+            }
+        }finally{canvas.Restore(saved);}
     }
 }

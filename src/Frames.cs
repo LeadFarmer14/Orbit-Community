@@ -185,14 +185,14 @@ partial class Orbit {
     void StartFrames(FrameDemand demand){
         activeFrameDemand=demand;
         try{
-            providerLock=OpenProvider(demand.Tool);
+            providerLock=OpenProvider(demand.Tool==BundledFps?BundledPresentMon():demand.Tool);
             if(!string.Equals(ProviderDigest(providerLock),demand.Digest,StringComparison.OrdinalIgnoreCase)){
                 frameProblem="PresentMon changed. Approve the file again in FPS setup.";
                 providerLock.Dispose();providerLock=null;return;
             }
         }catch(IOException){frameProblem="PresentMon is missing or unreadable. Open FPS setup.";if(providerLock!=null)providerLock.Dispose();providerLock=null;return;}
         catch(UnauthorizedAccessException){frameProblem="Windows denied access to PresentMon. Check the file in FPS setup.";if(providerLock!=null)providerLock.Dispose();providerLock=null;return;}
-        var process=new Process{StartInfo=MonitorInfo(demand.Tool,CaptureArguments(demand.Pid),true)};
+        var process=new Process{StartInfo=MonitorInfo(providerLock.Name,CaptureArguments(demand.Pid),true)};
         process.OutputDataReceived+=(sender,e)=>ReadFrame(demand,e.Data);
         process.ErrorDataReceived+=(sender,e)=>{
             FrameDiagnostic diagnostic=PresentMonDiagnostic(e.Data);
@@ -224,7 +224,7 @@ partial class Orbit {
         try{
             if(running!=null&&!running.HasExited){
                 try{
-                    if(guard!=null&&previous!=null)using(var stop=Process.Start(MonitorInfo(previous.Tool,"--terminate_existing_session",false))){
+                    if(guard!=null&&previous!=null)using(var stop=Process.Start(MonitorInfo(guard.Name,"--terminate_existing_session",false))){
                         if(stop!=null&&!stop.WaitForExit(1000)){stop.Kill();stop.WaitForExit(500);}
                     }
                 }catch(System.ComponentModel.Win32Exception){}catch(InvalidOperationException){}

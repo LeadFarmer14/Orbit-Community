@@ -208,7 +208,7 @@ partial class Orbit {
             BackColor=panel,ForeColor=ink,ShowInTaskbar=false,Font=font}){
             var name=new TextBox{Name="PageName",Left=16,Top=42,Width=360,MaxLength=DeckNameLimit,Text=add?NextPageName():profiles[bank]};
             var hint=new Label{Left=16,Top=13,Width=360,Height=25,Text="Page name (up to 12 characters)"};
-            var ok=new Button{Name="SavePageName",Left=263,Top=98,Width=113,Height=38,Text=add?"Add page":"Rename",DialogResult=DialogResult.OK,BackColor=gold,ForeColor=panel};
+            var ok=new Button{Name="SavePageName",Left=263,Top=98,Width=113,Height=38,Text=add?"Add page":"Rename",DialogResult=DialogResult.OK,BackColor=gold,ForeColor=AccentInk};
             var cancel=new Button{Left=138,Top=98,Width=113,Height=38,Text="Cancel",DialogResult=DialogResult.Cancel,BackColor=line,ForeColor=ink};
             f.Controls.AddRange(new Control[]{hint,name,ok,cancel});
             f.AcceptButton=ok;f.CancelButton=cancel;f.ActiveControl=name;name.SelectAll();
@@ -246,7 +246,7 @@ partial class Orbit {
             var remove=new Button{Name="ConfirmRemovePage",Text="Remove page",Left=259,Top=140,Width=145,Height=36,
                 DialogResult=DialogResult.Yes,BackColor=line,ForeColor=ink};
             var cancel=new Button{Name="CancelRemovePage",Text="Cancel",Left=115,Top=140,Width=135,Height=36,
-                DialogResult=DialogResult.Cancel,BackColor=gold,ForeColor=panel};
+                DialogResult=DialogResult.Cancel,BackColor=gold,ForeColor=AccentInk};
             f.Controls.AddRange(new Control[]{prompt,remove,cancel});
             f.AcceptButton=cancel;f.CancelButton=cancel;f.ActiveControl=cancel;
             OrbitChrome.Apply(f,parent as Form??this,BackColor,ink,gold);
@@ -280,7 +280,7 @@ partial class Orbit {
             var right=make("MovePageRight","Move right →",171,245);
             var remove=make("RemoveSelectedPage","Remove",326,245);
             var presets=make("OpenPagePresets","Presets…",16,342);
-            var done=make("PageManagerDone","Done",326,342);done.BackColor=gold;done.ForeColor=panel;done.DialogResult=DialogResult.OK;
+            var done=make("PageManagerDone","Done",326,342);done.BackColor=gold;done.ForeColor=AccentInk;done.DialogResult=DialogResult.OK;
             bool refreshing=false;
             Action refresh=()=>{
                 refreshing=true;list.BeginUpdate();

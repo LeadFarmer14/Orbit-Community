@@ -10,3 +10,5 @@ obj/
 *.local
 *.txt
 .env*
+
+providers/stage/

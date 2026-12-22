@@ -143,7 +143,7 @@ partial class Orbit {
             var label=new Label{Text="Preset name (up to 32 characters)",Left=16,Top=12,Width=388,Height=24};
             var input=new TextBox{Name="PresetName",Left=16,Top=42,Width=388,MaxLength=DeckPresetNameLimit,Text=initial};
             var cancel=new Button{Text="Cancel",Left=126,Top=86,Width=132,Height=39,DialogResult=DialogResult.Cancel,BackColor=line,ForeColor=ink};
-            var save=new Button{Name="SavePresetName",Text="Save",Left=272,Top=86,Width=132,Height=39,DialogResult=DialogResult.OK,BackColor=gold,ForeColor=panel};
+            var save=new Button{Name="SavePresetName",Text="Save",Left=272,Top=86,Width=132,Height=39,DialogResult=DialogResult.OK,BackColor=gold,ForeColor=AccentInk};
             f.Controls.AddRange(new Control[]{label,input,cancel,save});f.AcceptButton=save;f.CancelButton=cancel;
             input.TextChanged+=(sender,args)=>save.Enabled=NormalizePresetName(input.Text)!=null;
             save.Enabled=NormalizePresetName(input.Text)!=null;f.ActiveControl=input;input.SelectAll();
@@ -157,7 +157,7 @@ partial class Orbit {
             ClientSize=new Size(438,175),FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false,
             Font=font,BackColor=panel,ForeColor=ink,ShowInTaskbar=false}){
             var label=new Label{Text=message,Left=16,Top=14,Width=406,Height=105};
-            var cancel=new Button{Name="CancelPresetAction",Text="Cancel",Left=140,Top=120,Width=135,Height=40,DialogResult=DialogResult.Cancel,BackColor=gold,ForeColor=panel};
+            var cancel=new Button{Name="CancelPresetAction",Text="Cancel",Left=140,Top=120,Width=135,Height=40,DialogResult=DialogResult.Cancel,BackColor=gold,ForeColor=AccentInk};
             var yes=new Button{Name="ConfirmPresetAction",Text=action,Left=287,Top=120,Width=135,Height=40,DialogResult=DialogResult.Yes,BackColor=line,ForeColor=ink};
             f.Controls.AddRange(new Control[]{label,cancel,yes});f.AcceptButton=cancel;f.CancelButton=cancel;f.ActiveControl=cancel;
             OrbitChrome.Apply(f,parent as Form??this,BackColor,ink,gold);
@@ -184,7 +184,7 @@ partial class Orbit {
             var remove=make("DeleteSelectedPreset","Delete preset",326,198);
             var load=make("LoadNewPreset","Load as new",16,245);
             var replace=make("ReplaceFromPreset","Replace page",171,245);
-            var done=make("PresetManagerDone","Done",326,342);done.BackColor=gold;done.ForeColor=panel;done.DialogResult=DialogResult.OK;
+            var done=make("PresetManagerDone","Done",326,342);done.BackColor=gold;done.ForeColor=AccentInk;done.DialogResult=DialogResult.OK;
             var status=new Label{Left=16,Top=292,Width=454,Height=44,ForeColor=dim};
             Action toggle=()=>{
                 bool selected=list.SelectedIndex>=0;

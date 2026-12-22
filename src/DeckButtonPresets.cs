@@ -125,7 +125,7 @@ partial class Orbit {
             f.Controls.Add(b);return b;
         };
         int buttons=name.Bottom+12;
-        var apply=make("Apply preset",0,buttons);apply.BackColor=gold;apply.ForeColor=panel;
+        var apply=make("Apply preset",0,buttons);apply.BackColor=gold;apply.ForeColor=AccentInk;
         var save=make("Save current button",1,buttons);
         var rename=make("Rename saved preset",0,buttons+50);
         var delete=make("Delete saved preset",1,buttons+50);

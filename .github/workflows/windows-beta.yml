@@ -1,4 +1,4 @@
-name: Windows build and beta
+name: Windows build and release
 on:
   pull_request:
   push:
@@ -15,6 +15,9 @@ jobs:
       - name: Build Windows x64
         shell: cmd
         run: build.cmd
+      - name: Verify embedded providers and their private IPC
+        shell: cmd
+        run: tests\BundledProvidersSmoke.cmd
       - name: Verify release selection and Windows executable replacement
         shell: cmd
         run: tests\UpdateSmoke.cmd
@@ -51,7 +54,7 @@ jobs:
           path: previews/*.png
           if-no-files-found: error
 
-  publish-beta:
+  publish-release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: windows
     runs-on: ubuntu-latest
@@ -62,7 +65,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      BETA_TAG: v0.6.1-beta
+      RELEASE_TAG: v0.7.0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -75,16 +78,19 @@ jobs:
         with:
           name: Orbit-Community-page-previews
           path: previews
-      - name: Publish the beta at the checked commit
+      - name: Publish the release at the checked commit
         id: release
         shell: bash
         run: |
           version="$(sed -nE 's/^\[assembly: AssemblyVersion\("([0-9]+\.[0-9]+\.[0-9]+)\.0"\)\]$/\1/p' src/Orbit.cs)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          tag="$BETA_TAG"
-          suffix="${tag#v${version}-beta}"
-          if [[ "$tag" != "v${version}-beta"* || ! "$suffix" =~ ^(\.[1-9][0-9]*)?$ ]]; then
-            echo "No beta publication is configured for $version."
+          tag="$RELEASE_TAG"
+          if [[ "$tag" == "v${version}" ]]; then
+            release_flags=(--latest=true)
+          elif [[ "$tag" == "v${version}-beta" || "$tag" =~ ^v${version//./\.}-beta\.[1-9][0-9]*$ ]]; then
+            release_flags=(--prerelease --latest=false)
+          else
+            echo "No release publication is configured for $version."
             exit 0
           fi
           informational="$(sed -nE 's/^\[assembly: AssemblyInformationalVersion\("([^"]+)"\)\]$/\1/p' src/Updates.cs)"
@@ -96,19 +102,19 @@ jobs:
           python3 scripts/check_release_summary.py RELEASE-BETA.md
           python3 scripts/package_orbit.py verify Orbit-Community-win-x64.zip ORBIT-App-win-x64.zip
           gh release create "$tag" "ORBIT-App-win-x64.zip#Manual Windows download (ORBIT App folder)" Orbit-Community-win-x64.zip previews/dashboard.png previews/deck.png \
-            --target "$GITHUB_SHA" --title "Orbit Community $tag" --prerelease --latest=false --notes-file RELEASE-BETA.md
+            --target "$GITHUB_SHA" --title "Orbit Community $tag" "${release_flags[@]}" --notes-file RELEASE-BETA.md
           echo "published=true" >> "$GITHUB_OUTPUT"
-      - name: Point previous beta pages to the new download
+      - name: Point previous release pages to the new download
         if: steps.release.outputs.published == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          latest="$(gh release view "$BETA_TAG" --json url --jq .url)"
-          for previous in v0.2.0-beta.1 v0.2.1-beta.1 v0.2.1-beta.2 v0.2.1-beta.3 v0.2.1-beta.4 v0.2.1-beta.5 v0.3.0-beta.1 v0.4.0-beta v0.4.1-beta v0.4.2-beta v0.5.0-beta v0.5.1-beta v0.5.2-beta v0.6.0-beta; do
-            [[ "$previous" != "$BETA_TAG" ]] || continue
+          latest="$(gh release view "$RELEASE_TAG" --json url --jq .url)"
+          for previous in v0.2.0-beta.1 v0.2.1-beta.1 v0.2.1-beta.2 v0.2.1-beta.3 v0.2.1-beta.4 v0.2.1-beta.5 v0.3.0-beta.1 v0.4.0-beta v0.4.1-beta v0.4.2-beta v0.5.0-beta v0.5.1-beta v0.5.2-beta v0.6.0-beta v0.6.1-beta; do
+            [[ "$previous" != "$RELEASE_TAG" ]] || continue
             notes="$(mktemp)"
             gh release view "$previous" --json body --jq .body > "$notes"
-            python3 - "$notes" "$BETA_TAG" "$latest" <<'PY'
+            python3 - "$notes" "$RELEASE_TAG" "$latest" <<'PY'
           import pathlib, sys
           path = pathlib.Path(sys.argv[1])
           tag, url = sys.argv[2:]
@@ -118,22 +124,22 @@ jobs:
               pieces = content.split("\n\n", 2)
               if len(pieces) == 3:
                   content = pieces[2]
-          path.write_text(f"{marker}\n\n**A newer beta is available: [{tag}]({url}).** This older ZIP remains archived.\n\n{content}", encoding="utf-8")
+          path.write_text(f"{marker}\n\n**A newer release is available: [{tag}]({url}).** This older ZIP remains archived.\n\n{content}", encoding="utf-8")
           PY
             gh release edit "$previous" --notes-file "$notes"
             rm -f "$notes"
           done
 
   verify-live-update:
-    if: ${{ always() && needs.windows.result == 'success' && (needs.publish-beta.outputs.published == 'true' || (github.event_name == 'pull_request' && contains(github.event.pull_request.title, '[live updater]'))) }}
-    needs: [windows, publish-beta]
+    if: ${{ always() && needs.windows.result == 'success' && (needs.publish-release.outputs.published == 'true' || (github.event_name == 'pull_request' && contains(github.event.pull_request.title, '[live updater]'))) }}
+    needs: [windows, publish-release]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - name: Check notification and stage the official ZIP using the original public updater
         shell: powershell
         env:
-          ORBIT_SOURCE_BETA: ${{ github.event_name == 'pull_request' && 'v0.5.2-beta' || 'v0.6.0-beta' }}
-          ORBIT_DESTINATION_BETA: ${{ github.event_name == 'pull_request' && 'v0.6.0-beta' || 'v0.6.1-beta' }}
+          ORBIT_SOURCE_BETA: ${{ github.event_name == 'pull_request' && 'v0.6.0-beta' || 'v0.6.1-beta' }}
+          ORBIT_DESTINATION_BETA: ${{ github.event_name == 'pull_request' && 'v0.6.1-beta' || 'v0.7.0' }}
           GITHUB_TOKEN: ${{ github.token }}
         run: tests/UpdatePublishedBeta.ps1

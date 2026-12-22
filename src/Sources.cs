@@ -64,8 +64,11 @@ partial class Orbit {
             var one=choice("First drive",120,disks,Array.IndexOf(disks,drives.ElementAtOrDefault(0)));
             var two=choice("Second drive",170,disks,Array.IndexOf(disks,drives.ElementAtOrDefault(1)));
             f.Controls.Add(new Label{Left=20,Top=226,Width=534,Height=115,ForeColor=dim,Text="CPU and memory come directly from Windows. Temperature, power and video memory require a compatible NVIDIA driver. Windows 3D measures engine activity across all graphics adapters. Missing readings appear as a dash."});
-            var ok=new Button{Text="Save sources",Left=364,Top=360,Width=188,Height=44,BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
-            f.Controls.Add(ok);
+            var ok=new Button{Text="Save sources",Left=364,Top=360,Width=188,Height=44,BackColor=gold,ForeColor=AccentInk,DialogResult=DialogResult.OK};
+            var advanced=new Button{Name="OrbitAdvancedSensors",Text="Advanced sensors…",Left=20,Top=360,Width=326,Height=44,BackColor=line};
+            advanced.Click+=(s,e)=>ConfigureAdvancedSensors(f);
+            f.Controls.AddRange(new Control[]{ok,advanced});
+            StyleAppearanceDialog(f,ok);
             OrbitChrome.Apply(f,parent as Form??this,BackColor,ink,gold);
             if(f.ShowDialog(parent)!=DialogResult.OK)return;
             gpuMode=gpu.SelectedIndex;

@@ -148,7 +148,7 @@ partial class Orbit {
             int buttonWidth=Math.Min(S(144),Math.Max(S(79),available/6));
             remove=Command("Remove button…","DeckRemove");remove.Enabled=old.kind!="";
             remove.SetBounds(S(7),S(7),buttonWidth+S(13),S(38));footer.Controls.Add(remove);
-            save=Command("Save button","DeckSave");save.BackColor=owner.gold;save.ForeColor=owner.BackColor;
+            save=Command("Save button","DeckSave");save.BackColor=owner.gold;save.ForeColor=owner.AccentInk;
             cancel=Command("Cancel","DeckCancel");cancel.DialogResult=DialogResult.Cancel;
             save.SetBounds(available-buttonWidth-S(7),S(7),buttonWidth,S(38));
             cancel.SetBounds(save.Left-buttonWidth-S(8),S(7),buttonWidth,S(38));
@@ -271,7 +271,7 @@ partial class Orbit {
             using(var fill=new SolidBrush(selected?owner.gold:owner.BackColor))e.Graphics.FillRectangle(fill,e.Bounds);
             var bounds=Rectangle.Inflate(e.Bounds,-S(7),0);
             TextRenderer.DrawText(e.Graphics,list.Items[e.Index].ToString(),selected?bold:regular,bounds,
-                selected?owner.BackColor:owner.ink,TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|
+                selected?owner.AccentInk:owner.ink,TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|
                 TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
             if((e.State&DrawItemState.Focus)!=0)e.DrawFocusRectangle();
         }

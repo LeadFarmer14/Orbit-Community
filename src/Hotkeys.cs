@@ -215,6 +215,7 @@ partial class Orbit {
             page=StepOrbitDeckPage(bank,target=="page-next"?1:-1,profiles.Length);
         if(page<0&&target!="dashboard"&&target!="deck")return;
         if(spoonerReturn!=null)spoonerReturn.ReturnWithoutActivation();
+        if(DashboardEditing&&target!="dashboard"){Notify("Finish or cancel Dashboard editing first.");return;}
         deck=target!="dashboard";
         if(page>=0&&page!=bank){bank=page;if(runtimeStarted)PersistDeckSelection();}
         note="";
@@ -235,11 +236,11 @@ partial class Orbit {
             var group=new ComboBox{Left=15,Top=56,Width=475,DropDownStyle=ComboBoxStyle.DropDownList};
             group.Items.AddRange(new[]{"Views (Dashboard, Deck, Spooner)","Deck pages"});
             var list=new ListBox{Left=15,Top=90,Width=475,Height=148,BackColor=BackColor,ForeColor=ink,IntegralHeight=false};
-            var record=new Button{Left=15,Top=246,Width=144,Height=35,Text="Record shortcut",BackColor=gold,ForeColor=BackColor};
+            var record=new Button{Left=15,Top=246,Width=144,Height=35,Text="Record shortcut",BackColor=gold,ForeColor=AccentInk};
             var clear=new Button{Left=169,Top=246,Width=112,Height=35,Text="Clear",BackColor=line,ForeColor=ink};
             var hint=new Label{Left=15,Top=288,Width=475,Height=64,ForeColor=dim};
             var cancel=new Button{Left=262,Top=357,Width=107,Height=31,Text="Cancel",DialogResult=DialogResult.Cancel,BackColor=line};
-            var save=new Button{Left=379,Top=357,Width=111,Height=31,Text="Save hotkeys",BackColor=gold,ForeColor=BackColor};
+            var save=new Button{Left=379,Top=357,Width=111,Height=31,Text="Save hotkeys",BackColor=gold,ForeColor=AccentInk};
             f.Controls.AddRange(new Control[]{intro,group,list,record,clear,hint,cancel,save});
             f.CancelButton=cancel;
             bool listening=false;

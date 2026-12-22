@@ -51,8 +51,10 @@ partial class Orbit {
         if(lines==null||lines.Length<5||lines.Length>5+MaxFpsApps||lines[0]!="ORBIT-FPS-1")return blank;
         try{
             if((lines[1]!="on"&&lines[1]!="off")||(lines[2]!="foreground"&&lines[2]!="selected"))return blank;
-            string tool=SafeProviderPath(Encoding.UTF8.GetString(Convert.FromBase64String(lines[3])));
+            string stored=Encoding.UTF8.GetString(Convert.FromBase64String(lines[3]));
+            string tool=stored==BundledFps?BundledFps:SafeProviderPath(stored);
             string digest=lines[4];
+            if(tool==BundledFps&&!string.Equals(digest,PresentMonDigest,StringComparison.OrdinalIgnoreCase))return blank;
             if(tool.Length!=0&&!Regex.IsMatch(digest,@"\A[0-9A-Fa-f]{64}\z"))return blank;
             string[] apps=NormalizeFpsApps(lines.Skip(5));
             bool foreground=lines[2]=="foreground";
@@ -68,6 +70,9 @@ partial class Orbit {
         try{
             var path=FpsSettingsFile;
             if(File.Exists(path)&&new FileInfo(path).Length<=8192)fpsConfig=ParseFpsSettings(File.ReadAllLines(path));
+            if(HasResource(EmbeddedFpsResource)){
+                fpsConfig.Tool=BundledFps;fpsConfig.Digest=PresentMonDigest;
+            }
         }catch(IOException){}catch(UnauthorizedAccessException){}
     }
     void SaveFpsSettings(FpsConfig value){
@@ -200,6 +205,53 @@ partial class Orbit {
     static string FpsSaveCaption(bool enabled){return enabled?"Enable and save FPS":"Save with FPS off";}
 
     void ConfigureFps(Form owner){
+        if(HasResource(EmbeddedFpsResource)){ConfigureBundledFps(owner);return;}
+        ConfigureLegacyFps(owner);
+    }
+    void ConfigureBundledFps(Form owner){
+        using(var fps=new Form{Text="FPS setup",ClientSize=new Size(600,405),StartPosition=FormStartPosition.CenterParent,
+            Font=owner.Font,BackColor=BackColor,ForeColor=ink,AutoScroll=true,FormBorderStyle=FormBorderStyle.FixedDialog,
+            MinimizeBox=false,MaximizeBox=false}){
+            var enable=new CheckBox{Name="EnableFps",Text="Enable FPS tracking (optional)",Checked=fpsConfig.Enabled,Left=18,Top=15,Width=550};
+            var info=new Label{Left=18,Top=49,Width=555,Height=42,ForeColor=dim,Text="FPS capture is included with ORBIT. No additional download or installation is needed."};
+            var foreground=new RadioButton{Left=18,Top=95,Width=265,Text="App I’m using (foreground)",Checked=fpsConfig.Foreground};
+            var selected=new RadioButton{Left=290,Top=95,Width=275,Text="Only apps I select",Checked=!fpsConfig.Foreground};
+            var list=new CheckedListBox{Left=18,Top=125,Width=553,Height=135,CheckOnClick=true,IntegralHeight=false,BackColor=BackColor,ForeColor=ink};
+            Func<string[]> checkedApps=()=>NormalizeFpsApps(list.CheckedItems.Cast<FrameApp>().Select(a=>a.Name));
+            Action<string[]> reloadApps=remember=>{
+                list.Items.Clear();
+                var entries=GetFrameApps(true).GroupBy(x=>x.Name,StringComparer.OrdinalIgnoreCase).Select(g=>g.First())
+                    .OrderBy(x=>x.Title,StringComparer.CurrentCultureIgnoreCase).Take(80).ToArray();
+                foreach(var item in entries)list.Items.Add(item,remember.Contains(item.Name,StringComparer.OrdinalIgnoreCase));
+                foreach(string name in remember.Where(n=>!entries.Any(a=>string.Equals(a.Name,n,StringComparison.OrdinalIgnoreCase))))
+                    list.Items.Add(new FrameApp(0,name,"Not running",IntPtr.Zero),true);
+            };
+            reloadApps(fpsConfig.Apps);
+            var reload=new Button{Left=18,Top=268,Width=170,Height=35,Text="Refresh running apps"};
+            var status=new Label{Name="FpsSetupStatus",Left=18,Top=309,Width=555,Height=39,ForeColor=dim};
+            var ok=new Button{Name="FpsSave",Left=380,Top=354,Width=190,Height=37};
+            var cancel=new Button{Left=215,Top=354,Width=150,Height=37,Text="Cancel",DialogResult=DialogResult.Cancel};
+            Action<int> update=count=>{
+                list.Enabled=reload.Enabled=selected.Checked;ok.Text=FpsSaveCaption(enable.Checked);
+                status.Text=FpsSetupGuidance(enable.Checked,true,true,foreground.Checked,count);
+            };
+            reload.Click+=(s,e)=>{reloadApps(checkedApps());update(list.CheckedItems.Count);};
+            selected.CheckedChanged+=(s,e)=>update(list.CheckedItems.Count);
+            enable.CheckedChanged+=(s,e)=>update(list.CheckedItems.Count);
+            list.ItemCheck+=(s,e)=>update(list.CheckedItems.Count+(e.NewValue==CheckState.Checked?1:0)-(e.CurrentValue==CheckState.Checked?1:0));
+            ok.Click+=(s,e)=>{
+                var error=FpsSetupError(enable.Checked,true,true,foreground.Checked,list.CheckedItems.Count);
+                if(error!=""){status.Text=error;return;}
+                try{SaveFpsSettings(new FpsConfig{Enabled=enable.Checked,Foreground=foreground.Checked,Tool=BundledFps,Digest=PresentMonDigest,Apps=checkedApps()});fps.DialogResult=DialogResult.OK;}
+                catch(IOException){status.Text="Could not save FPS settings.";}
+                catch(UnauthorizedAccessException){status.Text="Could not save FPS settings.";}
+            };
+            fps.Controls.AddRange(new Control[]{enable,info,foreground,selected,list,reload,status,ok,cancel});
+            fps.AcceptButton=ok;fps.CancelButton=cancel;update(list.CheckedItems.Count);
+            OrbitChrome.Apply(fps,owner,BackColor,ink,gold);fps.ShowDialog(owner);
+        }
+    }
+    void ConfigureLegacyFps(Form owner){
         string tool=fpsConfig.Tool, digest=fpsConfig.Digest;
         bool providerBusy=false;
         Action<int> refreshStatus=_=>{};

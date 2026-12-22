@@ -1,18 +1,21 @@
-# Orbit Community v0.6.1-beta
+# Orbit Community v0.7.0
 
 ## Discord summary
 
-- Fixed the Spooner Systems tab crash when an installed copy is detected. Yes opens it, No browses, and Cancel leaves Orbit unchanged.
+- Customize every page with global themes, six editable colors and live previews, including a redesigned animated FESTIVE theme.
+- Build your own Dashboard with 27 widget types, smooth rearranging, protected resize limits and reusable saved layouts.
+- Built-in FPS capture and optional advanced hardware readings: no separate sensor or FPS app to download.
 
 ## Download and update
 
-[Download ORBIT-App-win-x64.zip](https://github.com/LeadFarmer14/Orbit-Community/releases/download/v0.6.1-beta/ORBIT-App-win-x64.zip), extract it, and open **ORBIT App → Orbit.exe**. The separate flat `Orbit-Community-win-x64.zip` is for the in-app updater.
+[Download ORBIT-App-win-x64.zip](https://github.com/LeadFarmer14/Orbit-Community/releases/download/v0.7.0/ORBIT-App-win-x64.zip), extract it, and open **ORBIT App → Orbit.exe**. The separate flat Orbit-Community-win-x64.zip is for the in-app updater.
 
-Already on v0.6.0-beta? Select the gold **Update available** wrench near the clock. Orbit checks automatically; **Settings → Check now** is also available. Your existing Deck, preferences, and local Spooner path stay unchanged. Take a backup in Settings before trying a new beta.
+Already on v0.6.1-beta? Use the **Update available** wrench in the header or Settings → Check now. Your existing Deck, local preferences and companion settings stay on your PC. The original gold/navy Dashboard remains the default.
 
-## Tested and still open
+## Hardware and compatibility
 
-- Windows CI tests the real owned confirmation and Deck/Dashboard header navigation with synthetic legacy and current layout files, safe Cancel/No/Yes, running/ambiguous/missing copies, and updater packaging.
-- Physical touch, DPI and actual Spooner/game focus on a real multi-monitor setup remain manual beta checks. CI does not launch a real Spooner process; no changes to Spooner itself. The app is unsigned.
+The advanced hardware source is optional and off by default. It is included in ORBIT and runs only when requested. Available sensors vary by hardware and driver; ORBIT never changes fan speeds or installs sensor drivers. Missing readings appear as N/A.
 
-Orbit Community is licensed under GPL-3.0-only. [Corresponding source](https://github.com/LeadFarmer14/Orbit-Community/tree/v0.6.1-beta) includes the license and build instructions. PresentMon and Spooner Systems are optional and not included.
+The Windows suite covers custom palette preview/cancel, Dashboard grid, resize protections, persistence, synthetic sensor discovery, FPS and Deck behavior, and the updater. Actual sensor availability, physical touch interactions and gameplay performance remain hardware-specific checks. The app is unsigned.
+
+Orbit Community is licensed under GPL-3.0-only. [Corresponding source](https://github.com/LeadFarmer14/Orbit-Community/tree/v0.7.0) includes the build instructions. PresentMon and LibreHardwareMonitor library are included with their upstream licenses; Spooner Systems remains a separate optional download.

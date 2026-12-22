@@ -79,6 +79,7 @@ partial class Orbit {
  }
  void InvalidateSlot(int slot){if(deck&&slot>=0)Invalidate(Cell(slot));}
  void DeckPointerDown(MouseEventArgs e){
+ if(DashboardPointerDown(e))return;
  ClearDeckKeyboardFocus();
  downPoint=e.Location;dragMoved=false;
  int hit=deck?Hit(e.Location):-1;
@@ -133,6 +134,7 @@ partial class Orbit {
     RepaintGrid();
  }
  void DeckPointerMove(MouseEventArgs e){
+    if(DashboardPointerMove(e))return;
     if(!tilePointer||pressed<0||e.Button==MouseButtons.None)return;
     dragMoved|=BeyondDragThreshold(e.Location);
     if(!editing||!dragMoved||e.Button!=MouseButtons.Left||tiles[bank*DeckPageSize+pressed].kind=="")return;
@@ -145,6 +147,7 @@ partial class Orbit {
     dragging=true;RepaintGrid();
  }
  void DeckPointerUp(MouseEventArgs e){
+ if(DashboardPointerUp(e))return;
  bool wasDragging=dragging;
  slideTimer.Stop();dragging=false;
  if(wasDragging)RepaintGrid();
@@ -299,7 +302,7 @@ partial class Orbit {
  void DrawDeckTile(int i,Rectangle r,bool lifted){
  var t=tiles[bank*DeckPageSize+i];int index=Array.IndexOf(actions,t.kind);
  Box(r.X,r.Y,r.Width,r.Height,(pressed==i||lifted)?gold:editing?Color.FromArgb(125,gold):line);
- Box(r.X+1,r.Y+1,r.Width-2,r.Height-2,pressed==i?C("222839"):panel);
+ Box(r.X+1,r.Y+1,r.Width-2,r.Height-2,pressed==i?PressedPanel:panel);
  if(index<0&&t.kind!=""){
    var layout=MeasureTile(r,t,false);
    Center("UNAVAILABLE",layout.Art,Math.Min(14,layout.Art.Height),gold);

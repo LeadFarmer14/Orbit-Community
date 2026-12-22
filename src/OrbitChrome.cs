@@ -30,7 +30,7 @@ static class OrbitChrome {
         form.MaximizeBox=false;form.MinimizeBox=false;
         // Keep the actual window title for Alt-Tab, accessibility and owner discovery.
         form.AccessibleName=form.Text;form.AccessibleRole=AccessibleRole.Dialog;
-        var strip=new Panel{Name=HeaderName,BackColor=bg,ForeColor=fg,TabStop=false};
+        var strip=new Panel{Name=HeaderName,BackColor=bg,ForeColor=fg,TabStop=false,Tag=focus};
         var label=new Label{Text=form.Text.StartsWith("ORBIT",StringComparison.OrdinalIgnoreCase)?form.Text:"ORBIT  /  "+form.Text,AccessibleName=form.Text,AutoEllipsis=true,UseMnemonic=false,
             TextAlign=ContentAlignment.MiddleLeft,Font=new Font("Segoe UI",10,FontStyle.Bold),ForeColor=fg,BackColor=bg};
         var close=new Button{Name=CloseName,Text="×",AccessibleName="Close dialog",
@@ -38,7 +38,7 @@ static class OrbitChrome {
             ForeColor=fg,BackColor=bg,UseVisualStyleBackColor=false,FlatStyle=FlatStyle.Flat};
         close.FlatAppearance.BorderSize=0;close.FlatAppearance.MouseOverBackColor=high?SystemColors.ControlLight:Blend(bg,focus,45);
         close.FlatAppearance.MouseDownBackColor=high?SystemColors.ControlDark:Blend(bg,focus,80);
-        close.GotFocus+=(s,e)=>{close.FlatAppearance.BorderSize=2;close.FlatAppearance.BorderColor=focus;};
+        close.GotFocus+=(s,e)=>{close.FlatAppearance.BorderSize=2;close.FlatAppearance.BorderColor=(Color)strip.Tag;};
         close.LostFocus+=(s,e)=>close.FlatAppearance.BorderSize=0;
         close.Click+=(s,e)=>CloseSafely(form,safe);
         close.AccessibleDescription="Closes the ORBIT dialog without accepting pending changes.";
@@ -56,7 +56,7 @@ static class OrbitChrome {
             ReleaseCapture();SendMessage(form.Handle,0x00A1,new IntPtr(2),new IntPtr(position));
         };
         strip.MouseDown+=drag;label.MouseDown+=drag;
-        strip.Paint+=(s,e)=>{using(var pen=new Pen(focus))e.Graphics.DrawLine(pen,0,strip.Height-1,strip.Width,strip.Height-1);};
+        strip.Paint+=(s,e)=>{using(var pen=new Pen((Color)strip.Tag))e.Graphics.DrawLine(pen,0,strip.Height-1,strip.Width,strip.Height-1);};
         Font labelFont=label.Font,closeFont=close.Font;
         strip.Disposed+=(s,e)=>{labelFont.Dispose();closeFont.Dispose();};
         strip.Controls.AddRange(new Control[]{label,close});
@@ -67,6 +67,20 @@ static class OrbitChrome {
         // Never let dismissal accept a destructive confirmation.
         form.FormClosing+=(s,e)=>{if(form.DialogResult==DialogResult.None||form.DialogResult==DialogResult.Cancel)form.DialogResult=safe;};
         return strip;
+    }
+    internal static void RecolorHeader(Control strip,Color background,Color ink,Color accent){
+        if(SystemInformation.HighContrast)return;
+        strip.BackColor=background;strip.ForeColor=ink;strip.Tag=accent;
+        foreach(Control child in strip.Controls){
+            child.BackColor=background;child.ForeColor=ink;
+            var button=child as Button;
+            if(button!=null){
+                button.FlatAppearance.MouseOverBackColor=Blend(background,accent,45);
+                button.FlatAppearance.MouseDownBackColor=Blend(background,accent,80);
+                button.FlatAppearance.BorderColor=accent;
+            }
+        }
+        strip.Invalidate(true);
     }
     // Fixed-layout dialogs already constructed their controls in client
     // coordinates. Preserve each bound exactly and reserve a strip above.

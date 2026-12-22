@@ -235,7 +235,7 @@ partial class Orbit {
             var list=new ListBox{Left=16,Top=50,Width=528,Height=224,HorizontalScrollbar=true};
             var indices=new List<int>();
             var title=new Label{Left=16,Top=12,Width=528,Height=35,Text="Missing or invalid links. Select a button to repair it."};
-            var edit=new Button{Left=16,Top=288,Width=350,Height=42,Text="Edit selected button",BackColor=gold,ForeColor=panel};
+            var edit=new Button{Left=16,Top=288,Width=350,Height=42,Text="Edit selected button",BackColor=gold,ForeColor=AccentInk};
             var close=new Button{Left=382,Top=288,Width=162,Height=42,Text="Done",BackColor=line,DialogResult=DialogResult.OK};
             Action refresh=()=>{
                 indices.Clear();list.Items.Clear();
@@ -267,7 +267,7 @@ partial class Orbit {
             var restore=new Button{Left=18,Top=116,Width=484,Height=42,Text="Restore from backup…",BackColor=line};
             var relink=new Button{Left=18,Top=166,Width=484,Height=42,Text="Check links / relink…",BackColor=line};
             var reset=new Button{Left=18,Top=216,Width=484,Height=42,Text="Reset Deck to defaults…",BackColor=line};
-            var done=new Button{Left=352,Top=270,Width=150,Height=38,Text="Done",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
+            var done=new Button{Left=352,Top=270,Width=150,Height=38,Text="Done",BackColor=gold,ForeColor=AccentInk,DialogResult=DialogResult.OK};
             save.Click+=(s,e)=>{if(ExportDeckBackup(f,false))OrbitDialog.Show(f,"Deck backup saved.","Deck backup");};
             restore.Click+=(s,e)=>RestoreDeckBackup(f);reset.Click+=(s,e)=>ResetDeckBackup(f);relink.Click+=(s,e)=>ReviewDeckLinks(f);
             f.CancelButton=done;f.Controls.AddRange(new Control[]{title,save,restore,relink,reset,done});

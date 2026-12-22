@@ -2,7 +2,21 @@
 
 Orbit Community is a local Windows dashboard and touchscreen launcher. It runs in a resizable window or full screen on a display you choose.
 
-**Beta testers:** Start with the [public beta test guide](BETA-TEST.md) for the current download, installation, and how to report feedback.
+**Getting started:** Start with the [user and test guide](BETA-TEST.md) for the current download, installation, and how to report feedback.
+
+## Custom Dashboard
+
+Choose **Edit Dashboard** (or F2) to arrange a personal widget layout. Drag a widget to a free space or swap matching tiles; drag its bottom-right grip to resize. Each widget type has sensible minimum/maximum dimensions and proportion limits; resizing snaps to the nearest valid footprint without overlapping adjacent cards. Click a widget to change its type, display style, or exact position, or remove it. Use **Add Widget** for live readings and **Layouts** to save or load named layouts, including Original ORBIT. **Done** saves the draft; **Cancel** or Escape restores the last saved board. ORBIT samples only the visible Dashboard widgets, plus the optional FPS footer. Existing Deck pages are unaffected.
+
+### Optional advanced hardware sensors
+
+ORBIT includes a local [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) library worker; no separate app, local web server, account, or download is required. In Settings → Data sources → Advanced sensors, enable the source and test available readings. Add an advanced widget and choose a discovered sensor. Readings vary by hardware and driver; unavailable readings show N/A.
+
+The private worker starts only for sensor discovery or visible advanced Dashboard widgets and exits when idle. ORBIT never installs a driver, changes hardware controls, or sends sensor data over a network. Existing Windows and NVIDIA sources remain independent. See [provider sources and licenses](providers/README.md).
+
+## Appearance
+
+League Gold remains the default. In Settings, select a theme to preview it on ORBIT immediately, or choose Customize to pick or paste hex colors for the background, panels, accent, primary and secondary text, and dividers. The inline Dashboard/Deck preview updates while settings are open. Use colors stages your custom theme; Apply saves it, while Cancel or closing Settings restores the original appearance. Choose Gold to restore the default. Individual Deck artwork and manually selected button text colors are unchanged.
 
 ## Download and run
 
@@ -12,9 +26,9 @@ Orbit Community is a local Windows dashboard and touchscreen launcher. It runs i
 
 Orbit marks only its own visible fullscreen window with Windows' taskbar service, so the Shell can keep the taskbar below it when appropriate. Windowed mode, minimize, and close remove that mark; Orbit does not change the user's taskbar settings, hide it globally, or make the Dashboard always on top.
 
-The package requires Windows x64 and [.NET Framework 4.8 or later](https://learn.microsoft.com/en-us/dotnet/framework/install/on-windows-11). Core monitoring works as a standard user. The release executable is unsigned.
+Windows 11 x64 already includes the required [.NET Framework 4.8 or later](https://learn.microsoft.com/en-us/dotnet/framework/install/on-windows-11). The portable app includes the FPS and hardware sensor providers; no extra downloads are needed for normal Dashboard or Deck use. Core monitoring works as a standard user. The release executable is unsigned.
 
-The Dashboard and Deck use a gold-on-navy appearance on a fresh profile. The wide header pairs The League’s mark with the ORBIT wordmark and uses a compact layout in smaller windows. Other accents are available in **Settings**, and existing accent choices, page names, and button layouts are preserved. **Settings → Accent → Christmas** is an optional evergreen-and-gold palette with a small string of warm lights and two little hidden details. The lights use the existing visible-window redraw and stay still when Windows animations are off or high contrast is on. The Deck adapts its 24-tile grid to the window, with eight columns on a 2560 × 720 display. The **Spooner Systems** header button opens the optional companion separately. Orbit’s **Return to Orbit** button stays at the bottom of the displayed companion window, including when Spooner opens without taking keyboard focus. Use **Alt+Tab** to switch back normally.
+The Dashboard and Deck use a gold-on-navy appearance on a fresh profile. The wide header pairs The League’s mark with the ORBIT wordmark and uses a compact layout in smaller windows. Other accents are available in **Settings**, and existing accent choices, page names, and button layouts are preserved. **Settings → Appearance → FESTIVE** is an optional red-and-evergreen theme with a Santa hat and oversized multicolored string lights that twinkle and change hue. The animation redraws only the visible header strand and remains still when Windows animations are off or high contrast is on. The Deck adapts its 24-tile grid to the window, with eight columns on a 2560 × 720 display. The **Spooner Systems** header button opens the optional companion separately. Orbit’s **Return to Orbit** button stays at the bottom of the displayed companion window, including when Spooner opens without taking keyboard focus. Use **Alt+Tab** to switch back normally.
 
 ## Updates
 
@@ -30,14 +44,14 @@ Orbit checks this repository's official GitHub releases at startup when visible 
 | Network traffic | Windows network interface byte totals | Automatic selection or a specific adapter |
 | Router latency | ICMP to the chosen adapter’s IPv4 gateway | Off by default |
 | Storage | Windows fixed volumes and Storage Management health status | Choose up to two fixed drives |
-| FPS | Optional [PresentMon CLI](https://github.com/GameTechDev/PresentMon/releases) | Enable FPS setup and choose foreground or selected apps |
+| FPS | Included optional PresentMon CLI | Enable FPS setup and choose foreground or selected apps |
 
 Select **Settings → Data sources** to change the GPU source, drives, and adapter. The Windows GPU figure is the busiest individual 3D engine across adapters. The NVIDIA source reads the first NVIDIA device. GPU temperature and power depend on NVIDIA driver support. Unavailable widget and sensor readings show a dash.
 
 The Dashboard can show the CPU model and core/thread counts reported by Windows WMI. With NVIDIA selected, it can show the model and sensors of the same device that supplies GPU utilization. The Windows 3D reading stays generically labeled because the sampled engine can move between adapters. A drive model appears only when Windows can map the selected volume to one direct, basic disk; RAID, Storage Spaces, virtual disks, ambiguous mappings, and missing metadata keep the drive-letter label. These details are cached locally in memory, not sent anywhere.
 
 ### FPS setup
-1. Open **Settings → FPS setup**. Choose **Download official CLI** to fetch and verify Intel PresentMon 2.6.1 x64, or use **Find** / **Browse** to approve a copy you already have. The GitHub button is a manual download fallback. Orbit does not install a service or run the provider just because you download it.
+1. Open **Settings → FPS setup**. FPS capture is included with ORBIT; no extra download is required.
 2. Open your game, then choose **Only apps I select** and check it (use **Refresh running apps** if needed). Or choose **App I’m using (foreground)** to follow the active eligible window.
 3. Check **Enable FPS tracking**, then click **Enable and save FPS**. Selecting an app by itself does not start capture. If you prefer to remember the selection without tracking, choose **Save with FPS off**. The Dashboard shows the reading; to show it on the Deck, add a **Live FPS** tile. Choices persist on this PC. Orbit remembers only executable names, not window titles or game paths.
 
@@ -47,7 +61,7 @@ Orbit pauses metric collection when minimized. A button-only Deck does not poll 
 
 ## Deck
 
-Version 0.6.0-beta introduced the guided Deck editor, page management, reusable presets, and visually matched dialogs. Version 0.6.1-beta fixes the Spooner Systems tab confirmation crash. See the [beta guide](BETA-TEST.md) for testing and migration notes.
+Version 0.6.0-beta introduced the guided Deck editor, page management, reusable presets, and visually matched dialogs. Version 0.6.1-beta fixes the Spooner Systems tab confirmation crash. Version 0.7.0 adds global appearance customization and a customizable Dashboard with optional advanced hardware sensors. See the [user guide](BETA-TEST.md) for testing and migration notes.
 
 A fresh Deck starts with one **Home** page of 24 buttons. Tap the **+** beside the page tabs to add a page (up to 24); unused tiles stay blank in normal view. Use **Edit**, then tap an empty tile to add a button. Drag a tile onto another slot while in **Edit** to insert it and slide nearby buttons aside. Drop on an empty slot to move only that button. Press Escape or release outside the grid to cancel. Edit mode also lets you rename the active page. Existing populated or renamed pages are carried over; the old layout is kept on disk. Buttons can control media, launch apps, open files and folders, open websites, send keyboard shortcuts, run local scripts, and display live stats. Choose scripts you trust. Windows applies your current permissions and execution policy. For other companion apps, add an **Open file or app** button pointing to the installed executable.
 
@@ -61,7 +75,7 @@ Orbit only launches the copy you configure. It does not download, install, bundl
 
 ## Build
 
-Run `build.cmd` from the repository root. It creates `dist/Orbit.exe` using the x64 Windows .NET Framework compiler and framework assemblies. For example, `dist\Orbit.exe --display 2 --fullscreen` opens on the second enumerated display.
+Run `build.cmd` from the repository root with Python 3 available. The build verifies pinned upstream assets, compiles the sensor helper and embeds both provider packs. It creates `dist/Orbit.exe` using the x64 Windows .NET Framework compiler and framework assemblies. For example, `dist\Orbit.exe --display 2 --fullscreen` opens on the second enumerated display.
 
 ## Local configuration
 
