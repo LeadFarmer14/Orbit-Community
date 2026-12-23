@@ -3,7 +3,7 @@
 ## Discord summary
 
 - Added dedicated secondary-display Deck touch handling to help preserve the primary application's focus and cursor position.
-- Added automatic guarded cursor restoration and a **Keep main cursor on touch** setting, without affecting normal mouse or Deck editing interactions.
+- Added guarded cursor restoration and **Keep main cursor on touch** in Settings; normal mouse and Deck editing are unchanged.
 
 ## Download and update
 
