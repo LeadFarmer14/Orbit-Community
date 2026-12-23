@@ -118,6 +118,7 @@ partial class Orbit : Form {
   RefreshDashboardToolbar();
   RefreshAdvancedDemand();
   if(!runtimeStarted)return;
+  RefreshTouchProtection();
   SyncOrbitHotkeys();
   bool shown=RenderingVisible;
   RefreshGraphTimer();
@@ -316,6 +317,7 @@ partial class Orbit : Form {
   if(resourcesDisposed)return;
   resourcesDisposed=true;closing=true;advancedDemand=false;ReleaseBundledSensors();
   fullscreenMark.Clear();
+  DisposeDeckTouch();
   clock.Dispose();
   festiveTimer.Dispose();
   if(runtimeStarted){try{sampleWake.Set();}catch(ObjectDisposedException){}}

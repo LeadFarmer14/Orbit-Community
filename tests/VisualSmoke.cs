@@ -15,6 +15,7 @@ partial class Orbit {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         CheckDisplayRetention();
+        CheckDeckTouchProtection();
         CheckFullscreenShell();
         CheckGraphMotion();
         if(args.Length>0&&args[0]=="--deck-only"){

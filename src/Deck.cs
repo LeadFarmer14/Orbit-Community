@@ -69,6 +69,7 @@ partial class Orbit {
  MouseDown+=(s,e)=>DeckPointerDown(e);
  MouseMove+=(s,e)=>DeckPointerMove(e);
  MouseUp+=(s,e)=>DeckPointerUp(e);
+ InitDeckTouch();
  }
  bool tilePointer,dragMoved;
  int dragOver=-1;
@@ -180,8 +181,10 @@ partial class Orbit {
  }
  protected override void WndProc(ref Message m){
  if(m.Msg==0x0312&&HandleOrbitHotkey(m.WParam.ToInt32()))return;
+ bool finishLegacyTouch;
+ if(HandleDeckTouchMessage(ref m,out finishLegacyTouch))return;
  if(m.Msg==0x21&&deck&&!editing){m.Result=(IntPtr)3;return;}
- base.WndProc(ref m);
+ try{base.WndProc(ref m);}finally{if(finishLegacyTouch)EndTouchCursor(lastDeckTouchPoint);}
  ObserveFullscreenShellMessage(m.Msg);}
  bool CanEditTile(MouseButtons button){return editing||button==MouseButtons.Right;}
  void PersistDeckLayout(){

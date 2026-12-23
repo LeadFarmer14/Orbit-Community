@@ -64,6 +64,7 @@ partial class Orbit {
                     if(lines.Length>=8){savedDisplay=lines[6];full=lines[7]=="True";}
                     if(lines.Length>=9)checkOrbitUpdates=lines[8]!="False";
                     LoadAppearance(lines);
+                    if(lines.Length>=11)protectDeckTouch=lines[10]!="False";
                 }
             }
         } catch(Exception ex){OrbitDialog.Show(ex.Message,"Preferences unavailable");}
@@ -103,7 +104,7 @@ partial class Orbit {
         };
         Activated+=(s,e)=>QueueDisplayCheck(true);
         Deactivate+=(s,e)=>QueueDisplayCheck(true);
-        LocationChanged+=(s,e)=>QueueDisplayCheck();
+        LocationChanged+=(s,e)=>{QueueDisplayCheck();if(runtimeStarted)RefreshTouchProtection();};
         Resize+=(s,e)=>QueueDisplayCheck();
         graphTimer.Tick+=(s,e)=>AdvanceGraph();
         festiveTimer.Tick+=(s,e)=>AdvanceFestiveLights();
@@ -237,7 +238,8 @@ partial class Orbit {
             controls.Add(preview);
             var ping=new CheckBox{Text="Ping the local router",Checked=routerPing,Left=20,Top=120,Width=255};
             var slow=new CheckBox{Text="Sample every 2 seconds",Checked=interval==2000,Left=280,Top=120,Width=255};
-            var fill=new CheckBox{Text="Full screen (F11)",Left=20,Top=158,Width=480,Checked=full};
+            var fill=new CheckBox{Text="Full screen (F11)",Left=20,Top=158,Width=255,Checked=full};
+            var touchProtection=new CheckBox{Name="OrbitProtectDeckTouch",Text="Keep main cursor on touch",AccessibleDescription="Protect the main-display cursor and foreground app when using the Deck on a separate touchscreen.",Left=280,Top=158,Width=255,Checked=protectDeckTouch};
             var updates=new CheckBox{Text="Check GitHub for Orbit updates",Left=20,Top=191,Width=350,Checked=checkOrbitUpdates};
             var checkNow=new Button{Text="Check now",BackColor=line,Left=390,Top=183,Width=135,Height=32};
             var checkStatus=new Label{Text="Installed build: "+OrbitVersionLabel(installedOrbitBuild),
@@ -250,7 +252,7 @@ partial class Orbit {
                     checkStatus.Text=result;checkNow.Enabled=true;
                 });
             };
-            controls.AddRange(new Control[]{ping,slow,fill,updates,checkNow,checkStatus});
+            controls.AddRange(new Control[]{ping,slow,fill,touchProtection,updates,checkNow,checkStatus});
             var fps=new Button{Text="FPS setup…",BackColor=line,Left=20,Top=238,Width=505,Height=44};
             fps.Click+=(s,e)=>ConfigureFps(dialog);
             controls.Add(fps);
@@ -289,10 +291,10 @@ partial class Orbit {
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
             try{
                 Directory.CreateDirectory(Path.GetDirectoryName(settingsFile));
-                File.WriteAllLines(settingsFile,legacyProfiles.Concat(new[]{(theme<accents.Length?theme:4).ToString(),ping.Checked.ToString(),(slow.Checked?2000:1000).ToString(),screens[display.SelectedIndex].DeviceName,fill.Checked.ToString(),updates.Checked.ToString(),AppearancePreference()}));
+                File.WriteAllLines(settingsFile,legacyProfiles.Concat(new[]{(theme<accents.Length?theme:4).ToString(),ping.Checked.ToString(),(slow.Checked?2000:1000).ToString(),screens[display.SelectedIndex].DeviceName,fill.Checked.ToString(),updates.Checked.ToString(),AppearancePreference(),touchProtection.Checked.ToString()}));
             }catch(Exception ex){OrbitDialog.Show(ex.Message,"Preferences could not be saved");return;}
             applied=true;
-            routerPing=ping.Checked;interval=slow.Checked?2000:1000;
+            routerPing=ping.Checked;interval=slow.Checked?2000:1000;protectDeckTouch=touchProtection.Checked;
             if(checkOrbitUpdates!=updates.Checked){
                 checkOrbitUpdates=updates.Checked;orbitUpdate=null;priorOrbitLookup=null;orbitPoll.ResetPreference();
                 orbitCheckGeneration++;
