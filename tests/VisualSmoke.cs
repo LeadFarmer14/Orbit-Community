@@ -72,7 +72,7 @@ partial class Orbit {
             form.CreateControl();
             SaveVisual(form,output,"dashboard.png");
             SaveSpoonerPlacementPreview(form,output,new Size(2560,720),"spooner-return-placement.png");
-            SaveSpoonerPlacementPreview(form,output,new Size(800,480),"spooner-return-placement-compact.png");
+            SaveSpoonerPlacementPreview(form,output,new Size(1920,540),"spooner-return-placement-compact.png");
             form.fpsText="51 FPS";
             SaveVisual(form,output,"dashboard-fps-live.png");
             form.fpsText="N/A";
@@ -475,7 +475,7 @@ partial class Orbit {
         Require(selected.Contains(PinnedBounds(main,selected,selected,false)),"Windowed recovery escaped the selected monitor.");
         var screen=SystemInformation.VirtualScreen;
         var off=new Rectangle(screen.Left-1800,screen.Top-900,800,480);
-        var button=SpoonerReturnBounds(off,new Size(184,34));
+        var button=new Rectangle(off.Left+340,off.Top+10,184,34);
         using(var companion=new PassiveTestWindow(off))
         using(var other=new PassiveTestWindow(new Rectangle(off.Left-850,off.Y,800,480))){
             companion.Show();other.Show();
@@ -744,31 +744,32 @@ partial class Orbit {
                 "Compact footer controls overlap.");
             Require(form.HeaderButton(3).Right<form.SettingsButton().Left&&
                 form.SettingsButton().Right<form.HeaderClockBounds().Left,"Deck Edit must precede the gear and clock.");
-            var area=new Rectangle(-1920,-160,1000,300);
-            var control=SpoonerReturnBounds(area,new Size(245,52));
-            Require(control.Left==area.Left+428,"Scaled indicator anchor failed.");
-            var standard=SpoonerReturnBounds(area,new Size(184,34));
-            Require(standard.Left==area.Left+417,"Balanced indicator anchor failed at nominal scale.");
             var wide=new Rectangle(120,1000,2560,720);
-            var wideReturn=SpoonerReturnBounds(wide,new Size(184,34));
-            Require(wideReturn.Left==wide.Left+1018&&wideReturn.Bottom==wide.Bottom&&wide.Contains(wideReturn),
-                "Wide companion return did not clear the nominal indicator anchor.");
-            // Independent synthetic marker positions for the reference spacing.
-            int sampleIndicatorEnd=wide.Left+991,sampleStatusStart=wide.Left+1229;
-            Require(wideReturn.Left-sampleIndicatorEnd==27&&sampleStatusStart-wideReturn.Right==27,
-                "Return did not balance the spacing between the synthetic indicator and status group.");
-            var compact=new Rectangle(-800,0,800,480);
-            var compactReturn=SpoonerReturnBounds(compact,new Size(184,34));
-            Require(compactReturn.Left==compact.Left+340&&compactReturn.Bottom==compact.Bottom&&compact.Contains(compactReturn),
-                "Compact companion return did not retain relative indicator anchor.");
-            var highDpi=SpoonerReturnBounds(wide,new Size(368,68));
-            Require(highDpi.Left==wide.Left+1050&&highDpi.Size==new Size(368,68)&&wide.Contains(highDpi),
-                "High-DPI return strip lost its touch size or anchor gap.");
-            var narrow=new Rectangle(-300,0,190,60);
-            var fallback=SpoonerReturnBounds(narrow,new Size(184,34));
-            Require(narrow.Contains(fallback)&&fallback.Right==narrow.Right&&fallback.Bottom==narrow.Bottom,
-                "Narrow companion return control was not clamped to the nearest complete position.");
-            Require(area.Contains(control)&&control.Bottom==area.Bottom,"Spooner return control did not sit flush inside the chosen display.");
+            var preferred=new Size(220,42);
+            var wideReturn=SpoonerReturnBounds(wide,preferred);
+            Require(wideReturn.Size==preferred&&wide.Contains(wideReturn)&&wideReturn.Top>=wide.Top&&wideReturn.Bottom<=wide.Top+56,
+                "Wide companion return did not fit the header.");
+            // Independent measured reference markers: EDIT PANELS ends about
+            // x1586, potential update bar starts x1854. Both must remain free.
+            Require(wideReturn.Left>=wide.Left+1596&&wideReturn.Right<=wide.Left+1844,
+                "Return overlapped the header controls or optional updater.");
+            Require(!CompactSpoonerReturn(wideReturn,preferred),"Wide return unexpectedly compact.");
+            var compact=new Rectangle(-1920,-540,1920,540);
+            var compactReturn=SpoonerReturnBounds(compact,preferred);
+            Require(compact.Contains(compactReturn)&&!compactReturn.IsEmpty&&CompactSpoonerReturn(compactReturn,preferred)&&compactReturn.Width>=66,
+                "Compact return did not retain a usable target inside the header.");
+            var highDpi=new Rectangle(-3840,0,3840,1080);
+            var highDpiSize=new Size(330,63);
+            var highDpiReturn=SpoonerReturnBounds(highDpi,highDpiSize);
+            Require(highDpiReturn.Size==highDpiSize&&highDpi.Contains(highDpiReturn),
+                "150% DPI return lost its target size.");
+            Require(SpoonerReturnBounds(new Rectangle(0,0,800,480),preferred).IsEmpty&&
+                SpoonerReturnBounds(new Rectangle(0,0,190,60),preferred).IsEmpty&&
+                SpoonerReturnBounds(new Rectangle(0,0,2560,720),new Size(440,84)).IsEmpty,
+                "Unverified/reflowed or insufficient touch space should restore Alt+Tab.");
+            Require(SpoonerReturnFits(wide,wideReturn)&&!SpoonerReturnFits(new Rectangle(wide.Left,wide.Top,1600,wide.Height),wideReturn),
+                "Clipped companion window must not shift the return into existing controls.");
+
         }
     }
 
@@ -1878,19 +1879,21 @@ partial class Orbit {
     }
 
     static void SaveSpoonerPlacementPreview(Orbit owner,string output,Size companionSize,string name){
-        // A synthetic companion footer uses only generic markers. The native
-        // Return/Dismiss controls are actual Orbit UI; no third-party assets,
-        // windows, data, or other process capture are involved.
+        // Generic header geometry only; actual Orbit controls, no third-party
+        // assets, screen capture, or vendor code.
         using(var overlay=new SpoonerReturnWindow(owner,System.Diagnostics.Process.GetCurrentProcess(),false,IntPtr.Zero,true)){
             var companion=new Rectangle(Point.Empty,companionSize);
-            var position=SpoonerReturnBounds(companion,overlay.ClientSize);
+            var desired=new Size(220,42);
+            var position=SpoonerReturnBounds(companion,desired);
+            Require(!position.IsEmpty,"Synthetic reference header slot unavailable.");
+            overlay.UpdateReturnAppearance(1f,position);
             overlay.ClientSize=position.Size;
             var screen=SystemInformation.VirtualScreen;
             overlay.Location=new Point(screen.Left-1800,screen.Top-900);
             overlay.Show();overlay.PerformLayout();
             using(var controls=new Bitmap(position.Width,position.Height))
-            using(var footer=new Bitmap(companion.Width,128))
-            using(var g=Graphics.FromImage(footer))
+            using(var header=new Bitmap(companion.Width,128))
+            using(var g=Graphics.FromImage(header))
             using(var captionFont=new Font("Segoe UI",13f,FontStyle.Bold,GraphicsUnit.Pixel))
             using(var labelFont=new Font("Segoe UI",12f,FontStyle.Regular,GraphicsUnit.Pixel))
             using(var border=new Pen(Color.FromArgb(90,104,116))){
@@ -1900,35 +1903,21 @@ partial class Orbit {
                     palette.Add(controls.GetPixel(x,y).ToArgb());
                 Require(palette.Count>=3,"Actual return control preview was blank.");
                 g.Clear(Color.FromArgb(15,19,27));
-                TextRenderer.DrawText(g,"SYNTHETIC COMPANION FOOTER  /  ORBIT RETURN PLACEMENT",captionFont,
-                    new Rectangle(18,8,companion.Width-36,23),Color.Gainsboro,
+                TextRenderer.DrawText(g,"SYNTHETIC COMPANION HEADER  /  ORBIT RETURN PLACEMENT",captionFont,
+                    new Rectangle(18,64,companion.Width-36,23),Color.Gainsboro,
                     TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
                 TextRenderer.DrawText(g,"Reference markers only — not a Spooner screenshot",labelFont,
-                    new Rectangle(18,34,companion.Width-36,20),Color.Silver,
+                    new Rectangle(18,90,companion.Width-36,20),Color.Silver,
                     TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
-                // Generic reference geometry includes both neighboring groups.
-                // Markers are synthetic, not observed companion data or controls.
-                double exampleScale=controls.Width/184.0;
-                int markerEnd=(int)Math.Round(companion.Width*SpoonerIndicatorEnd)+(int)Math.Round(5*exampleScale);
-                int statusStart=markerEnd+controls.Width+(int)Math.Round(54*exampleScale);
-                int rowY=footer.Height-position.Height;
-                int indicatorWidth=Math.Min(64,Math.Max(36,markerEnd/4));
-                for(int i=0;i<3;i++){
-                    var block=new Rectangle(markerEnd-(3-i)*indicatorWidth,rowY,indicatorWidth-1,position.Height-1);
-                    g.DrawRectangle(border,block);
-                    TextRenderer.DrawText(g,i==2?"MISL":"• •",labelFont,block,Color.Silver,
-                        TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine);
-                }
-                // The generic status marker helps visualize the balanced gap.
-                if(statusStart<companion.Width){
-                    var status=new Rectangle(statusStart,rowY,Math.Min(132,companion.Width-statusStart)-1,position.Height-1);
-                    g.DrawRectangle(border,status);
-                    TextRenderer.DrawText(g,"STATUS / MODE",labelFont,status,Color.Silver,
-                        TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
-                }
-                // Footer crop preserves the actual full-width x-coordinate.
-                g.DrawImageUnscaled(controls,position.Left,rowY);
-                footer.Save(Path.Combine(output,name),ImageFormat.Png);
+                int markerEnd=(int)Math.Round(companion.Width*0.620);
+                int updaterStart=(int)Math.Floor(companion.Width*0.724);
+                var left=new Rectangle(Math.Max(0,markerEnd-140),position.Top,139,position.Height-1);
+                var right=new Rectangle(updaterStart,position.Top,130,position.Height-1);
+                g.DrawRectangle(border,left);g.DrawRectangle(border,right);
+                TextRenderer.DrawText(g,"EDIT PANELS",labelFont,left,Color.Silver,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g,"UPDATE RESERVED",labelFont,right,Color.Silver,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+                g.DrawImageUnscaled(controls,position.Left,position.Top);
+                header.Save(Path.Combine(output,name),ImageFormat.Png);
             }
         }
     }

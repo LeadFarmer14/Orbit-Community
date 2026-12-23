@@ -29,19 +29,34 @@ partial class Orbit {
             SpoonerAction,MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
 
-    // A relative anchor leaves room for the companion's current indicator
-    // strip (ending near 38.5% of its width), without reading its controls or
-    // changing that app. Other layouts may vary; clamp to a fully usable strip.
-    const double SpoonerIndicatorEnd=0.385;
+    // Conservative reference slot measured on the wide Spooner header:
+    // edit controls end at 62%, the optional update bar starts at 72.4%.
+    // Always reserve that update area, even when it is not visible.
+    // Unknown aspect ratios may reflow the header: do not cover those controls.
+    const double SpoonerHeaderLeft=0.620, SpoonerHeaderRight=0.724;
     static Rectangle SpoonerReturnBounds(Rectangle area,Size desired) {
-        int width=Math.Min(Math.Max(1,desired.Width),Math.Max(1,area.Width));
-        int height=Math.Min(Math.Max(1,desired.Height),Math.Max(1,area.Height));
-        // Balance breathing room between the indicator and adjacent status group
-        // on the reference layout: 32 DIPs from the nominal indicator anchor.
-        int gap=Math.Max(16,Math.Min(64,(int)Math.Round(32.0*desired.Width/184)));
-        int offset=(int)Math.Round(Math.Max(0,area.Width)*SpoonerIndicatorEnd)+gap;
-        int left=area.Left+Math.Max(0,Math.Min(area.Width-width,offset));
-        return new Rectangle(left,area.Bottom-height,width,height);
+        if(area.Width<=0||area.Height<=0||desired.Width<=0||desired.Height<=0)return Rectangle.Empty;
+        double aspect=(double)area.Width/area.Height;
+        if(aspect<3.2||aspect>3.9)return Rectangle.Empty;
+        double scale=desired.Width/220.0;
+        int margin=Math.Max(2,(int)Math.Ceiling(10*scale));
+        int left=area.Left+(int)Math.Ceiling(area.Width*SpoonerHeaderLeft)+margin;
+        int right=area.Left+(int)Math.Floor(area.Width*SpoonerHeaderRight)-margin;
+        int width=Math.Min(desired.Width,right-left);
+        // A compact label still needs a usable touch target. If even that
+        // cannot fit, restore normal task switching instead of covering Spooner.
+        if(width<(int)Math.Ceiling(66*scale))return Rectangle.Empty;
+        int rowHeight=(int)Math.Floor(area.Height*0.078);
+        int height=Math.Min(desired.Height,rowHeight-2*Math.Max(1,(int)Math.Round(3*scale)));
+        if(height<(int)Math.Ceiling(28*scale))return Rectangle.Empty;
+        return new Rectangle(left+(right-left-width)/2,area.Top+(rowHeight-height)/2,width,height);
+    }
+
+    internal static bool CompactSpoonerReturn(Rectangle placement,Size preferred){
+        return placement.Width<preferred.Width||placement.Height<preferred.Height;
+    }
+    internal static bool SpoonerReturnFits(Rectangle screen,Rectangle placement){
+        return !placement.IsEmpty&&screen.Contains(placement);
     }
 
     internal static bool OwnsTaskSwitchPresentation(bool ownerVisible,bool companionVisible,bool sameDisplay){
@@ -104,8 +119,11 @@ partial class Orbit {
         readonly Orbit orbit;
         readonly int companionPid;
         readonly bool reportLaunchFailure,passiveStart;
-        readonly Size preferred;
-        readonly Font buttonFont;
+        Size preferred;
+        Font buttonFont;
+        readonly Button back,dismiss;
+        float uiScale;
+        bool compact;
         readonly WinEventProc callback;
         readonly Stopwatch sessionAge=Stopwatch.StartNew();
         readonly TaskSwitchPresentation taskSwitch;
@@ -116,7 +134,7 @@ partial class Orbit {
         Process companion;
         IntPtr foregroundHook,locationHook,moveEndHook,visibilityHook,trackedWindow;
         bool permitPassive=true;
-        bool hadWindow,closingControl;
+        bool hadWindow,closingControl,fallbackNoted;
 
         public SpoonerReturnWindow(Orbit owner,Process started,bool reportLaunchFailure,IntPtr existingWindow,bool passive) {
             orbit=owner;
@@ -153,22 +171,25 @@ partial class Orbit {
             BackColor=owner.gold;
             float scale;
             using(var dc=owner.CreateGraphics())scale=dc.DpiX/96f;
+            uiScale=scale;
             Padding=new Padding(Math.Max(1,(int)Math.Round(scale)));
-            preferred=new Size((int)Math.Round(184*scale),(int)Math.Round(34*scale));
+            preferred=PreferredReturnSize(scale);
             ClientSize=preferred;
-            buttonFont=new Font("Segoe UI",9f,FontStyle.Bold);
-            var back=new Button {
-                Name="SpoonerReturnButton",Text="‹  Return to ORBIT",
+            buttonFont=ReturnFont(scale,false);
+            back=new Button {
+                Name="SpoonerReturnButton",Text="‹  RETURN TO ORBIT",
                 AccessibleName="Return to Orbit",
                 AccessibleDescription="Switches to Orbit without closing Spooner Systems.",
-                Dock=DockStyle.Fill,Font=buttonFont,BackColor=owner.panel,ForeColor=owner.gold,
+                Dock=DockStyle.Fill,Font=buttonFont,BackColor=Color.FromArgb(213,177,79),ForeColor=Color.FromArgb(13,18,25),
                 UseVisualStyleBackColor=false,FlatStyle=FlatStyle.Flat,TabIndex=0
             };
             back.FlatAppearance.BorderSize=0;
+            back.FlatAppearance.MouseOverBackColor=Color.FromArgb(239,204,111);
+            back.FlatAppearance.MouseDownBackColor=Color.FromArgb(186,149,56);
             back.Click+=(s,e)=>ReturnToOrbit(true);
-            var dismiss=new Button {
+            dismiss=new Button {
                 Name="SpoonerDismissButton",Text="×",AccessibleName="Dismiss the return button",
-                Dock=DockStyle.Right,Width=Math.Max(1,(int)Math.Round(32*scale)),
+                Dock=DockStyle.Right,Width=Math.Max(1,(int)Math.Round(30*scale)),
                 Font=buttonFont,BackColor=owner.panel,ForeColor=owner.ink,UseVisualStyleBackColor=false,
                 FlatStyle=FlatStyle.Flat,TabIndex=1
             };
@@ -178,6 +199,34 @@ partial class Orbit {
             Controls.Add(dismiss);
             AcceptButton=back;
             CancelButton=dismiss;
+        }
+
+        static Size PreferredReturnSize(float scale){
+            return new Size((int)Math.Round(220*scale),(int)Math.Round(42*scale));
+        }
+        static Font ReturnFont(float scale,bool small){
+            return new Font("Segoe UI",(small?13f:16f)*scale,FontStyle.Bold,GraphicsUnit.Pixel);
+        }
+        float CompanionScale(IntPtr window){
+            try {
+                uint dpi=GetDpiForWindow(window);
+                if(dpi>=96&&dpi<=384)return dpi/96f;
+            }catch(EntryPointNotFoundException){}
+            return uiScale;
+        }
+        internal void UpdateReturnAppearance(float scale,Rectangle placement){
+            var desired=PreferredReturnSize(scale);
+            bool small=CompactSpoonerReturn(placement,desired);
+            if(uiScale==scale&&compact==small)return;
+            var prior=buttonFont;
+            uiScale=scale;compact=small;preferred=desired;
+            buttonFont=ReturnFont(scale,small);
+            back.Font=dismiss.Font=buttonFont;
+            back.Text=small?"‹ ORBIT":"‹  RETURN TO ORBIT";
+            dismiss.Width=Math.Max(1,(int)Math.Round(30*scale));
+            dismiss.Visible=!small;
+            Padding=new Padding(Math.Max(1,(int)Math.Round(scale)));
+            prior.Dispose();
         }
 
         public bool IsPresented {get{return presented;}}
@@ -194,7 +243,7 @@ partial class Orbit {
             taskSwitch.SetPresented(false);
             // Explicit Return (or explicit Orbit activation) ends this view,
             // but keeps the companion process running.
-            if(OwnsWindow(trackedWindow,companionPid))ShowWindowAsync(trackedWindow,0);
+            if(OwnsWindow(trackedWindow,companionPid))ShowWindowAsync(trackedWindow,7); // SW_SHOWMINNOACTIVE
             if(!orbit.Visible)orbit.Show();
             if(orbit.WindowState==FormWindowState.Minimized)orbit.WindowState=FormWindowState.Normal;
             orbit.RestoreSelectedDisplay();
@@ -277,7 +326,11 @@ partial class Orbit {
             bool sameDisplay=ownerVisible&&companionVisible&&screen.Bounds==Screen.FromHandle(orbit.Handle).Bounds;
             // A different foreground app or transient cover (such as Alt+Tab's
             // picker) does not end the companion session or restore Orbit to Alt+Tab.
-            if(taskSwitch.SetPresented(OwnsTaskSwitchPresentation(ownerVisible,companionVisible,sameDisplay)))
+            var scale=CompanionScale(candidate);
+            Rectangle client;
+            var next=companionVisible&&ClientFrame(candidate,out client)?SpoonerReturnBounds(client,PreferredReturnSize(scale)):Rectangle.Empty;
+            bool placementAvailable=companionVisible&&SpoonerReturnFits(screen.Bounds,next);
+            if(taskSwitch.SetPresented(OwnsTaskSwitchPresentation(ownerVisible,companionVisible&&placementAvailable,sameDisplay)))
                 orbit.SyncFullscreenTaskbar(true);
             if(!companionVisible){
                 bool hadPresentation=presented;
@@ -286,7 +339,17 @@ partial class Orbit {
                 if(hadPresentation)orbit.RefreshWork();
                 return;
             }
-            var next=SpoonerReturnBounds(bounds,preferred);
+            if(!placementAvailable){
+                // No verified header slot at this size. Keep ORBIT available in
+                // Alt+Tab; an explicit switch back still ends presentation.
+                if(Visible)Hide();
+                if(ownerVisible&&pid==(uint)companionPid){
+                    if(!presented){presented=true;orbit.RefreshWork();}
+                    if(!fallbackNoted){fallbackNoted=true;orbit.Notify("No clear Spooner header space. Use Alt+Tab to return to Orbit.");}
+                }
+                return;
+            }
+            UpdateReturnAppearance(scale,next);
             // Keyboard focus can belong to a game on an entirely different monitor.
             if(!ownerVisible||
                 (pid!=(uint)companionPid&&!ReturnAreaVisible(candidate,next,Handle))){
@@ -360,6 +423,14 @@ partial class Orbit {
             return hwnd!=IntPtr.Zero&&(DwmGetWindowAttribute(hwnd,9,out rect,Marshal.SizeOf(typeof(NativeRect)))==0||
                 GetWindowRect(hwnd,out rect));
         }
+        static bool ClientFrame(IntPtr hwnd,out Rectangle bounds){
+            bounds=Rectangle.Empty;
+            NativeRect rect;
+            var origin=new Point();
+            if(hwnd==IntPtr.Zero||!GetClientRect(hwnd,out rect)||!ClientToScreen(hwnd,ref origin))return false;
+            bounds=new Rectangle(origin,rect.ToRectangle().Size);
+            return bounds.Width>0&&bounds.Height>0;
+        }
         static bool IsNonActivating(IntPtr hwnd){return (GetWindowLong(hwnd,-20)&ExNoActivate)!=0;}
         public void RecheckVisibility(){
             if(closingControl||IsDisposed)return;
@@ -432,6 +503,9 @@ partial class Orbit {
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint processId);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out NativeRect rect);
+        [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd,out NativeRect rect);
+        [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hwnd,ref Point point);
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
