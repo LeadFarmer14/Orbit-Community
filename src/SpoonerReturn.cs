@@ -1,5 +1,9 @@
 using System;
 using System.ComponentModel;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
 using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -29,26 +33,25 @@ partial class Orbit {
             SpoonerAction,MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
 
-    // Conservative reference slot measured on the wide Spooner header:
-    // edit controls end at 62%, the optional update bar starts at 72.4%.
-    // Always reserve that update area, even when it is not visible.
+    // Starting position on the newer wide companion header. This is only
+    // a default; Spooner layouts can change. Users can move and resize it.
     // Unknown aspect ratios may reflow the header: do not cover those controls.
-    const double SpoonerHeaderLeft=0.620, SpoonerHeaderRight=0.724;
+    const double SpoonerHeaderLeft=0.718, SpoonerHeaderRight=0.823;
     static Rectangle SpoonerReturnBounds(Rectangle area,Size desired) {
         if(area.Width<=0||area.Height<=0||desired.Width<=0||desired.Height<=0)return Rectangle.Empty;
         double aspect=(double)area.Width/area.Height;
         if(aspect<3.2||aspect>3.9)return Rectangle.Empty;
-        double scale=desired.Width/220.0;
+        double scale=desired.Width/240.0;
         int margin=Math.Max(2,(int)Math.Ceiling(10*scale));
         int left=area.Left+(int)Math.Ceiling(area.Width*SpoonerHeaderLeft)+margin;
         int right=area.Left+(int)Math.Floor(area.Width*SpoonerHeaderRight)-margin;
         int width=Math.Min(desired.Width,right-left);
         // A compact label still needs a usable touch target. If even that
         // cannot fit, restore normal task switching instead of covering Spooner.
-        if(width<(int)Math.Ceiling(66*scale))return Rectangle.Empty;
+        if(width<(int)Math.Ceiling(176*scale))return Rectangle.Empty;
         int rowHeight=(int)Math.Floor(area.Height*0.078);
         int height=Math.Min(desired.Height,rowHeight-2*Math.Max(1,(int)Math.Round(3*scale)));
-        if(height<(int)Math.Ceiling(28*scale))return Rectangle.Empty;
+        if(height<(int)Math.Ceiling(32*scale))return Rectangle.Empty;
         return new Rectangle(left+(right-left-width)/2,area.Top+(rowHeight-height)/2,width,height);
     }
 
@@ -57,6 +60,93 @@ partial class Orbit {
     }
     internal static bool SpoonerReturnFits(Rectangle screen,Rectangle placement){
         return !placement.IsEmpty&&screen.Contains(placement);
+    }
+
+    // The saved rectangle is relative to the visible companion client area,
+    // not the desktop origin. Bounds stay finite and usable across DPI/monitor
+    // or companion-window changes. Deliberate manual positions are user-owned.
+    internal sealed class SpoonerPlacement {
+        internal readonly double X,Y,W,H;
+        internal SpoonerPlacement(double x,double y,double w,double h){X=x;Y=y;W=w;H=h;}
+        static bool Unit(double value){return !double.IsNaN(value)&&!double.IsInfinity(value)&&value>=0&&value<=1;}
+        internal bool Valid {get{return Unit(X)&&Unit(Y)&&Unit(W)&&Unit(H)&&W>0&&H>0&&X+W<=1.000001&&Y+H<=1.000001;}}
+        internal static SpoonerPlacement Capture(Rectangle area,Rectangle rect){
+            if(area.Width<=0||area.Height<=0||rect.Width<=0||rect.Height<=0||!area.Contains(rect))return null;
+            return new SpoonerPlacement((double)(rect.Left-area.Left)/area.Width,(double)(rect.Top-area.Top)/area.Height,
+                (double)rect.Width/area.Width,(double)rect.Height/area.Height);
+        }
+        internal Rectangle Resolve(Rectangle area,float scale){
+            if(!Valid||area.Width<=0||area.Height<=0)return Rectangle.Empty;
+            return ClampSpoonerPlacement(area,new Rectangle(area.Left+(int)Math.Round(X*area.Width),
+                area.Top+(int)Math.Round(Y*area.Height),(int)Math.Round(W*area.Width),(int)Math.Round(H*area.Height)),scale);
+        }
+    }
+    internal static Rectangle ClampSpoonerPlacement(Rectangle area,Rectangle proposed,float scale){
+        if(area.Width<=0||area.Height<=0||float.IsNaN(scale)||float.IsInfinity(scale)||scale<=0)return Rectangle.Empty;
+        int minW=(int)Math.Ceiling(176*scale),minH=(int)Math.Ceiling(32*scale);
+        if(area.Width<minW||area.Height<minH)return Rectangle.Empty;
+        int maxW=Math.Min(area.Width,(int)Math.Ceiling(640*scale)),maxH=Math.Min(area.Height,(int)Math.Ceiling(160*scale));
+        int w=Math.Max(minW,Math.Min(maxW,proposed.Width)),h=Math.Max(minH,Math.Min(maxH,proposed.Height));
+        int x=Math.Max(area.Left,Math.Min(area.Right-w,proposed.Left)),y=Math.Max(area.Top,Math.Min(area.Bottom-h,proposed.Top));
+        return new Rectangle(x,y,w,h);
+    }
+    internal static Rectangle SpoonerGestureBounds(Rectangle area,Rectangle initial,Point start,Point current,float scale,bool resize){
+        int dx=(int)Math.Max(-1000000,Math.Min(1000000,(long)current.X-start.X));
+        int dy=(int)Math.Max(-1000000,Math.Min(1000000,(long)current.Y-start.Y));
+        if(!resize)return ClampSpoonerPlacement(area,new Rectangle(initial.Left+dx,initial.Top+dy,initial.Width,initial.Height),scale);
+        // Resize is anchored at top-left. Never migrate the origin because a
+        // finger moved beyond the available bottom/right boundary.
+        int width=Math.Min(area.Right-initial.Left,initial.Width+dx),height=Math.Min(area.Bottom-initial.Top,initial.Height+dy);
+        return ClampSpoonerPlacement(area,new Rectangle(initial.Location,new Size(width,height)),scale);
+    }
+    internal sealed class SpoonerPlacementStore {
+        const int MaxEntries=16,MaxBytes=16384;
+        readonly string path;
+        readonly Dictionary<string,SpoonerPlacement> values=new Dictionary<string,SpoonerPlacement>(StringComparer.Ordinal);
+        internal SpoonerPlacementStore(string path){
+            this.path=path;
+            try{
+                if(!File.Exists(path)||new FileInfo(path).Length>MaxBytes)return;
+                foreach(var line in File.ReadAllLines(path)){
+                    var fields=line.Split('|');
+                    if(fields.Length!=5)continue;
+                    string key;
+                    try{key=Encoding.UTF8.GetString(Convert.FromBase64String(fields[0]));}catch(FormatException){continue;}
+                    if(key.Length==0||key.Length>128||values.Count>=MaxEntries&&!values.ContainsKey(key))continue;
+                    double x,y,w,h;
+                    if(!double.TryParse(fields[1],NumberStyles.Float,CultureInfo.InvariantCulture,out x)||
+                       !double.TryParse(fields[2],NumberStyles.Float,CultureInfo.InvariantCulture,out y)||
+                       !double.TryParse(fields[3],NumberStyles.Float,CultureInfo.InvariantCulture,out w)||
+                       !double.TryParse(fields[4],NumberStyles.Float,CultureInfo.InvariantCulture,out h))continue;
+                    var saved=new SpoonerPlacement(x,y,w,h);if(saved.Valid)values[key]=saved;
+                }
+            }catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+        internal SpoonerPlacement Find(string key){SpoonerPlacement value;return key!=null&&values.TryGetValue(key,out value)?value:null;}
+        internal bool Set(string key,SpoonerPlacement value){
+            if(string.IsNullOrEmpty(key)||key.Length>128)return false;
+            if(value==null)values.Remove(key);
+            else {
+                if(!value.Valid)return false;
+                if(values.Count>=MaxEntries&&!values.ContainsKey(key))return false;
+                values[key]=value;
+            }
+            string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try{
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                var lines=new List<string>();
+                foreach(var item in values){
+                    var v=item.Value;
+                    lines.Add(Convert.ToBase64String(Encoding.UTF8.GetBytes(item.Key))+"|"+
+                        v.X.ToString("R",CultureInfo.InvariantCulture)+"|"+v.Y.ToString("R",CultureInfo.InvariantCulture)+"|"+
+                        v.W.ToString("R",CultureInfo.InvariantCulture)+"|"+v.H.ToString("R",CultureInfo.InvariantCulture));
+                }
+                File.WriteAllLines(temp,lines);
+                if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+                return true;
+            }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+            finally{try{if(File.Exists(temp))File.Delete(temp);}catch(IOException){}catch(UnauthorizedAccessException){}}
+        }
     }
 
     internal static bool OwnsTaskSwitchPresentation(bool ownerVisible,bool companionVisible,bool sameDisplay){
@@ -111,6 +201,59 @@ partial class Orbit {
         [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int width,int height,uint flags);
     }
 
+    // Only dedicated grips capture a move/resize gesture. The Return button
+    // remains a normal click target. Direct touch consumes its pointer sequence
+    // so a promoted mouse click cannot start or finish the same drag twice.
+    sealed class SpoonerGrip : Label {
+        readonly Func<Point,bool> begin;
+        readonly Action<Point> update;
+        readonly Action<bool> finish;
+        bool mouse;
+        uint pointer;
+        bool directSeen;
+        int directTick;
+        internal SpoonerGrip(string text,string name,Cursor cursor,Func<Point,bool> start,Action<Point> move,Action<bool> end){
+            Text=text;AccessibleName=name;AccessibleDescription=name;AccessibleRole=AccessibleRole.Grip;
+            TextAlign=ContentAlignment.MiddleCenter;Cursor=cursor;begin=start;update=move;finish=end;
+        }
+        protected override void OnMouseDown(MouseEventArgs e){
+            if(e.Button==MouseButtons.Left&&pointer==0&&!mouse&&begin(PointToScreen(e.Location))){mouse=true;Capture=true;}
+            base.OnMouseDown(e);
+        }
+        protected override void OnMouseMove(MouseEventArgs e){if(mouse)update(PointToScreen(e.Location));base.OnMouseMove(e);}
+        protected override void OnMouseUp(MouseEventArgs e){
+            if(mouse&&e.Button==MouseButtons.Left){update(PointToScreen(e.Location));mouse=false;Capture=false;finish(true);}
+            base.OnMouseUp(e);
+        }
+        protected override void OnMouseCaptureChanged(EventArgs e){
+            if(mouse&&!Capture){mouse=false;finish(false);}
+            base.OnMouseCaptureChanged(e);
+        }
+        protected override void WndProc(ref Message m){
+            int msg=m.Msg;
+            if(msg==0x0021||msg==WmPointerActivate){m.Result=(IntPtr)3;return;}
+            if(msg==WmPointerDown||msg==WmPointerUpdate||msg==WmPointerUp||msg==WmPointerCaptureChanged){
+                uint wp=unchecked((uint)m.WParam.ToInt64()),id=wp&0xffffU,type;
+                if((pointer!=0&&pointer==id)||(GetDeckPointerType(id,out type)&&type==PtTouch)){
+                    directSeen=true;directTick=Environment.TickCount;m.Result=IntPtr.Zero;
+                    Point point=PointerScreenPoint(m.LParam.ToInt64());
+                    if(msg==WmPointerDown){if(pointer==0&&!mouse&&begin(point))pointer=id;}
+                    else if(id==pointer&&pointer!=0){
+                        bool canceled=(wp>>16&PointerCanceled)!=0||msg==WmPointerCaptureChanged;
+                        if(msg==WmPointerUpdate&&!canceled)update(point);
+                        else {bool commit=msg==WmPointerUp&&!canceled;if(commit)update(point);pointer=0;finish(commit);}
+                    }
+                    return;
+                }
+            }
+            if((msg==WmLeftDownTouch||msg==WmLeftUpTouch||msg==WmMouseMoveTouch||msg==WmLeftDoubleTouch)&&
+                directSeen&&unchecked((uint)(Environment.TickCount-directTick))<400&&TouchPromotedMouse(DeckMouseOrigin().ToInt64())){
+                m.Result=IntPtr.Zero;return;
+            }
+            base.WndProc(ref m);
+        }
+    }
+
     // Native event subscriptions only while a companion session is tracked.
     // No injection, monitor thread, or interval timer.
     sealed class SpoonerReturnWindow : Form {
@@ -121,7 +264,17 @@ partial class Orbit {
         readonly bool reportLaunchFailure,passiveStart;
         Size preferred;
         Font buttonFont;
-        readonly Button back,dismiss;
+        readonly Button back,dismiss,reset;
+        readonly SpoonerGrip moveGrip,resizeGrip;
+        readonly ToolTip tips;
+        readonly SpoonerPlacementStore placements;
+        Rectangle placementArea,gestureInitial;
+        string placementKey;
+        float placementScale;
+        bool gestureActive,gestureResize;
+        Point gestureStart;
+        IntPtr gestureForeground,gestureWindow;
+        int appearanceSize;
         float uiScale;
         bool compact;
         readonly WinEventProc callback;
@@ -138,6 +291,8 @@ partial class Orbit {
 
         public SpoonerReturnWindow(Orbit owner,Process started,bool reportLaunchFailure,IntPtr existingWindow,bool passive) {
             orbit=owner;
+            placements=new SpoonerPlacementStore(Path.Combine(Path.GetDirectoryName(owner.config),"spooner-return-placement.txt"));
+            tips=new ToolTip();
             taskSwitch=new TaskSwitchPresentation(owner);
             companion=started;
             companionPid=started.Id;
@@ -175,7 +330,8 @@ partial class Orbit {
             Padding=new Padding(Math.Max(1,(int)Math.Round(scale)));
             preferred=PreferredReturnSize(scale);
             ClientSize=preferred;
-            buttonFont=ReturnFont(scale,false);
+            appearanceSize=(int)Math.Round(14*scale);
+            buttonFont=new Font("Segoe UI",appearanceSize,FontStyle.Bold,GraphicsUnit.Pixel);
             back=new Button {
                 Name="SpoonerReturnButton",Text="‹  RETURN TO ORBIT",
                 AccessibleName="Return to Orbit",
@@ -195,17 +351,26 @@ partial class Orbit {
             };
             dismiss.FlatAppearance.BorderSize=0;
             dismiss.Click+=(s,e)=>Close();
+            reset=new Button {Name="SpoonerResetPlacementButton",Text="↺",AccessibleName="Reset return button placement",
+                Dock=DockStyle.Right,Font=buttonFont,BackColor=owner.panel,ForeColor=owner.ink,UseVisualStyleBackColor=false,FlatStyle=FlatStyle.Flat};
+            reset.FlatAppearance.BorderSize=0;
+            reset.Click+=(s,e)=>ResetPlacement();
+            moveGrip=new SpoonerGrip("↔","Drag to move return button",Cursors.SizeAll,p=>BeginGesture(p,false),MoveGesture,EndGesture);
+            resizeGrip=new SpoonerGrip("↘","Drag to resize return button",Cursors.SizeNWSE,p=>BeginGesture(p,true),MoveGesture,EndGesture);
+            moveGrip.Name="SpoonerMoveGrip";resizeGrip.Name="SpoonerResizeGrip";
+            moveGrip.Dock=DockStyle.Left;resizeGrip.Dock=DockStyle.Right;
+            moveGrip.Font=resizeGrip.Font=buttonFont;moveGrip.BackColor=resizeGrip.BackColor=owner.panel;moveGrip.ForeColor=resizeGrip.ForeColor=owner.ink;
+            tips.SetToolTip(moveGrip,"Drag to move");tips.SetToolTip(resizeGrip,"Drag to resize");
+            tips.SetToolTip(reset,"Reset placement");tips.SetToolTip(dismiss,"Dismiss until Spooner opens again");
             Controls.Add(back);
-            Controls.Add(dismiss);
+            Controls.Add(resizeGrip);Controls.Add(dismiss);Controls.Add(reset);Controls.Add(moveGrip);
+            ApplyGripWidths(scale);
             AcceptButton=back;
             CancelButton=dismiss;
         }
 
         static Size PreferredReturnSize(float scale){
-            return new Size((int)Math.Round(220*scale),(int)Math.Round(42*scale));
-        }
-        static Font ReturnFont(float scale,bool small){
-            return new Font("Segoe UI",(small?13f:16f)*scale,FontStyle.Bold,GraphicsUnit.Pixel);
+            return new Size((int)Math.Round(240*scale),(int)Math.Round(42*scale));
         }
         float CompanionScale(IntPtr window){
             try {
@@ -214,19 +379,53 @@ partial class Orbit {
             }catch(EntryPointNotFoundException){}
             return uiScale;
         }
+        void ApplyGripWidths(float scale){
+            moveGrip.Width=resizeGrip.Width=Math.Max(1,(int)Math.Round(27*scale));
+            reset.Width=dismiss.Width=Math.Max(1,(int)Math.Round(24*scale));
+        }
         internal void UpdateReturnAppearance(float scale,Rectangle placement){
             var desired=PreferredReturnSize(scale);
-            bool small=CompactSpoonerReturn(placement,desired);
-            if(uiScale==scale&&compact==small)return;
+            bool small=placement.Width<(int)Math.Round(228*scale);
+            int fontSize=(int)Math.Max(12*scale,Math.Min(small?15*scale:22*scale,placement.Height*.34));
+            if(uiScale==scale&&compact==small&&appearanceSize==fontSize)return;
             var prior=buttonFont;
-            uiScale=scale;compact=small;preferred=desired;
-            buttonFont=ReturnFont(scale,small);
-            back.Font=dismiss.Font=buttonFont;
-            back.Text=small?"‹ ORBIT":"‹  RETURN TO ORBIT";
-            dismiss.Width=Math.Max(1,(int)Math.Round(30*scale));
-            dismiss.Visible=!small;
+            uiScale=scale;compact=small;preferred=desired;appearanceSize=fontSize;
+            buttonFont=new Font("Segoe UI",fontSize,FontStyle.Bold,GraphicsUnit.Pixel);
+            back.Font=dismiss.Font=reset.Font=moveGrip.Font=resizeGrip.Font=buttonFont;
+            back.Text=small?"‹ ORBIT":"‹ RETURN TO ORBIT";
+            ApplyGripWidths(scale);
             Padding=new Padding(Math.Max(1,(int)Math.Round(scale)));
             prior.Dispose();
+        }
+        internal bool BeginGesture(Point p,bool resize){
+            if(gestureActive||closingControl||!Visible||!placementArea.Contains(Bounds)||string.IsNullOrEmpty(placementKey))return false;
+            gestureActive=true;gestureResize=resize;gestureInitial=Bounds;gestureStart=p;
+            gestureForeground=GetForegroundWindow();gestureWindow=trackedWindow;
+            return true;
+        }
+        internal void MoveGesture(Point p){
+            if(!gestureActive||closingControl)return;
+            if(GetForegroundWindow()!=gestureForeground||trackedWindow!=gestureWindow){EndGesture(false);return;}
+            var next=SpoonerGestureBounds(placementArea,gestureInitial,gestureStart,p,placementScale,gestureResize);
+            if(!next.IsEmpty&&next!=Bounds){UpdateReturnAppearance(placementScale,next);Bounds=next;}
+        }
+        internal void EndGesture(bool commit){
+            if(!gestureActive)return;
+            gestureActive=false;
+            commit=commit&&GetForegroundWindow()==gestureForeground&&trackedWindow==gestureWindow;
+            if(commit&&Bounds!=gestureInitial){
+                var value=SpoonerPlacement.Capture(placementArea,Bounds);
+                if(value!=null&&!placements.Set(placementKey,value))orbit.Notify("Return placement could not be saved.");
+            }else if(!commit&&placementArea.Contains(gestureInitial)){
+                UpdateReturnAppearance(placementScale,gestureInitial);Bounds=gestureInitial;
+            }
+            if(!closingControl)SyncForeground();
+        }
+        void CancelGesture(){gestureActive=false;}
+        void ResetPlacement(){
+            CancelGesture();
+            if(!string.IsNullOrEmpty(placementKey)&&!placements.Set(placementKey,null))orbit.Notify("Return placement could not be reset on disk.");
+            SyncForeground();
         }
 
         public bool IsPresented {get{return presented;}}
@@ -327,22 +526,28 @@ partial class Orbit {
             // A different foreground app or transient cover (such as Alt+Tab's
             // picker) does not end the companion session or restore Orbit to Alt+Tab.
             var scale=CompanionScale(candidate);
-            Rectangle client;
-            var next=companionVisible&&ClientFrame(candidate,out client)?SpoonerReturnBounds(client,PreferredReturnSize(scale)):Rectangle.Empty;
+            Rectangle client=Rectangle.Empty;
+            bool hasClient=companionVisible&&ClientFrame(candidate,out client);
+            var surface=hasClient?Rectangle.Intersect(client,screen.Bounds):Rectangle.Empty;
+            var key=hasClient?screen.DeviceName:null;
+            if(gestureActive&&(surface!=placementArea||key!=placementKey||scale!=placementScale||candidate!=gestureWindow||hwnd!=gestureForeground||!ownerVisible))CancelGesture();
+            placementArea=surface;placementKey=key;placementScale=scale;
+            var saved=placements.Find(key);
+            var next=gestureActive?Bounds:!hasClient?Rectangle.Empty:saved!=null?saved.Resolve(surface,scale):SpoonerReturnBounds(client,PreferredReturnSize(scale));
             bool placementAvailable=companionVisible&&SpoonerReturnFits(screen.Bounds,next);
             if(taskSwitch.SetPresented(OwnsTaskSwitchPresentation(ownerVisible,companionVisible&&placementAvailable,sameDisplay)))
                 orbit.SyncFullscreenTaskbar(true);
             if(!companionVisible){
                 bool hadPresentation=presented;
                 presented=false;
-                if(Visible)Hide();
+                CancelGesture();if(Visible)Hide();
                 if(hadPresentation)orbit.RefreshWork();
                 return;
             }
             if(!placementAvailable){
                 // No verified header slot at this size. Keep ORBIT available in
                 // Alt+Tab; an explicit switch back still ends presentation.
-                if(Visible)Hide();
+                CancelGesture();if(Visible)Hide();
                 if(ownerVisible&&pid==(uint)companionPid){
                     if(!presented){presented=true;orbit.RefreshWork();}
                     if(!fallbackNoted){fallbackNoted=true;orbit.Notify("No clear Spooner header space. Use Alt+Tab to return to Orbit.");}
@@ -353,7 +558,7 @@ partial class Orbit {
             // Keyboard focus can belong to a game on an entirely different monitor.
             if(!ownerVisible||
                 (pid!=(uint)companionPid&&!ReturnAreaVisible(candidate,next,Handle))){
-                if(Visible)Hide();
+                CancelGesture();if(Visible)Hide();
                 return;
             }
             if(next!=Bounds)Bounds=next;
@@ -380,7 +585,8 @@ partial class Orbit {
 
         protected override void Dispose(bool disposing) {
             if(disposing&&!closingControl) {
-                closingControl=true;
+                closingControl=true;CancelGesture();
+                tips.Dispose();
                 if(taskSwitch.SetPresented(false))orbit.SyncFullscreenTaskbar(true);
                 if(foregroundHook!=IntPtr.Zero)UnhookWinEvent(foregroundHook);
                 if(locationHook!=IntPtr.Zero)UnhookWinEvent(locationHook);

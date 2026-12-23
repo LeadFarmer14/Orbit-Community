@@ -46,6 +46,7 @@ partial class Orbit {
         CheckSpoonerDetection();
         CheckSpoonerHeaderNavigation(output);
         CheckSpoonerTaskSwitch();
+        CheckSpoonerPlacementCustomization();
         CheckVersionBadge(output);
         CheckDeckButtonEditor(output);
         CheckDeckAppearanceP1(output);
@@ -745,27 +746,27 @@ partial class Orbit {
             Require(form.HeaderButton(3).Right<form.SettingsButton().Left&&
                 form.SettingsButton().Right<form.HeaderClockBounds().Left,"Deck Edit must precede the gear and clock.");
             var wide=new Rectangle(120,1000,2560,720);
-            var preferred=new Size(220,42);
+            var preferred=new Size(240,42);
             var wideReturn=SpoonerReturnBounds(wide,preferred);
             Require(wideReturn.Size==preferred&&wide.Contains(wideReturn)&&wideReturn.Top>=wide.Top&&wideReturn.Bottom<=wide.Top+56,
                 "Wide companion return did not fit the header.");
-            // Independent measured reference markers: EDIT PANELS ends about
-            // x1586, potential update bar starts x1854. Both must remain free.
-            Require(wideReturn.Left>=wide.Left+1596&&wideReturn.Right<=wide.Left+1844,
-                "Return overlapped the header controls or optional updater.");
+            // Newer observed header gap roughly x1838..2107 on 2560 width.
+            // This is a starting position, not a guarantee for other versions.
+            Require(wideReturn.Left>=wide.Left+1848&&wideReturn.Right<=wide.Left+2097,
+                "Default return did not fit the newer reference header gap.");
             Require(!CompactSpoonerReturn(wideReturn,preferred),"Wide return unexpectedly compact.");
             var compact=new Rectangle(-1920,-540,1920,540);
             var compactReturn=SpoonerReturnBounds(compact,preferred);
-            Require(compact.Contains(compactReturn)&&!compactReturn.IsEmpty&&CompactSpoonerReturn(compactReturn,preferred)&&compactReturn.Width>=66,
+            Require(compact.Contains(compactReturn)&&!compactReturn.IsEmpty&&CompactSpoonerReturn(compactReturn,preferred)&&compactReturn.Width>=176,
                 "Compact return did not retain a usable target inside the header.");
             var highDpi=new Rectangle(-3840,0,3840,1080);
-            var highDpiSize=new Size(330,63);
+            var highDpiSize=new Size(360,63);
             var highDpiReturn=SpoonerReturnBounds(highDpi,highDpiSize);
             Require(highDpiReturn.Size==highDpiSize&&highDpi.Contains(highDpiReturn),
                 "150% DPI return lost its target size.");
             Require(SpoonerReturnBounds(new Rectangle(0,0,800,480),preferred).IsEmpty&&
                 SpoonerReturnBounds(new Rectangle(0,0,190,60),preferred).IsEmpty&&
-                SpoonerReturnBounds(new Rectangle(0,0,2560,720),new Size(440,84)).IsEmpty,
+                SpoonerReturnBounds(new Rectangle(0,0,2560,720),new Size(480,84)).IsEmpty,
                 "Unverified/reflowed or insufficient touch space should restore Alt+Tab.");
             Require(SpoonerReturnFits(wide,wideReturn)&&!SpoonerReturnFits(new Rectangle(wide.Left,wide.Top,1600,wide.Height),wideReturn),
                 "Clipped companion window must not shift the return into existing controls.");
@@ -1444,6 +1445,57 @@ partial class Orbit {
         }
     }
 
+    static void CheckSpoonerPlacementCustomization(){
+        var area=new Rectangle(-2560,200,2560,720);
+        var initial=new Rectangle(-1800,220,240,42);
+        var moved=SpoonerGestureBounds(area,initial,new Point(100,100),new Point(600,330),1f,false);
+        Require(moved.Location==new Point(-1300,450)&&moved.Size==initial.Size,"Explicit grip move drifted.");
+        var resized=SpoonerGestureBounds(area,moved,new Point(100,100),new Point(220,145),1f,true);
+        Require(resized.Location==moved.Location&&resized.Size==new Size(360,87),"Resize must anchor top-left.");
+        var clamped=SpoonerGestureBounds(area,resized,Point.Empty,new Point(90000,90000),1f,false);
+        Require(area.Contains(clamped)&&clamped.Right==area.Right&&clamped.Bottom==area.Bottom,"Moved control escaped display.");
+        var tiny=SpoonerGestureBounds(area,resized,Point.Empty,new Point(-90000,-90000),1f,true);
+        Require(tiny.Size==new Size(176,32)&&tiny.Location==resized.Location,"Resize minimum lost touch targets or anchor.");
+        Require(ClampSpoonerPlacement(new Rectangle(0,0,100,30),initial,1f).IsEmpty,"Impossible client must restore Alt+Tab.");
+        var saved=SpoonerPlacement.Capture(area,resized);
+        Require(saved!=null&&saved.Valid&&saved.Resolve(area,1f)==resized,"Normalized position lost round-trip.");
+        var changedArea=new Rectangle(200,-100,1920,540);
+        Rectangle scaled=saved.Resolve(changedArea,1.5f);
+        Require(changedArea.Contains(scaled)&&scaled.Width>=264&&scaled.Height>=48,"Saved custom placement did not adapt to changed DPI/client.");
+        var folder=Path.Combine(Path.GetTempPath(),"OrbitReturnPlacement-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try{
+            string file=Path.Combine(folder,"placements.txt");
+            var store=new SpoonerPlacementStore(file);
+            Require(store.Set("DISPLAY-A",saved),"Could not save normalized placement.");
+            var second=SpoonerPlacement.Capture(area,initial);
+            Require(store.Set("DISPLAY-B",second),"Could not store independent display placement.");
+            var fresh=new SpoonerPlacementStore(file);
+            Require(fresh.Find("DISPLAY-A").Resolve(area,1f)==resized&&fresh.Find("DISPLAY-B").Resolve(area,1f)==initial,
+                "Restart lost independent per-display settings.");
+            Require(fresh.Set("DISPLAY-A",null),"Reset did not persist.");
+            var reset=new SpoonerPlacementStore(file);
+            Require(reset.Find("DISPLAY-A")==null&&reset.Find("DISPLAY-B").Resolve(area,1f)==initial,"Reset changed another display.");
+            File.WriteAllText(file,"RElTUExBWS1B|NaN|-1|2|Infinity");
+            Require(new SpoonerPlacementStore(file).Find("DISPLAY-A")==null,"Malformed settings did not fail closed.");
+            File.WriteAllText(file,new string('x',17000));
+            Require(new SpoonerPlacementStore(file).Find("DISPLAY-A")==null,"Oversized settings were not ignored.");
+        }finally{Directory.Delete(folder,true);}
+        // The real grip mouse event path has a single commit and no return
+        // callback. Pointer/touch uses the same begin/update/finish handlers.
+        int begins=0,updates=0,commits=0,cancels=0;
+        using(var host=new Form{ShowInTaskbar=false,StartPosition=FormStartPosition.Manual,Bounds=new Rectangle(SystemInformation.VirtualScreen.Left+20,SystemInformation.VirtualScreen.Top+20,300,100)})
+        using(var grip=new SpoonerGrip("↔","Move",Cursors.SizeAll,p=>{begins++;return true;},p=>updates++,ok=>{if(ok)commits++;else cancels++;})){
+            host.Controls.Add(grip);grip.Bounds=new Rectangle(0,0,40,40);host.Show();host.Activate();Application.DoEvents();grip.CreateControl();
+            var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+            typeof(SpoonerGrip).GetMethod("OnMouseDown",flags).Invoke(grip,new object[]{new MouseEventArgs(MouseButtons.Left,1,4,4,0)});
+            typeof(SpoonerGrip).GetMethod("OnMouseMove",flags).Invoke(grip,new object[]{new MouseEventArgs(MouseButtons.Left,0,30,20,0)});
+            typeof(SpoonerGrip).GetMethod("OnMouseUp",flags).Invoke(grip,new object[]{new MouseEventArgs(MouseButtons.Left,1,30,20,0)});
+            Require(begins==1&&updates==2&&commits==1&&cancels==0,"Move grip did not deliver exactly one committed gesture.");
+        }
+        Console.WriteLine("Spooner custom placement, resize, persistence, reset and grip input checks passed.");
+    }
+
     static void CheckSpoonerTaskSwitch(){
         Require(OwnsTaskSwitchPresentation(true,true,true),
             "A Spooner view on Orbit's display should exclude Orbit from task switching.");
@@ -1883,7 +1935,7 @@ partial class Orbit {
         // assets, screen capture, or vendor code.
         using(var overlay=new SpoonerReturnWindow(owner,System.Diagnostics.Process.GetCurrentProcess(),false,IntPtr.Zero,true)){
             var companion=new Rectangle(Point.Empty,companionSize);
-            var desired=new Size(220,42);
+            var desired=new Size(240,42);
             var position=SpoonerReturnBounds(companion,desired);
             Require(!position.IsEmpty,"Synthetic reference header slot unavailable.");
             overlay.UpdateReturnAppearance(1f,position);
@@ -1891,6 +1943,14 @@ partial class Orbit {
             var screen=SystemInformation.VirtualScreen;
             overlay.Location=new Point(screen.Left-1800,screen.Top-900);
             overlay.Show();overlay.PerformLayout();
+            var controlsList=overlay.Controls.Cast<Control>().Where(c=>c.Visible).ToArray();
+            Require(controlsList.Length==5&&controlsList.Any(c=>c.Name=="SpoonerMoveGrip")&&
+                controlsList.Any(c=>c.Name=="SpoonerResizeGrip")&&controlsList.Any(c=>c.Name=="SpoonerResetPlacementButton")&&
+                controlsList.Any(c=>c.Name=="SpoonerDismissButton")&&controlsList.Any(c=>c.Name=="SpoonerReturnButton"),
+                "Return, movement, resize, reset and dismiss must remain separately available.");
+            for(int i=0;i<controlsList.Length;i++)
+                for(int j=i+1;j<controlsList.Length;j++)
+                    Require(!controlsList[i].Bounds.IntersectsWith(controlsList[j].Bounds),"Companion control targets overlap.");
             using(var controls=new Bitmap(position.Width,position.Height))
             using(var header=new Bitmap(companion.Width,128))
             using(var g=Graphics.FromImage(header))
@@ -1909,13 +1969,13 @@ partial class Orbit {
                 TextRenderer.DrawText(g,"Reference markers only — not a Spooner screenshot",labelFont,
                     new Rectangle(18,90,companion.Width-36,20),Color.Silver,
                     TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
-                int markerEnd=(int)Math.Round(companion.Width*0.620);
-                int updaterStart=(int)Math.Floor(companion.Width*0.724);
+                int markerEnd=(int)Math.Round(companion.Width*0.718);
+                int updaterStart=(int)Math.Floor(companion.Width*0.823);
                 var left=new Rectangle(Math.Max(0,markerEnd-140),position.Top,139,position.Height-1);
                 var right=new Rectangle(updaterStart,position.Top,130,position.Height-1);
                 g.DrawRectangle(border,left);g.DrawRectangle(border,right);
-                TextRenderer.DrawText(g,"EDIT PANELS",labelFont,left,Color.Silver,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
-                TextRenderer.DrawText(g,"UPDATE RESERVED",labelFont,right,Color.Silver,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(g,"NEARBY CONTROLS",labelFont,left,Color.Silver,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g,"STATUS AREA",labelFont,right,Color.Silver,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
                 g.DrawImageUnscaled(controls,position.Left,position.Top);
                 header.Save(Path.Combine(output,name),ImageFormat.Png);
             }
