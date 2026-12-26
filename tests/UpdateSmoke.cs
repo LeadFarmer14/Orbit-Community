@@ -81,6 +81,12 @@ partial class Orbit {
             OrbitVersionState.Ahead&&EvaluateOrbitChannel(new[]{matching},ReadOrbitBuild("v0.4.2")).State==OrbitVersionState.Unavailable,
             "Local ahead or unavailable stable channel mislabeled.");
 
+        var previousStable=ReadOrbitBuild("v0.7.5");
+        var stableOffer=EvaluateOrbitChannel(new[]{SmokeRelease("v0.7.6",false),SmokeRelease("v0.7.7-beta",true)},previousStable);
+        RequireUpdateSmoke(stableOffer.State==OrbitVersionState.Outdated&&stableOffer.Offer.Tag=="v0.7.6",
+            "Published stable v0.7.5 must offer v0.7.6 stable, never a newer beta.");
+        RequireUpdateSmoke(SelectOrbitRelease(new[]{SmokeRelease("v0.7.6-beta",true)},previousStable)==null,
+            "The v0.7.5 stable channel must not silently opt into a beta.");
         CheckOrbitAutomaticPoll();
 
         var previousPublic=ReadOrbitBuild("v0.2.1-beta.5");
