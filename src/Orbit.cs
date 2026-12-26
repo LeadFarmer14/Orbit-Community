@@ -99,7 +99,7 @@ partial class Orbit {
         clock.Interval=1000;
         clock.Tick+=(s,e)=>{
             RestoreSelectedDisplay();
-            if(spoonerReturn!=null&&RenderingVisible)spoonerReturn.RecheckVisibility();
+            if(spoonerReturn!=null)spoonerReturn.RecheckVisibility();
             SamplingTick();
         };
         Activated+=(s,e)=>QueueDisplayCheck(true);

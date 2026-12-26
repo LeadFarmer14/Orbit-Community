@@ -1,0 +1,119 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+
+// Pure geometry/visibility regression suite; no UI or personal preferences.
+static class SpoonerReturnVisibilitySmoke {
+    [STAThread] static void Main(string[] args){
+        Orbit.CheckSpoonerReturnVisibilityRegression();
+        if(args.Length>0&&args[0]=="--native-offscreen")Orbit.CheckSpoonerReturnNativeZOrder();
+    }
+}
+partial class Orbit {
+    static void RequireReturn(bool condition,string message){if(!condition)throw new InvalidOperationException(message);}
+    internal static void CheckSpoonerReturnVisibilityRegression(){
+        var wide=new Rectangle(-2560,320,2560,720);
+        var preferred=new Size(240,42);
+        var expected=SpoonerReturnBounds(wide,preferred);
+        RequireReturn(!expected.IsEmpty&&ResolveSpoonerReturnPlacement(wide,wide,1f,null)==expected,
+            "Known wide layout must retain its verified header slot.");
+        var compact=new Rectangle(-1920,-540,1920,540);
+        RequireReturn(ResolveSpoonerReturnPlacement(compact,compact,1f,null)==SpoonerReturnBounds(compact,preferred),
+            "Known compact wide layout must retain its header slot.");
+
+        int count=0;
+        foreach(var area in new[]{new Rectangle(0,0,1920,1080),new Rectangle(-1600,0,1600,900),
+            new Rectangle(0,0,1280,720),new Rectangle(-800,-480,800,480),wide,compact,
+            new Rectangle(-100,30,390,220),new Rectangle(0,0,176,32)})
+            foreach(float dpi in new[]{1f,1.25f,1.5f,2f,3f,4f}){
+                float scale=SpoonerReturnScale(area,dpi);
+                var placed=ResolveSpoonerReturnPlacement(area,area,scale,null);
+                RequireReturn(SpoonerReturnFits(area,placed),"Overlay vanished at "+area+" / "+dpi);
+                RequireReturn(placed.Width>=Math.Ceiling(176*scale)&&placed.Height>=Math.Ceiling(32*scale),
+                    "Compact fallback lost its minimum usable target.");
+                RequireReturn(scale<=dpi,"Constrained viewport must not increase scale.");
+                count++;
+            }
+
+        // The old header-only algorithm intentionally returned an empty rectangle
+        // for these common layouts, despite ample room for a movable control.
+        var ordinary=new Rectangle(0,0,1920,1080);
+        RequireReturn(SpoonerReturnBounds(ordinary,preferred).IsEmpty&&
+            !ResolveSpoonerReturnPlacement(ordinary,ordinary,1f,null).IsEmpty,
+            "Ordinary aspect ratio no longer needs the header-only fallback.");
+        RequireReturn(SpoonerReturnBounds(wide,new Size(480,84)).IsEmpty&&
+            !ResolveSpoonerReturnPlacement(wide,wide,2f,null).IsEmpty,
+            "200% DPI must retain a visible return control.");
+        var clipped=new Rectangle(wide.Left,wide.Top,1600,wide.Height);
+        var fallback=ResolveSpoonerReturnPlacement(wide,clipped,1f,null);
+        RequireReturn(!clipped.Contains(expected)&&SpoonerReturnFits(clipped,fallback)&&
+            fallback.Top>clipped.Top+56,"A clipped header must fall back within the visible client.");
+        RequireReturn(SpoonerReturnFits(clipped,ResolveSpoonerReturnPlacement(Rectangle.Empty,clipped,1f,null)),
+            "A verified visible native frame can recover unavailable client geometry.");
+        var moved=SpoonerGestureBounds(clipped,fallback,Point.Empty,new Point(-300,-80),1f,false);
+        var resized=SpoonerGestureBounds(clipped,moved,Point.Empty,new Point(50,16),1f,true);
+        RequireReturn(clipped.Contains(resized)&&resized!=fallback,"Fallback must remain movable and resizable.");
+        var saved=SpoonerPlacement.Capture(clipped,resized);
+        RequireReturn(saved!=null&&ResolveSpoonerReturnPlacement(wide,clipped,1f,saved)==resized,
+            "A deliberate saved placement must take priority over the fallback.");
+        RequireReturn(ResolveSpoonerReturnPlacement(wide,clipped,1f,new SpoonerPlacement(-1,0,1,1))==fallback,
+            "Malformed placement must recover to a visible default.");
+        RequireReturn(ResolveSpoonerReturnPlacement(wide,clipped,1f,null)==fallback,
+            "Reset must restore a usable default.");
+
+        var tiny=new Rectangle(0,0,100,30);
+        RequireReturn(ResolveSpoonerReturnPlacement(tiny,tiny,SpoonerReturnScale(tiny,2f),null).IsEmpty&&
+            ResolveSpoonerReturnPlacement(Rectangle.Empty,Rectangle.Empty,1f,null).IsEmpty,
+            "Truly insufficient space must keep normal task switching available.");
+        RequireReturn(ShouldShowSpoonerReturn(true,true,false,true)&&
+            !ShouldShowSpoonerReturn(true,true,true,true)&&
+            ShouldShowSpoonerReturn(true,false,true,true)&&
+            !ShouldShowSpoonerReturn(true,false,false,false)&&
+            !ShouldShowSpoonerReturn(false,false,false,true),
+            "Occlusion, same-display Orbit activation, or missing geometry must not expose the control.");
+        RequireReturn(ShouldShowSpoonerReturn(true,false,false,true)&&
+            !OwnsTaskSwitchPresentation(false,true,true)&&
+            !OwnsTaskSwitchPresentation(true,false,true),
+            "A minimized owner or unavailable control must leave a usable Alt+Tab/Return route.");
+        RequireReturn(ShouldFinishPresentation(true,true,true)&&
+            ShouldShowSpoonerReturn(true,true,false,true),
+            "Paused presentation must allow recovery when Spooner becomes visible again.");
+        Console.WriteLine("Spooner return visibility: "+count+" display/DPI combinations, clipped/default/custom placement and focus/occlusion policies passed.");
+    }
+    sealed class PassiveSpoonerRegressionWindow:Form{
+        protected override bool ShowWithoutActivation {get{return true;}}
+        protected override CreateParams CreateParams {get{var p=base.CreateParams;p.ExStyle|=0x08000080;return p;}}
+        internal PassiveSpoonerRegressionWindow(Rectangle placement){
+            ShowInTaskbar=false;StartPosition=FormStartPosition.Manual;FormBorderStyle=FormBorderStyle.None;
+            Bounds=placement;
+        }
+    }
+    internal static void CheckSpoonerReturnNativeZOrder(){
+        var desktop=SystemInformation.VirtualScreen;
+        // Synthetic native windows only: no user interaction, configuration,
+        // or activation. Entire 2560x720 fixture is outside all monitors.
+        var area=new Rectangle(desktop.Left-3000,desktop.Top-1200,2560,720);
+        var position=ResolveSpoonerReturnPlacement(area,area,1f,null);
+        using(var companion=new PassiveSpoonerRegressionWindow(area))
+        using(var overlay=new PassiveSpoonerRegressionWindow(position))
+        using(var cover=new PassiveSpoonerRegressionWindow(position)){
+            companion.Show();overlay.Show();
+            RequireReturn(SpoonerReturnWindow.TryRaiseReturnControl(overlay.Handle),"Could not set native overlay order.");
+            RequireReturn(SpoonerReturnWindow.TryRaiseReturnControl(companion.Handle),"Could not simulate topmost Spooner.");
+            bool above;
+            RequireReturn(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,overlay.Handle,out above)&&!above,
+                "A visible but buried return control must be recognized behind a foreground-style companion.");
+            RequireReturn(SpoonerReturnWindow.TryRaiseReturnControl(overlay.Handle),"Could not recover buried return control.");
+            RequireReturn(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,overlay.Handle,out above)&&above,
+                "Return must recover above the exact synthetic companion.");
+            cover.Show();
+            RequireReturn(SpoonerReturnWindow.TryRaiseReturnControl(cover.Handle),"Could not simulate unrelated cover.");
+            RequireReturn(!SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,overlay.Handle,out above),
+                "An unrelated topmost window must prevent re-promotion.");
+            cover.Hide();
+            RequireReturn(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,overlay.Handle,out above),
+                "Visible region must recover after the unrelated cover hides.");
+        }
+        Console.WriteLine("Native offscreen 2560x720 topmost burial, recovery and unrelated-cover checks passed.");
+    }
+}

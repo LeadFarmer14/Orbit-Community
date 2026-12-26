@@ -45,6 +45,8 @@ partial class Orbit {
         CheckCustomAppearanceEditor(output);
         CheckSpoonerDetection();
         CheckSpoonerHeaderNavigation(output);
+        CheckSpoonerReturnVisibilityRegression();
+        CheckSpoonerReturnNativeZOrder();
         CheckSpoonerTaskSwitch();
         CheckSpoonerPlacementCustomization();
         CheckVersionBadge(output);
@@ -483,9 +485,12 @@ partial class Orbit {
             Require(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,button,IntPtr.Zero),"Unrelated window hid the return control.");
             other.Bounds=off;
             Require(!SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,button,IntPtr.Zero),"Return control covered another window.");
-            Require(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,button,other.Handle),"Return control obscured itself.");
+            bool overlayAbove;
+            Require(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,button,other.Handle,out overlayAbove)&&overlayAbove,
+                "Return control above the companion must not obscure itself.");
             other.Hide();
-            Require(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,button,IntPtr.Zero),"Return control did not recover.");
+            Require(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,button,other.Handle,out overlayAbove)&&!overlayAbove,
+                "Return control did not recover after the temporary cover.");
         }
         Console.WriteLine("Display and companion visibility checks passed.");
     }
@@ -767,9 +772,9 @@ partial class Orbit {
             Require(SpoonerReturnBounds(new Rectangle(0,0,800,480),preferred).IsEmpty&&
                 SpoonerReturnBounds(new Rectangle(0,0,190,60),preferred).IsEmpty&&
                 SpoonerReturnBounds(new Rectangle(0,0,2560,720),new Size(480,84)).IsEmpty,
-                "Unverified/reflowed or insufficient touch space should restore Alt+Tab.");
+                "Unverified/reflowed header should not be treated as a measured slot; compact fallback is chosen separately.");
             Require(SpoonerReturnFits(wide,wideReturn)&&!SpoonerReturnFits(new Rectangle(wide.Left,wide.Top,1600,wide.Height),wideReturn),
-                "Clipped companion window must not shift the return into existing controls.");
+                "Clipped header slot must be rejected before choosing a visible fallback.");
 
         }
     }
@@ -1521,8 +1526,7 @@ partial class Orbit {
             Require(!owner.Visible&&owner.ShowInTaskbar,"Marking the window for task switching changed its WinForms visibility settings.");
             Require(TaskSwitchPresentation.ReadStyle(handle)==TaskSwitchPresentation.SwitchStyle(beforeStyle,true,0),
                 "The native HWND task-switch style did not change as intended.");
-            // A covered companion / unrelated foreground app is still in the
-            // same presentation; repeating sync must not change the saved style.
+            // Repeating a visible companion sync must not change the saved style.
             scope.SetPresented(OwnsTaskSwitchPresentation(true,true,true));
             scope.SetPresented(false); // Return, dismiss, hidden companion, or exit.
             scope.SetPresented(false);

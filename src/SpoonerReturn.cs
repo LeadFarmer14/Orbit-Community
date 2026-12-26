@@ -18,7 +18,7 @@ partial class Orbit {
             if(spoonerReturn!=null)spoonerReturn.Close();
             next=new SpoonerReturnWindow(this,started,reportLaunchFailure,existingWindow,passive);
             spoonerReturn=next;
-            next.Disposed+=(s,e)=>{if(spoonerReturn==next){spoonerReturn=null;RefreshWork();}};
+            next.Disposed+=(s,e)=>{if(spoonerReturn==next){spoonerReturn=null;if(!IsDisposed&&!closing)RefreshWork();}};
             if(next.WatchCompanion())return;
             next.Dispose();
         } catch(Win32Exception) {
@@ -53,6 +53,34 @@ partial class Orbit {
         int height=Math.Min(desired.Height,rowHeight-2*Math.Max(1,(int)Math.Round(3*scale)));
         if(height<(int)Math.Ceiling(32*scale))return Rectangle.Empty;
         return new Rectangle(left+(right-left-width)/2,area.Top+(rowHeight-height)/2,width,height);
+    }
+
+    // Keep the measured wide-header slot when it fits. A different aspect,
+    // DPI or clipped window must still expose a movable compact control in
+    // the visible client area rather than hiding the only way to adjust it.
+    internal static float SpoonerReturnScale(Rectangle surface,float requested){
+        if(float.IsNaN(requested)||float.IsInfinity(requested)||requested<=0)requested=1f;
+        if(surface.Width<=0||surface.Height<=0)return requested;
+        double limit=Math.Min(surface.Width/176.0,surface.Height/32.0);
+        if(requested<=limit)return requested;
+        return (float)Math.Max(1,Math.Floor(limit*4)/4);
+    }
+    internal static Rectangle ResolveSpoonerReturnPlacement(Rectangle client,Rectangle surface,float scale,SpoonerPlacement saved){
+        if(surface.Width<=0||surface.Height<=0)return Rectangle.Empty;
+        scale=SpoonerReturnScale(surface,scale);
+        if(saved!=null){
+            var position=saved.Resolve(surface,scale);
+            if(SpoonerReturnFits(surface,position))return position;
+        }
+        var preferred=new Size((int)Math.Round(240*scale),(int)Math.Round(42*scale));
+        var header=SpoonerReturnBounds(client,preferred);
+        if(SpoonerReturnFits(surface,header))return header;
+        // Compact fallback starts at the lower-right edge, rather than on
+        // unverified header controls, and can be moved/resized immediately.
+        int margin=Math.Max(2,(int)Math.Round(8*scale));
+        var proposed=new Rectangle(surface.Right-margin-(int)Math.Round(200*scale),
+            surface.Bottom-margin-preferred.Height,(int)Math.Round(200*scale),preferred.Height);
+        return ClampSpoonerPlacement(surface,proposed,scale);
     }
 
     internal static bool CompactSpoonerReturn(Rectangle placement,Size preferred){
@@ -155,6 +183,10 @@ partial class Orbit {
 
     internal static bool ShouldFinishPresentation(bool presented,bool foregroundChanged,bool ownerIsForeground){
         return presented&&foregroundChanged&&ownerIsForeground;
+    }
+
+    internal static bool ShouldShowSpoonerReturn(bool placementAvailable,bool sameDisplay,bool orbitForeground,bool areaVisible){
+        return placementAvailable&&areaVisible&&!(sameDisplay&&orbitForeground);
     }
 
     // Do not change ShowInTaskbar (WinForms can recreate the handle), hide the
@@ -315,7 +347,8 @@ partial class Orbit {
                 if(Visible||!permitPassive||(explicitWindow!=IntPtr.Zero?sessionAge.ElapsedMilliseconds>=1800:
                     trackedWindow!=IntPtr.Zero||sessionAge.ElapsedMilliseconds>=8000))startupTimer.Stop();
             };
-            Owner=owner;
+            // Windows hides owned tool windows when Orbit is minimized.
+            // Keep it independent but scoped to the owner's lifetime.
             Text="Orbit Community companion controls";
             AccessibleName=Text;
             StartPosition=FormStartPosition.Manual;
@@ -367,6 +400,7 @@ partial class Orbit {
             ApplyGripWidths(scale);
             AcceptButton=back;
             CancelButton=dismiss;
+            orbit.Disposed+=OnOrbitDisposed;
         }
 
         static Size PreferredReturnSize(float scale){
@@ -456,7 +490,7 @@ partial class Orbit {
 
         protected override bool ShowWithoutActivation { get { return true; } }
         protected override CreateParams CreateParams {
-            get { var p=base.CreateParams;p.ExStyle|=ExNoActivate;return p; }
+            get { var p=base.CreateParams;p.ExStyle|=ExNoActivate|0x80;return p; }
         }
         protected override void WndProc(ref Message m) {
             if(m.Msg==WmMouseActivate){m.Result=(IntPtr)MaNoActivate;return;}
@@ -491,8 +525,15 @@ partial class Orbit {
                     GetWindowThreadProcessId(hwnd,out pid);
                     if(ShouldFinishPresentation(presented,hwnd!=lastForeground,
                         orbit.IsHandleCreated&&hwnd==orbit.Handle)){
-                        ReturnToOrbit(false);
-                        return;
+                        // An incidental OS focus transition is not the
+                        // explicit Return/Dismiss command. Keep watching
+                        // this exact companion PID so its next activation
+                        // restores the control without relaunching anything.
+                        presented=false;
+                        CancelGesture();
+                        if(Visible)Hide();
+                        if(taskSwitch.SetPresented(false))orbit.SyncFullscreenTaskbar(true);
+                        orbit.RefreshWork();
                     }
                     if(pid==(uint)companionPid)permitPassive=true;
                     else if(hwnd!=lastForeground)permitPassive=false;
@@ -501,12 +542,18 @@ partial class Orbit {
                 }else if(hwnd!=IntPtr.Zero&&objectId==0&&childId==0&&
                     (hwnd==trackedWindow||kind==ShowEvent||trackedWindow==IntPtr.Zero))
                     SyncForeground();
-            } catch(Win32Exception) { Hide(); }
-              catch(InvalidOperationException) { }
+            } catch(Win32Exception) { RestoreUnavailableControl(); }
+              catch(InvalidOperationException) { RestoreUnavailableControl(); }
+        }
+
+        void RestoreUnavailableControl(){
+            if(closingControl||IsDisposed)return;
+            CancelGesture();if(Visible)Hide();
+            if(taskSwitch.SetPresented(false))orbit.SyncFullscreenTaskbar(true);
         }
 
         void SyncForeground() {
-            if(closingControl||IsDisposed)return;
+            if(closingControl||IsDisposed||orbit.IsDisposed)return;
             IntPtr hwnd=GetForegroundWindow();
             uint pid;
             GetWindowThreadProcessId(hwnd,out pid);
@@ -523,19 +570,29 @@ partial class Orbit {
             bool ownerVisible=orbit.Visible&&orbit.WindowState!=FormWindowState.Minimized;
             bool companionVisible=bounds.Width>0&&bounds.Height>0;
             bool sameDisplay=ownerVisible&&companionVisible&&screen.Bounds==Screen.FromHandle(orbit.Handle).Bounds;
-            // A different foreground app or transient cover (such as Alt+Tab's
-            // picker) does not end the companion session or restore Orbit to Alt+Tab.
-            var scale=CompanionScale(candidate);
+            // A different foreground app or transient cover does not end
+            // the companion session. Restore Alt+Tab while its control is hidden.
             Rectangle client=Rectangle.Empty;
             bool hasClient=companionVisible&&ClientFrame(candidate,out client);
-            var surface=hasClient?Rectangle.Intersect(client,screen.Bounds):Rectangle.Empty;
-            var key=hasClient?screen.DeviceName:null;
-            if(gestureActive&&(surface!=placementArea||key!=placementKey||scale!=placementScale||candidate!=gestureWindow||hwnd!=gestureForeground||!ownerVisible))CancelGesture();
+            // If client geometry is temporarily unavailable, the verified
+            // native window frame can still support the compact fallback.
+            var surface=hasClient?Rectangle.Intersect(client,screen.Bounds):bounds;
+            var key=companionVisible?screen.DeviceName:null;
+            var scale=SpoonerReturnScale(surface,CompanionScale(candidate));
+            if(gestureActive&&(surface!=placementArea||key!=placementKey||scale!=placementScale||candidate!=gestureWindow||hwnd!=gestureForeground))CancelGesture();
             placementArea=surface;placementKey=key;placementScale=scale;
             var saved=placements.Find(key);
-            var next=gestureActive?Bounds:!hasClient?Rectangle.Empty:saved!=null?saved.Resolve(surface,scale):SpoonerReturnBounds(client,PreferredReturnSize(scale));
-            bool placementAvailable=companionVisible&&SpoonerReturnFits(screen.Bounds,next);
-            if(taskSwitch.SetPresented(OwnsTaskSwitchPresentation(ownerVisible,companionVisible&&placementAvailable,sameDisplay)))
+            var next=gestureActive?Bounds:ResolveSpoonerReturnPlacement(hasClient?client:Rectangle.Empty,surface,scale,saved);
+            bool placementAvailable=companionVisible&&SpoonerReturnFits(surface,next);
+            bool orbitForeground=orbit.IsHandleCreated&&hwnd==orbit.Handle;
+            // Preserve occlusion checks: never leave controls over another
+            // app. While the return control is unavailable, keep ORBIT
+            // available to Alt+Tab rather than stranding the user.
+            bool overlayAbove=false;
+            bool areaVisible=placementAvailable&&!(sameDisplay&&orbitForeground)&&
+                ReturnAreaVisible(candidate,next,Handle,out overlayAbove);
+            bool showReturn=ShouldShowSpoonerReturn(placementAvailable,sameDisplay,orbitForeground,areaVisible);
+            if(taskSwitch.SetPresented(OwnsTaskSwitchPresentation(ownerVisible,showReturn,sameDisplay)))
                 orbit.SyncFullscreenTaskbar(true);
             if(!companionVisible){
                 bool hadPresentation=presented;
@@ -550,19 +607,29 @@ partial class Orbit {
                 CancelGesture();if(Visible)Hide();
                 if(ownerVisible&&pid==(uint)companionPid){
                     if(!presented){presented=true;orbit.RefreshWork();}
-                    if(!fallbackNoted){fallbackNoted=true;orbit.Notify("No clear Spooner header space. Use Alt+Tab to return to Orbit.");}
+                    if(!fallbackNoted){fallbackNoted=true;orbit.Notify("Not enough visible space for the return button. Use Alt+Tab to return to Orbit.");}
                 }
                 return;
             }
             UpdateReturnAppearance(scale,next);
-            // Keyboard focus can belong to a game on an entirely different monitor.
-            if(!ownerVisible||
-                (pid!=(uint)companionPid&&!ReturnAreaVisible(candidate,next,Handle))){
+            if(!showReturn){
                 CancelGesture();if(Visible)Hide();
+                if(orbitForeground&&presented){presented=false;orbit.RefreshWork();}
                 return;
             }
             if(next!=Bounds)Bounds=next;
             if(!Visible)Show();
+            else if(!overlayAbove){
+                // Some Spooner modes are themselves topmost. A visible
+                // WinForms handle can still be behind that companion after
+                // an activation. Restore z-order only when it is wrong,
+                // without taking focus or covering an unrelated window.
+                if(!TryRaiseReturnControl(Handle)){
+                    Hide();
+                    if(taskSwitch.SetPresented(false))orbit.SyncFullscreenTaskbar(true);
+                    return;
+                }
+            }
             if(!presented){presented=true;orbit.RefreshWork();}
         }
 
@@ -583,9 +650,12 @@ partial class Orbit {
             } catch(InvalidOperationException) { }
         }
 
+        void OnOrbitDisposed(object sender,EventArgs e){if(!closingControl&&!IsDisposed)Close();}
+
         protected override void Dispose(bool disposing) {
             if(disposing&&!closingControl) {
                 closingControl=true;CancelGesture();
+                orbit.Disposed-=OnOrbitDisposed;
                 tips.Dispose();
                 if(taskSwitch.SetPresented(false))orbit.SyncFullscreenTaskbar(true);
                 if(foregroundHook!=IntPtr.Zero)UnhookWinEvent(foregroundHook);
@@ -641,20 +711,32 @@ partial class Orbit {
         public void RecheckVisibility(){
             if(closingControl||IsDisposed)return;
             try{SyncForeground();}
-            catch(Win32Exception){Hide();}
-            catch(InvalidOperationException){}
+            catch(Win32Exception){RestoreUnavailableControl();}
+            catch(InvalidOperationException){RestoreUnavailableControl();}
+        }
+        internal static bool TryRaiseReturnControl(IntPtr window){
+            const uint NoMove=2,NoSize=1,NoActivate=0x10,NoOwnerZOrder=0x200;
+            return window!=IntPtr.Zero&&SetWindowPos(window,new IntPtr(-1),0,0,0,0,NoMove|NoSize|NoActivate|NoOwnerZOrder);
         }
         internal static bool ReturnAreaVisible(IntPtr candidate,Rectangle area,IntPtr overlay){
-            bool found=false;
-            // Walk front to back, ignoring our own overlay and click-through windows.
+            bool above;
+            return ReturnAreaVisible(candidate,area,overlay,out above);
+        }
+        internal static bool ReturnAreaVisible(IntPtr candidate,Rectangle area,IntPtr overlay,out bool overlayAbove){
+            bool found=false,above=false;
+            // Walk front to back once, ignoring our own overlay and
+            // click-through windows. Also determine whether the return
+            // control is behind a verified topmost companion.
             EnumWindows((h,p)=>{
                 if(h==candidate){found=true;return false;}
-                if(h==overlay||!IsWindowVisible(h)||IsIconic(h)||(GetWindowLong(h,-20)&0x20)!=0)return true;
+                if(h==overlay){above=IsWindowVisible(h);return true;}
+                if(!IsWindowVisible(h)||IsIconic(h)||(GetWindowLong(h,-20)&0x20)!=0)return true;
                 NativeRect rect;
                 if(!Frame(h,out rect)||!area.IntersectsWith(rect.ToRectangle()))return true;
                 int cloaked;
                 return DwmGetWindowAttribute(h,14,out cloaked,sizeof(int))==0&&cloaked!=0;
             },IntPtr.Zero);
+            overlayAbove=found&&above;
             return found;
         }
         static bool IsMainSize(IntPtr hwnd,bool allowMinimized){
