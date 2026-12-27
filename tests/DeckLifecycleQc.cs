@@ -188,7 +188,7 @@ partial class Orbit {
                         case "App":raw=marker;break;
                         case "File":raw=doc;break;
                         case "Folder":raw=folder;break;
-                        case "Web":raw="example.test/lifecycle";break;
+                        case "Web":raw="127.0.0.1/lifecycle";break;
                         case "Script":raw=script;break;
                         case "Spooner":raw=spooner;break;
                         case "Shortcut":raw="ControlKey+F";break;
@@ -255,6 +255,8 @@ partial class Orbit {
                             using(var render=new Bitmap(preview.Width,preview.Height))preview.DrawToBitmap(render,new Rectangle(Point.Empty,preview.Size));
                         }
                         save.PerformClick();
+                        // App icon extraction may defer the real Save until the bounded worker completes.
+                        if(input=="App"||input=="Web"){var wait=Stopwatch.StartNew();while(editor.Result==null&&editor.Visible&&wait.ElapsedMilliseconds<11000)PumpQc(20);}
                         QCRequire(editor.Result!=null&&owner.tiles[index].kind==choice.Kind&&owner.tiles[index].target==expected&&
                             owner.tiles[index].label=="QC "+choice.Id&&owner.tiles[index].alignment==TileAlignment.Center&&owner.tiles[index].subtitle=="TEST",
                             "Guided editor did not commit intended action/style: "+choice.Title+" / "+feedback.Text);
