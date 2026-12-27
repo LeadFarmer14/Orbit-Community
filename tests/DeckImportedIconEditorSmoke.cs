@@ -74,13 +74,18 @@ partial class Orbit{
                 stop.Set();
             }
             waiting.Reset();
-            using(var editor=new DeckButtonEditor(owner,new Tile("Website","Slow",url),"Home",4,new Size(740,480),96)){
-                editor.Show();Application.DoEvents();EditorControl<Button>(editor,"DeckImportIcon").PerformClick();
-                var start=DateTime.UtcNow;
-                while(!waiting.WaitOne(0)&&DateTime.UtcNow-start<TimeSpan.FromSeconds(3)){Application.DoEvents();Thread.Sleep(20);}
-                RequireIcon(waiting.WaitOne(0),"second slow fixture started");
-                start=DateTime.UtcNow;EditorControl<Button>(editor,"DeckCancel").PerformClick();Application.DoEvents();
-                RequireIcon(editor.Result==null&&!editor.Visible&&DateTime.UtcNow-start<TimeSpan.FromSeconds(2),"slow website Cancel remains responsive");
+            using(var editor=new DeckButtonEditor(owner,new Tile("Website","Slow",url),"Home",4,new Size(740,480),96))
+            using(var timer=new System.Windows.Forms.Timer{Interval=25}){
+                bool clicked=false,canceled=false;DateTime started=DateTime.UtcNow,cancelAt=DateTime.MaxValue;
+                timer.Tick+=(sender,args)=>{
+                    if(!clicked){clicked=true;EditorControl<Button>(editor,"DeckImportIcon").PerformClick();return;}
+                    if(waiting.WaitOne(0)){
+                        canceled=true;cancelAt=DateTime.UtcNow;timer.Stop();EditorControl<Button>(editor,"DeckCancel").PerformClick();return;
+                    }
+                    if(DateTime.UtcNow-started>TimeSpan.FromSeconds(4)){timer.Stop();editor.Close();}
+                };
+                timer.Start();var result=editor.ShowDialog(owner);timer.Stop();
+                RequireIcon(canceled&&result==DialogResult.Cancel&&editor.Result==null&&!editor.Visible&&DateTime.UtcNow-cancelAt<TimeSpan.FromSeconds(2),"slow website modal Cancel remains responsive");
             }
         }finally{stop.Set();listener.Stop();server.Join(2000);if(!server.IsAlive){waiting.Dispose();stop.Dispose();}}
         Console.WriteLine("Slow website cancellation and latest-selection replacement passed.");
