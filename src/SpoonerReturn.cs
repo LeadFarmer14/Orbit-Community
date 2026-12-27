@@ -762,19 +762,25 @@ partial class Orbit {
             uint ownerPid;
             if(GetWindowThreadProcessId(owner,out ownerPid)==0||ownerPid!=GetCurrentProcessId())return false;
             // If already ordered, do not issue any z-order operation.
-            bool candidateFirst=false,found=false;
-            EnumWindows((h,p)=>{
-                if(h==candidate){candidateFirst=true;found=true;return false;}
-                if(h==owner){found=true;return false;}
-                return true;
-            },IntPtr.Zero);
-            if(!found)return false;
-            if(candidateFirst)return true;
+            int order=CompanionRelativeOrder(owner,candidate);
+            if(order==0)return false;
+            if(order>0)return true;
             // SetWindowPos can change a window's TOPMOST group if the
             // insertion point is in another group. Preserve both styles.
             if((GetWindowLong(owner,-20)&8)!=(GetWindowLong(candidate,-20)&8))return false;
             const uint PlaceBehind=0x213; // NOOWNERZORDER | NOACTIVATE | NOMOVE | NOSIZE
             return OwnsWindow(candidate,processId)&&SetWindowPos(owner,candidate,0,0,0,0,PlaceBehind);
+        }
+        // EnumWindows is ordered from front to back, independent of whether
+        // an offscreen synthetic fixture's DWM frame is clipped or cloaked.
+        internal static int CompanionRelativeOrder(IntPtr owner,IntPtr candidate){
+            int order=0;
+            EnumWindows((h,p)=>{
+                if(h==candidate){order=1;return false;}
+                if(h==owner){order=-1;return false;}
+                return true;
+            },IntPtr.Zero);
+            return order;
         }
         [DllImport("kernel32.dll")] static extern uint GetCurrentProcessId();
         static bool OwnsWindow(IntPtr hwnd,int processId){

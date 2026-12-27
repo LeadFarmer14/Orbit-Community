@@ -147,7 +147,7 @@ partial class Orbit {
         // Actual non-activating Windows z-order handoff on a manually
         // existing synthetic companion; no process launch or real desktop cover.
         using(var companion=new PassiveSpoonerRegressionWindow(area))
-        using(var owner=new PassiveSpoonerRegressionWindow(area)){
+        using(var owner=new PassiveSpoonerRegressionWindow(position)){
             companion.Show();owner.Show();Application.DoEvents();
             int pid=System.Diagnostics.Process.GetCurrentProcess().Id;
             var foreground=SpoonerReturnWindow.ForegroundWindow();
@@ -157,8 +157,8 @@ partial class Orbit {
             // verify the actual candidate can reverse it without activation.
             RequireReturn(SpoonerReturnWindow.PlaceOwnerBehindCompanion(companion.Handle,owner.Handle,pid),"Could not establish fixture owner order.");
             Application.DoEvents();
-            RequireReturn(!SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,IntPtr.Zero),
-                "Fixture must start behind ORBIT's synthetic owner.");
+            RequireReturn(SpoonerReturnWindow.CompanionRelativeOrder(owner.Handle,companion.Handle)<0,
+                "Native fixture order must start behind ORBIT's synthetic owner.");
             RequireReturn(!SpoonerReturnWindow.ActivateCompanion(companion.Handle,pid+999999,true),
                 "An HWND not owned by the verified PID must never be raised.");
             RequireReturn(SpoonerReturnWindow.ActivateCompanion(companion.Handle,pid,true),
@@ -166,7 +166,8 @@ partial class Orbit {
             RequireReturn(SpoonerReturnWindow.PlaceOwnerBehindCompanion(owner.Handle,companion.Handle,pid),
                 "Explicit relative visual fallback was rejected.");
             Application.DoEvents();
-            RequireReturn(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,IntPtr.Zero)&&
+            RequireReturn(SpoonerReturnWindow.CompanionRelativeOrder(owner.Handle,companion.Handle)>0&&
+                SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,IntPtr.Zero)&&
                 (TaskSwitchPresentation.ReadStyle(companion.Handle)&8)==topmost&&
                 SpoonerReturnWindow.ForegroundWindow()==foreground,
                 "Native visual handoff must out-rank ORBIT without stealing focus or changing TOPMOST.");
@@ -178,7 +179,8 @@ partial class Orbit {
             RequireReturn(SpoonerReturnWindow.ActivateCompanion(companion.Handle,pid,true),"Restored companion raise failed.");
             RequireReturn(SpoonerReturnWindow.PlaceOwnerBehindCompanion(owner.Handle,companion.Handle,pid),"Restored relative fallback failed.");
             Application.DoEvents();
-            RequireReturn(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,IntPtr.Zero)&&
+            RequireReturn(SpoonerReturnWindow.CompanionRelativeOrder(owner.Handle,companion.Handle)>0&&
+                SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,IntPtr.Zero)&&
                 (TaskSwitchPresentation.ReadStyle(companion.Handle)&8)==topmost,
                 "Restored companion must recover visual order and retain original style.");
         }
