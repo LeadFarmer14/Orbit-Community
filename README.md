@@ -24,6 +24,8 @@ League Gold remains the default. In Settings, select a theme to preview it on OR
 2. Extract the ZIP to a writable location. Open **ORBIT App → Orbit.exe** for the manual ZIP, or `Orbit.exe` in the folder you extracted the older ZIP into.
 3. Open the **settings gear** to select a display, change the accent color, or enable full screen. **F11** toggles full screen.
 
+To start ORBIT at sign-in, extract it to a permanent local folder, then enable **Settings → Launch ORBIT on Windows startup** and select **Apply**. It is off by default and only applies to your Windows account. If Windows has disabled it, reopen **Windows Settings → Apps → Startup**. In-app updates preserve the registration; if you move ORBIT, turn the old registration off and enable it again from the new location.
+
 Orbit marks only its own visible fullscreen window with Windows' taskbar service, so the Shell can keep the taskbar below it when appropriate. Windowed mode, minimize, and close remove that mark; Orbit does not change the user's taskbar settings, hide it globally, or make the Dashboard always on top.
 
 Windows 11 x64 already includes the required [.NET Framework 4.8 or later](https://learn.microsoft.com/en-us/dotnet/framework/install/on-windows-11). The portable app includes the FPS and hardware sensor providers; no extra downloads are needed for normal Dashboard or Deck use. Core monitoring works as a standard user. The release executable is unsigned.
@@ -88,3 +90,6 @@ See [Development handoff](HANDOFF.md) for the project map and test checklist.
 Copyright (c) Orbit Community contributors.
 
 The public Orbit Community source code is licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). This license does not grant rights to use the ORBIT or The League names, logos, or other marks as trademarks. Spooner Systems is independent software, is not bundled with Orbit Community, and is not covered by this license.
+
+### Automatic Deck icons
+Choose an installed app or shortcut and ORBIT imports an available application icon. For websites, enter the address and press Enter or Save; ORBIT checks the site's own origin for a raster icon without cookies, credentials or third-party image services. Explicit Import website icon also supports selected local sites. Imported PNGs stay on your computer and remain available if the source moves. Your own image, GIF or ORBIT glyph is never replaced automatically. Use Import application/website icon to refresh it, or Choose image for unavailable icons.

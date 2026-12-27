@@ -1,0 +1,43 @@
+using System;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Reflection;
+using System.Threading;
+using System.Windows.Forms;
+partial class Orbit{
+    static void CheckImportedIconEditor(string output=null){
+        string root=Path.Combine(Path.GetTempPath(),"orbit-icon-editor-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);
+        try{
+            string art=Path.Combine(root,"custom.png");
+            using(var img=new Bitmap(128,128)){using(var g=Graphics.FromImage(img))g.Clear(Color.Gold);img.Save(art,ImageFormat.Png);}
+            string shortcut=Path.Combine(root,"Example.lnk");
+            SyntheticIconShortcut(shortcut,Assembly.GetExecutingAssembly().Location,art,null);
+            using(var owner=new Orbit()){
+                owner.config=Path.Combine(root,"deck-pages-v5.txt");
+                var seed=new Tile("Open file or app","Example",shortcut);
+                using(var editor=new DeckButtonEditor(owner,seed,"Home",1,new Size(2560,720),96)){
+                    editor.Show();Application.DoEvents();
+                    typeof(DeckButtonEditor).GetMethod("SelectedPath",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(editor,new object[]{shortcut});
+                    var import=EditorControl<Button>(editor,"DeckImportIcon");
+                    RequireIcon(import.Visible,"discoverable app icon control");
+                    EditorControl<Button>(editor,"DeckSave").PerformClick();
+                    var deadline=DateTime.UtcNow.AddSeconds(12);
+                    while(!editor.IsDisposed&&editor.Result==null&&DateTime.UtcNow<deadline){Application.DoEvents();Thread.Sleep(20);}
+                    RequireIcon(editor.Result!=null&&editor.Result.icon!=art&&File.Exists(editor.Result.icon),"app selection and deferred Save persist managed icon");
+                    RequireIcon(editor.Result.target==shortcut,"app target unchanged");
+                }
+                seed.icon=art;seed.alignment=TileAlignment.Center;seed.subtitle="Custom";seed.hideLabels=true;
+                using(var editor=new DeckButtonEditor(owner,seed,"Home",2,new Size(740,480),96)){
+                    editor.Show();Application.DoEvents();
+                    typeof(DeckButtonEditor).GetMethod("SelectedPath",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(editor,new object[]{shortcut});
+                    EditorControl<Button>(editor,"DeckSave").PerformClick();
+                    RequireIcon(editor.Result!=null&&editor.Result.icon==art&&editor.Result.alignment==seed.alignment&&editor.Result.subtitle==seed.subtitle&&editor.Result.hideLabels,
+                        "compact editor retains custom art and formatting");
+                }
+                if(output!=null)SaveDeckEditorPreview(owner,seed,new Size(740,480),output,"editor-auto-icon-compact.png");
+            }
+        }finally{Directory.Delete(root,true);}
+        Console.WriteLine("Deck editor app selection/deferred Save and compact custom-art preservation passed.");
+    }
+}

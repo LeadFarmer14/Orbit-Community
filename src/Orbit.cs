@@ -217,7 +217,7 @@ partial class Orbit {
         int savedTheme=theme;var savedCustom=customPalette;bool applied=false;
         try{
         using(var dialog=new Form{Text="Orbit preferences",BackColor=panel,ForeColor=ink,
-            ClientSize=new Size(550,546),StartPosition=FormStartPosition.CenterParent,
+            ClientSize=new Size(550,607),StartPosition=FormStartPosition.CenterParent,
             AutoScroll=true,MinimizeBox=false,MaximizeBox=false,Font=new Font("Segoe UI",11)}){
             var controls=dialog.Controls;
             var display=new ComboBox{Left=193,Top=34,Width=330,DropDownStyle=ComboBoxStyle.DropDownList};
@@ -262,11 +262,21 @@ partial class Orbit {
             var backup=new Button{Left=20,Top=322,Width=505,Height=34,Text="Deck backup and recovery…",BackColor=line};
             backup.Click+=(s,e)=>ConfigureDeckBackups(dialog);
             controls.Add(backup);
-            var sources=new Button{Left=20,Top=484,Width=150,Height=44,Text="Data sources",BackColor=line};
+            var startup=OrbitStartup.ForApplication();
+            StartupApproval startupApproval;
+            var startupRegistration=startup.Read(out startupApproval);
+            bool startupRegistered=startupRegistration==StartupRegistration.Current||startupRegistration==StartupRegistration.Previous;
+            var launch=new CheckBox{Name="OrbitLaunchOnWindows",Text="Launch ORBIT on Windows startup",Left=20,Top=476,Width=505,
+                Height=24,Checked=startupRegistered,Enabled=startupRegistered||(startup.Eligible&&startupRegistration==StartupRegistration.Off)};
+            var launchStatus=new Label{Text=OrbitStartup.Describe(startupRegistration,startupApproval,startup.Eligible),
+                ForeColor=dim,Left=22,Top=503,Width=503,Height=39};
+            launch.AccessibleDescription=launchStatus.Text;
+            controls.AddRange(new Control[]{launch,launchStatus});
+            var sources=new Button{Left=20,Top=547,Width=150,Height=44,Text="Data sources",BackColor=line};
             sources.Click+=(s,e)=>Sources(dialog);
             controls.Add(sources);
-            var ok=new Button{Left=365,Top=484,Width=160,Height=44,Text="Apply",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
-            var cancel=new Button{Left=185,Top=484,Width=160,Height=44,Text="Cancel",BackColor=line,DialogResult=DialogResult.Cancel};
+            var ok=new Button{Left=365,Top=547,Width=160,Height=44,Text="Apply",BackColor=gold,ForeColor=panel,DialogResult=DialogResult.OK};
+            var cancel=new Button{Left=185,Top=547,Width=160,Height=44,Text="Cancel",BackColor=line,DialogResult=DialogResult.Cancel};
             controls.AddRange(new Control[]{ok,cancel});dialog.CancelButton=cancel;
             bool settingColor=false;
             Action restyle=()=>{
@@ -294,6 +304,7 @@ partial class Orbit {
                 File.WriteAllLines(settingsFile,legacyProfiles.Concat(new[]{(theme<accents.Length?theme:4).ToString(),ping.Checked.ToString(),(slow.Checked?2000:1000).ToString(),screens[display.SelectedIndex].DeviceName,fill.Checked.ToString(),updates.Checked.ToString(),AppearancePreference(),touchProtection.Checked.ToString()}));
             }catch(Exception ex){OrbitDialog.Show(ex.Message,"Preferences could not be saved");return;}
             applied=true;
+            string startupMessage=launch.Checked!=startupRegistered?startup.Set(launch.Checked,startupRegistration):null;
             routerPing=ping.Checked;interval=slow.Checked?2000:1000;protectDeckTouch=touchProtection.Checked;
             if(checkOrbitUpdates!=updates.Checked){
                 checkOrbitUpdates=updates.Checked;orbitUpdate=null;priorOrbitLookup=null;orbitPoll.ResetPreference();
@@ -309,6 +320,7 @@ partial class Orbit {
             if(Screen.FromControl(this).DeviceName!=chosen.DeviceName)MoveToDisplay(chosen);
             if(fill.Checked)ToggleFull();
             Invalidate();
+            if(startupMessage!=null)OrbitDialog.Show(startupMessage,"Windows startup");
         }
         }finally{if(!applied)PreviewAppearance(savedTheme,savedCustom);}
     }
