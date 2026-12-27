@@ -18,7 +18,13 @@ partial class Orbit {
         readonly ComboBox category,position,pageTarget;
         readonly ListBox list;
         readonly FlowLayoutPanel setup,looks;
-        readonly Button browse,apps,detect,download,record,image,resetImage,chooseGlyph,color,resetColor,remove,cancel,save;
+        readonly Button browse,apps,detect,download,record,image,resetImage,chooseGlyph,color,resetColor,remove,cancel,save,importIcon;
+        readonly Panel imageRow;
+        readonly System.Windows.Forms.Timer importDeadline;
+        CancellationTokenSource iconRequest;
+        Action queuedIconAction;
+        bool iconBusy,saveWhenImported,manualIcon,sourceInteraction;
+        string generatedIcon="",lastImport="";
         readonly CheckBox animate,autoSize,showLabels;
         readonly NumericUpDown pixels;
         readonly Panel live,swatch;
@@ -138,7 +144,8 @@ partial class Orbit {
             Add(looks,colorRow,looksWidth,S(34));
             image=Command("Choose image…","DeckChooseImage");
             resetImage=Command("Use default icon","DeckDefaultIcon");
-            var imageRow=Add(looks,Row(looksWidth,S(36),image,resetImage,true),looksWidth,S(36));
+            imageRow=Add(looks,Row(looksWidth,S(36),image,resetImage,true),looksWidth,S(36));
+            importIcon=Add(looks,Command("Import app or site icon…","DeckImportIcon"),looksWidth,S(36));
             chooseGlyph=Add(looks,Command("Built-in ORBIT icons…","DeckBuiltInIcons"),looksWidth,S(34));
             imageHint=Add(looks,TextLabel("Drop an image on the preview. Images fit without cropping.",regular,owner.dim),looksWidth,S(56));
             animate=Add(looks,new CheckBox{Text="Animate GIF on Deck",Checked=old.animateGif,Name="DeckAnimateGif"},looksWidth,S(35));
@@ -172,12 +179,13 @@ partial class Orbit {
                 var choice=list.SelectedItem as DeckChoice;
                 if(changing||choice==null||choice==action)return;
                 if(action!=null)remembered[action.Id]=action.Input==DeckInput.Shortcut?recordedShortcut:source.Text;
-                action=choice;recording=false;
+                CancelIconRequest();lastImport="";sourceInteraction=false;if(generatedIcon!=""&&icon==generatedIcon){icon=generatedIcon="";}action=choice;recording=false;
                 if(autoLabel)SetLabel(choice.Title);
                 SyncFields(imageRow);
             };
             label.TextChanged+=(s,e)=>{if(!changing)autoLabel=false;live.Invalidate();};
-            source.TextChanged+=(s,e)=>{if(!changing){feedback.Text="";live.Invalidate();}};
+            source.TextChanged+=(s,e)=>{if(!changing){sourceInteraction=true;CancelIconRequest();lastImport="";if(generatedIcon!=""&&icon==generatedIcon){icon=generatedIcon="";SyncImage(imageRow);}feedback.Text="";live.Invalidate();}};
+            source.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Enter&&action!=null&&action.Input==DeckInput.Web){e.SuppressKeyPress=true;TryImportIcon(false);}};
             pageTarget.SelectedIndexChanged+=(s,e)=>{
                 if(changing||action==null||action.Input!=DeckInput.Page)return;
                 int index=pageTarget.SelectedIndex;
@@ -200,10 +208,11 @@ partial class Orbit {
                 using(var pickerImage=new OpenFileDialog{Title="Choose a Deck image",Filter="Images|*.png;*.jpg;*.jpeg;*.bmp;*.gif",RestoreDirectory=true})
                     if(pickerImage.ShowDialog(this)==DialogResult.OK)SelectImage(pickerImage.FileName,imageRow);
             };
-            resetImage.Click+=(s,e)=>{icon="";builtInGlyph="";SyncImage(imageRow);};
+            resetImage.Click+=(s,e)=>{MarkManualIcon();icon="";builtInGlyph="";SyncImage(imageRow);};
+            importIcon.Click+=(s,e)=>TryImportIcon(true);
             chooseGlyph.Click+=(s,e)=>{
                 string choice=owner.PickDeckGlyph(this,builtInGlyph);
-                if(choice!=null){builtInGlyph=choice;icon="";SyncImage(imageRow);}
+                if(choice!=null){MarkManualIcon();builtInGlyph=choice;icon="";SyncImage(imageRow);}
             };
             live.DragEnter+=(s,e)=>e.Effect=ImageAllowed()&&DroppedImage(e.Data)!=null?DragDropEffects.Copy:DragDropEffects.None;
             live.DragDrop+=(s,e)=>{
@@ -222,6 +231,8 @@ partial class Orbit {
                     MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                 Commit(new Tile());
             };
+            importDeadline=new System.Windows.Forms.Timer{Interval=9000};
+            importDeadline.Tick+=(s,e)=>FinishIconRequest(iconRequest,null);
             Shown+=(s,e)=>{
                 SyncImage(imageRow);
                 string issue=owner.DeckLinkStatus(old);
@@ -315,10 +326,10 @@ partial class Orbit {
             record.Visible=input==DeckInput.Shortcut;
             string field="",help="",pickerText="Browse…";
             switch(input){
-                case DeckInput.App: field="Application or shortcut";pickerText="Browse apps…";help="Pick a Start menu app or browse for an .exe or .lnk.";break;
+                case DeckInput.App: field="Application or shortcut";pickerText="Browse apps…";help="Pick a Start menu app or browse for an .exe or .lnk. Orbit finds its icon when available.";break;
                 case DeckInput.File: field="File to open";pickerText="Choose file…";break;
                 case DeckInput.Folder: field="Folder to open";pickerText="Choose folder…";break;
-                case DeckInput.Web: field="Website address";help="Example: example.com. Orbit adds HTTPS if you leave it out.";break;
+                case DeckInput.Web: field="Website address";help="Example: example.com. Orbit adds HTTPS. Enter or Save finds the site icon; local sites require Import website icon.";break;
                 case DeckInput.Script: field="Trusted local script";pickerText="Choose script…";help="Choose an existing .ps1, .cmd, or .bat. It will not run from this editor.";break;
                 case DeckInput.Shortcut: field="Keys to send";help="Select Record shortcut, then press your keys. Testing a shortcut is separate from recording it.";break;
                 case DeckInput.Spooner: field="Spooner Systems app";pickerText="Browse for Spooner…";help="Select an existing SpoonerSystems.exe from the extracted official package.";break;
@@ -337,11 +348,14 @@ partial class Orbit {
         void SyncImage(Panel imageRow){
             bool allow=ImageAllowed();
             imageRow.Visible=imageHint.Visible=chooseGlyph.Visible=allow;
+            importIcon.Visible=allow&&ImportableIconAction();
+            importIcon.Enabled=!iconBusy;
+            importIcon.Text=action!=null&&action.Input==DeckInput.Web?"Import website icon…":"Import application icon…";
             resetImage.Enabled=icon!=""||builtInGlyph!="";
             image.Text=icon==""?"Choose image…":"Change image…";
             animate.Visible=allow&&EditorExtension(icon)==".gif";
             imageHint.Text=builtInGlyph!=""?"ORBIT icon: "+DeckGlyphName(builtInGlyph)+". Drop an image to replace it.":
-                icon==""?"Orbit supplies an icon. Drop a local image on the preview to use your own.":
+                icon==""?(ImportableIconAction()?"An app/site icon is imported on selection when available. Your own image always wins.":"Orbit supplies an icon. Drop a local image on the preview to use your own."):
                     "Images fit without cropping. GIF previews show a still.";
             RequestPreview(allow?icon:"");
             live.Invalidate();
@@ -365,7 +379,7 @@ partial class Orbit {
                 Report("Choose one accessible local PNG, JPG, BMP or GIF (8 MB or less).");
                 return false;
             }
-            icon=candidate;builtInGlyph="";Report("");SyncImage(imageRow);return true;
+            MarkManualIcon();icon=candidate;builtInGlyph="";Report("");SyncImage(imageRow);return true;
         }
 
         void UpdateColor(){swatch.BackColor=tint.HasValue?Color.FromArgb(tint.Value):owner.ink;live.Invalidate();}
@@ -387,6 +401,8 @@ partial class Orbit {
                 if(source.Visible)source.Focus();
                 return;
             }
+            if(iconBusy){saveWhenImported=true;Report("Finding the icon… The button will save when finished.");return;}
+            if(TryImportIcon(false)){saveWhenImported=true;Report("Finding the icon… The button will save when finished.");return;}
             Commit(DraftTile(target));
         }
         void Commit(Tile value){
@@ -395,11 +411,12 @@ partial class Orbit {
             Result=value;DialogResult=DialogResult.OK;Close();
         }
         void SelectedPath(string path){
-            source.Text=path;
+            sourceInteraction=true;lastImport="";source.Text=path;
             if(autoLabel&&action.Input!=DeckInput.Spooner){
                 string preferred=Path.GetFileNameWithoutExtension(path);
                 if(!string.IsNullOrWhiteSpace(preferred))SetLabel(preferred.Length>26?preferred.Substring(0,26):preferred);
             }
+            if(action.Input==DeckInput.App)TryImportIcon(false);
         }
         void BrowseSource(){
             if(action==null)return;
@@ -467,6 +484,66 @@ partial class Orbit {
             return base.ProcessCmdKey(ref message,keyData);
         }
 
+        bool ImportableIconAction(){return action!=null&&(action.Input==DeckInput.App||action.Input==DeckInput.Web);}
+        void MarkManualIcon(){CancelIconRequest();manualIcon=true;generatedIcon="";}
+        void CancelIconRequest(){
+            var request=iconRequest;iconRequest=null;
+            bool queued=queuedIconAction!=null;queuedIconAction=null;
+            if(request!=null)try{request.Cancel();if(queued)request.Dispose();}catch(ObjectDisposedException){}
+            iconBusy=false;saveWhenImported=false;
+            if(importDeadline!=null)importDeadline.Stop();
+            if(importIcon!=null)importIcon.Enabled=true;
+        }
+        // Exactly one extraction worker per editor. A new selection invalidates
+        // the previous result, but never queues any per-keystroke network requests.
+        int iconWorker;
+        bool TryImportIcon(bool explicitly){
+            if(closed||!IsHandleCreated||!ImportableIconAction()||iconBusy)return false;
+            string target,error;
+            if(!ValidateEditorInput(action,source.Text,out target,out error)){if(explicitly)Report(error);return false;}
+            bool website=action.Input==DeckInput.Web;
+            string key=(website?"web:":"app:")+target;
+            if(!explicitly&&(!sourceInteraction||manualIcon||builtInGlyph!=""||icon!=""&&icon!=generatedIcon||key==lastImport))return false;
+            if(explicitly&&(builtInGlyph!=""||icon!=""&&icon!=generatedIcon)&&
+                OrbitDialog.Show(this,"Replace the current artwork with the detected icon?","Import icon",MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return false;
+            // Existing website tiles are not fetched when merely opened. An
+            // automatic attempt is triggered by selecting/confirming/saving a source.
+            lastImport=key;
+            if(website&&!explicitly){Uri url;if(Uri.TryCreate(target,UriKind.Absolute,out url)&&LocalIconOrigin(url))return false;}
+            var request=new CancellationTokenSource();iconRequest=request;iconBusy=true;importIcon.Enabled=false;
+            string configPath=owner.config;
+            importDeadline.Start();Report(website?"Finding website icon…":"Finding application icon…");
+            queuedIconAction=()=>{var worker=new Thread(()=>{
+                string result=null;
+                try{
+                    using(var bitmap=website?ImportDeckWebsiteBitmap(target,explicitly,request.Token):ImportDeckApplicationBitmap(target,request.Token))
+                        if(bitmap!=null&&!request.IsCancellationRequested)result=StoreImportedIcon(configPath,bitmap,request.Token);
+                }catch{}
+                finally{
+                    Interlocked.Exchange(ref iconWorker,0);
+                    try{BeginInvoke((Action)(()=>{FinishIconRequest(request,result);request.Dispose();StartQueuedIconWorker();}));}catch(InvalidOperationException){request.Dispose();}
+                }
+            });
+            worker.IsBackground=true;worker.SetApartmentState(ApartmentState.STA);worker.Start();};
+            StartQueuedIconWorker();return true;
+        }
+        void StartQueuedIconWorker(){
+            if(queuedIconAction==null||closed||Interlocked.CompareExchange(ref iconWorker,1,0)!=0)return;
+            var start=queuedIconAction;queuedIconAction=null;
+            try{start();}catch{Interlocked.Exchange(ref iconWorker,0);FinishIconRequest(iconRequest,null);}
+        }
+        void FinishIconRequest(CancellationTokenSource request,string result){
+            if(request==null||request!=iconRequest||closed)return;
+            bool shouldSave=saveWhenImported;
+            CancelIconRequest();
+            if(!string.IsNullOrEmpty(result)){
+                icon=result;generatedIcon=result;builtInGlyph="";manualIcon=false;
+                SyncImage(imageRow);Report("Icon imported. You can still choose your own image.");
+            }else Report("No icon found. The default or current image is unchanged.");
+            if(shouldSave)SaveButton();
+        }
+
         void RequestPreview(string path){
             if(!IsHandleCreated)return;
             lock(previewGate){
@@ -530,6 +607,7 @@ partial class Orbit {
 
         protected override void Dispose(bool disposing){
             if(disposing){
+                CancelIconRequest();if(importDeadline!=null)importDeadline.Dispose();
                 lock(previewGate){
                     closed=true;
                     if(previewArt!=null){previewArt.Dispose();previewArt=null;}

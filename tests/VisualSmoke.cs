@@ -19,7 +19,7 @@ partial class Orbit {
         CheckFullscreenShell();
         CheckGraphMotion();
         if(args.Length>0&&args[0]=="--deck-only"){
-            CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckDeckPageRemoval();CheckEmptyDeckTiles();CheckDeckTileOperations();CheckDeckAccessibility();CheckDeckRecoveryIntegration();CheckDeckPresets();CheckButtonPresets();CheckDeckAppearanceP1();CheckDeckNavigation();
+            CheckDeckAppearance();CheckDeckDrag();CheckDeckPages();CheckDeckPageRemoval();CheckEmptyDeckTiles();CheckDeckTileOperations();CheckDeckAccessibility();CheckDeckRecoveryIntegration();CheckDeckPresets();CheckButtonPresets();CheckDeckAppearanceP1();CheckImportedIcons();CheckImportedIconEditor();CheckDeckNavigation();
             Console.WriteLine("Deck checks passed");return;
         }
         CheckFpsDialog();
@@ -51,7 +51,7 @@ partial class Orbit {
         CheckSpoonerPlacementCustomization();
         CheckVersionBadge(output);
         CheckDeckButtonEditor(output);
-        CheckDeckAppearanceP1(output);
+        CheckDeckAppearanceP1(output);CheckImportedIcons();CheckImportedIconEditor(output);
         CheckDeckNavigation(output);
         CheckBrandedDialogs(output);
         CheckOrbitHotkeys();
@@ -1318,8 +1318,8 @@ partial class Orbit {
                     field.Text="not a website";save.PerformClick();
                     Require(editor.Visible&&editor.Result==null&&EditorControl<Label>(editor,"DeckFeedback").Text.Contains("website"),
                         "An incomplete website was saved or did not receive guidance.");
-                    field.Text="example.com";save.PerformClick();
-                    Require(editor.Result!=null&&editor.Result.kind=="Website"&&editor.Result.target=="https://example.com"&&
+                    field.Text="127.0.0.1";save.PerformClick();
+                    Require(editor.Result!=null&&editor.Result.kind=="Website"&&editor.Result.target=="https://127.0.0.1"&&
                         editor.Result.label==old.label&&editor.Result.alignment==old.alignment&&editor.Result.textColor==old.textColor&&
                         editor.Result.fontSize==old.fontSize&&editor.Result.subtitle==old.subtitle&&editor.Result.animateGif==old.animateGif&&old.Encode()==encoded,
                         "Save lost existing tile appearance or mutated the caller before commit.");
