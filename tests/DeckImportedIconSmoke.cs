@@ -97,6 +97,7 @@ partial class Orbit {
             try{using(var result=ImportDeckWebsiteBitmap(url,true,CancellationToken.None))RequireIcon(result!=null&&result.Width==64,"explicit local site icon");}
             finally{listener.Stop();server.Join(2000);}
             RequireIcon(fixtureError==null&&requests==2,"direct root and icon only");
+            CheckWebsiteIconDeadline();
             if(installedDiscord){
                 var link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Discord Inc","Discord.lnk");
                 RequireIcon(File.Exists(link),"real installed Discord shortcut");
@@ -106,4 +107,22 @@ partial class Orbit {
             Console.WriteLine("App extraction, largest ICO, shortcut, Squirrel, managed retention, cancellation, private address and direct website fixture passed.");
         }finally{Directory.Delete(root,true);}
     }
-}
+
+    static void CheckWebsiteIconDeadline(){
+        var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();
+        var stop=new ManualResetEvent(false);var accepted=new ManualResetEvent(false);
+        var server=new Thread(()=>{
+            try{for(int i=0;i<2;i++)using(var connection=listener.AcceptTcpClient()){accepted.Set();stop.WaitOne(11000);stop.Reset();}}
+            catch(SocketException){}catch(ObjectDisposedException){}
+        });server.IsBackground=true;server.Start();
+        string url="http://127.0.0.1:"+((IPEndPoint)listener.LocalEndpoint).Port+"/";
+        try{
+            var elapsed=System.Diagnostics.Stopwatch.StartNew();
+            using(var canceled=new CancellationTokenSource()){
+                var cancel=new Thread(()=>{accepted.WaitOne(3500);Thread.Sleep(100);canceled.Cancel();});cancel.IsBackground=true;cancel.Start();
+                RequireIcon(ImportDeckWebsiteBitmap(url,true,canceled.Token)==null&&elapsed.ElapsedMilliseconds<2500,"cancellation interrupts slow network read");cancel.Join(2000);
+            }
+            stop.Set();elapsed.Restart();
+            RequireIcon(ImportDeckWebsiteBitmap(url,true,CancellationToken.None)==null&&elapsed.ElapsedMilliseconds>=6000&&elapsed.ElapsedMilliseconds<10500,"slow website total deadline");
+        }finally{stop.Set();listener.Stop();server.Join(2000);if(!server.IsAlive){stop.Dispose();accepted.Dispose();}}
+    }}
