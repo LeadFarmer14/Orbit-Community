@@ -152,6 +152,11 @@ partial class Orbit {
             int pid=System.Diagnostics.Process.GetCurrentProcess().Id;
             var foreground=SpoonerReturnWindow.ForegroundWindow();
             int topmost=TaskSwitchPresentation.ReadStyle(companion.Handle)&8;
+            // SW_SHOWNOACTIVATE does not put the newly shown form above an
+            // existing one. Establish the initial order explicitly, then
+            // verify the actual candidate can reverse it without activation.
+            RequireReturn(SpoonerReturnWindow.ActivateCompanion(owner.Handle,pid,true),"Could not establish fixture owner order.");
+            Application.DoEvents();
             RequireReturn(!SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,IntPtr.Zero),
                 "Fixture must start behind ORBIT's synthetic owner.");
             RequireReturn(!SpoonerReturnWindow.ActivateCompanion(companion.Handle,pid+999999,true),
