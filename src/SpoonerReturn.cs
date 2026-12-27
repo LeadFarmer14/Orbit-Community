@@ -570,6 +570,14 @@ partial class Orbit {
             if(candidate!=IntPtr.Zero){
                 explicitWindow=candidate;
                 ActivateCompanion(candidate,companionPid,handoffPassive);
+                // Windows can accept a nonactivating raise but leave the
+                // z-order unchanged. Only for the user's explicit same-display
+                // handoff, move OUR window below the verified companion rather
+                // than forcing focus or changing either window's topmost band.
+                if(orbit.IsHandleCreated&&GetForegroundWindow()==orbit.Handle&&
+                    !IsIconic(candidate)&&IsWindowVisible(candidate)&&
+                    Screen.FromHandle(candidate).Bounds==Screen.FromHandle(orbit.Handle).Bounds)
+                    PlaceOwnerBehindCompanion(orbit.Handle,candidate,companionPid);
                 SyncForeground();
             }
             if(!handoff.Pending)startupTimer.Stop();
@@ -748,6 +756,27 @@ partial class Orbit {
             const uint BringToFront=0x4253; // ASYNCWINDOWPOS | NOOWNERZORDER | SHOWWINDOW | NOACTIVATE | NOMOVE | NOSIZE
             return OwnsWindow(window,processId)&&SetWindowPos(window,IntPtr.Zero,0,0,0,0,BringToFront);
         }
+        internal static bool PlaceOwnerBehindCompanion(IntPtr owner,IntPtr candidate,int processId){
+            if(owner==candidate||!OwnsWindow(candidate,processId)||!IsWindowVisible(owner)||
+                !IsWindowVisible(candidate)||IsIconic(owner)||IsIconic(candidate))return false;
+            uint ownerPid;
+            if(GetWindowThreadProcessId(owner,out ownerPid)==0||ownerPid!=GetCurrentProcessId())return false;
+            // If already ordered, do not issue any z-order operation.
+            bool candidateFirst=false,found=false;
+            EnumWindows((h,p)=>{
+                if(h==candidate){candidateFirst=true;found=true;return false;}
+                if(h==owner){found=true;return false;}
+                return true;
+            },IntPtr.Zero);
+            if(!found)return false;
+            if(candidateFirst)return true;
+            // SetWindowPos can change a window's TOPMOST group if the
+            // insertion point is in another group. Preserve both styles.
+            if((GetWindowLong(owner,-20)&8)!=(GetWindowLong(candidate,-20)&8))return false;
+            const uint PlaceBehind=0x213; // NOOWNERZORDER | NOACTIVATE | NOMOVE | NOSIZE
+            return OwnsWindow(candidate,processId)&&SetWindowPos(owner,candidate,0,0,0,0,PlaceBehind);
+        }
+        [DllImport("kernel32.dll")] static extern uint GetCurrentProcessId();
         static bool OwnsWindow(IntPtr hwnd,int processId){
             uint pid;
             return hwnd!=IntPtr.Zero&&GetWindowThreadProcessId(hwnd,out pid)!=0&&pid==(uint)processId;

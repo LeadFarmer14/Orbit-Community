@@ -155,7 +155,7 @@ partial class Orbit {
             // SW_SHOWNOACTIVATE does not put the newly shown form above an
             // existing one. Establish the initial order explicitly, then
             // verify the actual candidate can reverse it without activation.
-            RequireReturn(SpoonerReturnWindow.ActivateCompanion(owner.Handle,pid,true),"Could not establish fixture owner order.");
+            RequireReturn(SpoonerReturnWindow.PlaceOwnerBehindCompanion(companion.Handle,owner.Handle,pid),"Could not establish fixture owner order.");
             Application.DoEvents();
             RequireReturn(!SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,IntPtr.Zero),
                 "Fixture must start behind ORBIT's synthetic owner.");
@@ -163,6 +163,8 @@ partial class Orbit {
                 "An HWND not owned by the verified PID must never be raised.");
             RequireReturn(SpoonerReturnWindow.ActivateCompanion(companion.Handle,pid,true),
                 "Explicit non-activating companion raise failed.");
+            RequireReturn(SpoonerReturnWindow.PlaceOwnerBehindCompanion(owner.Handle,companion.Handle,pid),
+                "Explicit relative visual fallback was rejected.");
             Application.DoEvents();
             RequireReturn(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,IntPtr.Zero)&&
                 (TaskSwitchPresentation.ReadStyle(companion.Handle)&8)==topmost&&
@@ -174,6 +176,7 @@ partial class Orbit {
             while(companion.WindowState==FormWindowState.Minimized&&clock.ElapsedMilliseconds<1500){Application.DoEvents();System.Threading.Thread.Sleep(20);}
             RequireReturn(companion.WindowState!=FormWindowState.Minimized,"Passive native restore must recover a minimized companion.");
             RequireReturn(SpoonerReturnWindow.ActivateCompanion(companion.Handle,pid,true),"Restored companion raise failed.");
+            RequireReturn(SpoonerReturnWindow.PlaceOwnerBehindCompanion(owner.Handle,companion.Handle,pid),"Restored relative fallback failed.");
             Application.DoEvents();
             RequireReturn(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,IntPtr.Zero)&&
                 (TaskSwitchPresentation.ReadStyle(companion.Handle)&8)==topmost,
