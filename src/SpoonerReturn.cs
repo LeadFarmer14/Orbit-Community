@@ -15,6 +15,11 @@ partial class Orbit {
     void ShowSpoonerReturn(Process started,bool reportLaunchFailure=false,IntPtr existingWindow=default(IntPtr),bool passive=false) {
         SpoonerReturnWindow next=null;
         try {
+            // A repeated tab click must reuse the live exact-process watcher,
+            // not restore/reapply task-switch styles during the handoff.
+            if(spoonerReturn!=null&&spoonerReturn.MatchesCompanion(started.Id)){
+                spoonerReturn.RequestHandoff(existingWindow,passive);started.Dispose();return;
+            }
             if(spoonerReturn!=null)spoonerReturn.Close();
             next=new SpoonerReturnWindow(this,started,reportLaunchFailure,existingWindow,passive);
             spoonerReturn=next;
@@ -185,8 +190,34 @@ partial class Orbit {
         return presented&&foregroundChanged&&ownerIsForeground;
     }
 
-    internal static bool ShouldShowSpoonerReturn(bool placementAvailable,bool sameDisplay,bool orbitForeground,bool areaVisible){
-        return placementAvailable&&areaVisible&&!(sameDisplay&&orbitForeground);
+    internal static bool ShouldShowSpoonerReturn(bool placementAvailable,bool sameDisplay,bool orbitForeground,bool areaVisible,bool visualHandoff=false){
+        return placementAvailable&&areaVisible&&(!(sameDisplay&&orbitForeground)||visualHandoff);
+    }
+
+    // One explicit handoff, bounded to eight seconds. Actual foreground
+    // state (not a delayed WinEvent's HWND) controls whether retries are safe.
+    internal sealed class SpoonerHandoff {
+        internal const int Deadline=8000;
+        internal bool Pending {get;private set;}
+        internal bool Visual {get;private set;}
+        bool expired;
+        IntPtr origin;
+        long start;
+        internal void Begin(IntPtr foreground,long now){origin=foreground;start=now;Pending=true;Visual=true;expired=false;}
+        internal bool MayRetry(IntPtr current,bool owner,bool companion,long now){
+            if(!Pending)return false;
+            if(now-start>=Deadline){expired=true;Cancel();return false;}
+            if(current!=origin&&!owner&&!companion){Cancel();return false;}
+            return true;
+        }
+        internal void ObserveForeground(bool changed,bool companion){
+            // Once presented, a real return to ORBIT or another app is not a
+            // reason to steal focus, even if a companion is still topmost.
+            if(!Pending&&changed&&!companion)Visual=false;
+        }
+        internal void Complete(){Pending=false;}
+        internal void Cancel(){Pending=false;Visual=false;}
+        internal bool TakeTimeout(){bool result=expired;expired=false;return result;}
     }
 
     // Do not change ShowInTaskbar (WinForms can recreate the handle), hide the
@@ -314,11 +345,12 @@ partial class Orbit {
         readonly TaskSwitchPresentation taskSwitch;
         bool presented;
         readonly Timer startupTimer;
-        readonly IntPtr explicitWindow;
+        IntPtr explicitWindow;
         IntPtr lastForeground;
+        readonly SpoonerHandoff handoff=new SpoonerHandoff();
+        bool handoffPassive;
         Process companion;
         IntPtr foregroundHook,locationHook,moveEndHook,visibilityHook,trackedWindow;
-        bool permitPassive=true;
         bool hadWindow,closingControl,fallbackNoted;
 
         public SpoonerReturnWindow(Orbit owner,Process started,bool reportLaunchFailure,IntPtr existingWindow,bool passive) {
@@ -333,19 +365,12 @@ partial class Orbit {
             callback=OnWindowEvent;
             lastForeground=GetForegroundWindow();
             explicitWindow=existingWindow;
-            startupTimer=new Timer{Interval=100};
+            handoffPassive=passiveStart;
+            startupTimer=new Timer{Interval=250};
             startupTimer.Tick+=(s,e)=>{
-                if(permitPassive&&!Visible){
-                    if(explicitWindow!=IntPtr.Zero&&sessionAge.ElapsedMilliseconds<1800)
-                        ActivateCompanion(explicitWindow,companionPid,passiveStart);
-                    else if(passiveStart&&explicitWindow==IntPtr.Zero&&sessionAge.ElapsedMilliseconds<8000){
-                        var first=FindCompanionWindow(companionPid,true);
-                        if(first!=IntPtr.Zero)ActivateCompanion(first,companionPid,true);
-                    }
-                }
-                SyncForeground();
-                if(Visible||!permitPassive||(explicitWindow!=IntPtr.Zero?sessionAge.ElapsedMilliseconds>=1800:
-                    trackedWindow!=IntPtr.Zero||sessionAge.ElapsedMilliseconds>=8000))startupTimer.Stop();
+                try{AdvanceHandoff();}
+                catch(Win32Exception){handoff.Cancel();startupTimer.Stop();RestoreUnavailableControl();}
+                catch(InvalidOperationException){handoff.Cancel();startupTimer.Stop();RestoreUnavailableControl();}
             };
             // Windows hides owned tool windows when Orbit is minimized.
             // Keep it independent but scoped to the owner's lifetime.
@@ -469,7 +494,7 @@ partial class Orbit {
 
         void ReturnToOrbit(bool activate){
             if(orbit.IsDisposed)return;
-            permitPassive=false;
+            handoff.Cancel();
             presented=false;
             startupTimer.Stop();
             Hide();
@@ -509,35 +534,53 @@ partial class Orbit {
             companion.EnableRaisingEvents=true;
             companion.Exited+=OnCompanionExit;
             if(companion.HasExited)OnCompanionExit(companion,EventArgs.Empty);
-            else {
-                if(explicitWindow!=IntPtr.Zero)ActivateCompanion(explicitWindow,companionPid,passiveStart);
-                SyncForeground();
-                if(!Visible&&(explicitWindow!=IntPtr.Zero||trackedWindow==IntPtr.Zero))startupTimer.Start();
-            }
+            else RequestHandoff(explicitWindow,passiveStart);
             return true;
+        }
+
+        internal bool MatchesCompanion(int processId){
+            if(closingControl||IsDisposed||companionPid!=processId||companion==null)return false;
+            try{return !companion.HasExited;}catch(InvalidOperationException){return false;}
+        }
+        internal void RequestHandoff(IntPtr window,bool passive){
+            if(closingControl||IsDisposed||orbit.IsDisposed)return;
+            explicitWindow=OwnsWindow(window,companionPid)?window:IntPtr.Zero;
+            handoffPassive=passive;
+            handoff.Begin(GetForegroundWindow(),sessionAge.ElapsedMilliseconds);
+            fallbackNoted=false;
+            AdvanceHandoff();
+            if(handoff.Pending)startupTimer.Start();
+        }
+        void AdvanceHandoff(){
+            if(closingControl||IsDisposed||orbit.IsDisposed){startupTimer.Stop();return;}
+            SyncForeground();
+            IntPtr actual=GetForegroundWindow();
+            bool owner=orbit.IsHandleCreated&&actual==orbit.Handle;
+            bool target=OwnsWindow(actual,companionPid);
+            if(!handoff.MayRetry(actual,owner,target,sessionAge.ElapsedMilliseconds)){
+                startupTimer.Stop();
+                if(handoff.TakeTimeout()&&!handoffPassive&&!presented)
+                    orbit.Notify("Spooner is running but its window did not come forward. Use Alt+Tab, or open its window manually and click the Spooner tab again.");
+                return;
+            }
+            // A minimized/slow starting window is retried only while the
+            // initiating foreground or exact companion stays in control.
+            var candidate=OwnsWindow(explicitWindow,companionPid)&&IsMainSize(explicitWindow,true)?
+                explicitWindow:FindCompanionWindow(companionPid,true);
+            if(candidate!=IntPtr.Zero){
+                explicitWindow=candidate;
+                ActivateCompanion(candidate,companionPid,handoffPassive);
+                SyncForeground();
+            }
+            if(!handoff.Pending)startupTimer.Stop();
         }
 
         void OnWindowEvent(IntPtr hook,uint kind,IntPtr hwnd,int objectId,int childId,uint threadId,uint time) {
             if(closingControl||IsDisposed)return;
             try {
                 if(kind==ForegroundEvent){
-                    uint pid;
-                    GetWindowThreadProcessId(hwnd,out pid);
-                    if(ShouldFinishPresentation(presented,hwnd!=lastForeground,
-                        orbit.IsHandleCreated&&hwnd==orbit.Handle)){
-                        // An incidental OS focus transition is not the
-                        // explicit Return/Dismiss command. Keep watching
-                        // this exact companion PID so its next activation
-                        // restores the control without relaunching anything.
-                        presented=false;
-                        CancelGesture();
-                        if(Visible)Hide();
-                        if(taskSwitch.SetPresented(false))orbit.SyncFullscreenTaskbar(true);
-                        orbit.RefreshWork();
-                    }
-                    if(pid==(uint)companionPid)permitPassive=true;
-                    else if(hwnd!=lastForeground)permitPassive=false;
-                    lastForeground=hwnd;
+                    // Out-of-context WinEvents can arrive after a later
+                    // activation. Never act on a stale callback HWND.
                     SyncForeground();
                 }else if(hwnd!=IntPtr.Zero&&objectId==0&&childId==0&&
                     (hwnd==trackedWindow||kind==ShowEvent||trackedWindow==IntPtr.Zero))
@@ -557,6 +600,13 @@ partial class Orbit {
             IntPtr hwnd=GetForegroundWindow();
             uint pid;
             GetWindowThreadProcessId(hwnd,out pid);
+            bool ownerForeground=orbit.IsHandleCreated&&hwnd==orbit.Handle;
+            bool targetForeground=pid==(uint)companionPid;
+            handoff.ObserveForeground(hwnd!=lastForeground,targetForeground);
+            lastForeground=hwnd;
+            // Cancel before any retry or visibility decision if the user
+            // switched to a different external app during the handoff.
+            if(handoff.Pending)handoff.MayRetry(hwnd,ownerForeground,targetForeground,sessionAge.ElapsedMilliseconds);
 
             var candidate=pid==(uint)companionPid&&IsMainSize(hwnd,false)?hwnd:
                 OwnsWindow(explicitWindow,companionPid)&&IsMainSize(explicitWindow,false)?explicitWindow:
@@ -589,11 +639,17 @@ partial class Orbit {
             // app. While the return control is unavailable, keep ORBIT
             // available to Alt+Tab rather than stranding the user.
             bool overlayAbove=false;
-            bool areaVisible=placementAvailable&&!(sameDisplay&&orbitForeground)&&
-                ReturnAreaVisible(candidate,next,Handle,out overlayAbove);
-            bool showReturn=ShouldShowSpoonerReturn(placementAvailable,sameDisplay,orbitForeground,areaVisible);
-            if(taskSwitch.SetPresented(OwnsTaskSwitchPresentation(ownerVisible,showReturn,sameDisplay)))
+            bool areaVisible=placementAvailable&&ReturnAreaVisible(candidate,next,Handle,out overlayAbove);
+            bool showReturn=ShouldShowSpoonerReturn(placementAvailable,sameDisplay,orbitForeground,areaVisible,handoff.Visual);
+            // If Windows denied activation yet placed Spooner above ORBIT,
+            // z-order (not foreground identity) proves the visual handoff.
+            // Keep ORBIT's task-switch style alone while it remains foreground.
+            if(taskSwitch.SetPresented(OwnsTaskSwitchPresentation(ownerVisible,showReturn,sameDisplay)&&!orbitForeground))
                 orbit.SyncFullscreenTaskbar(true);
+            if(companionVisible&&(targetForeground||showReturn)){
+                handoff.Complete();
+                startupTimer.Stop();
+            }
             if(!companionVisible){
                 bool hadPresentation=presented;
                 presented=false;
@@ -680,15 +736,17 @@ partial class Orbit {
         public static bool ActivateCompanion(IntPtr window,int processId,bool keepForeground=false) {
             if(!OwnsWindow(window,processId))return false;
             bool passive=keepForeground||IsNonActivating(window);
-            ShowWindowAsync(window,keepForeground?4:IsIconic(window)?9:8);
-            if(passive){
-                var wasTopMost=(GetWindowLong(window,-20)&8)!=0;
-                uint flags=0x4053; // ASYNCWINDOWPOS | SHOWWINDOW | NOACTIVATE | NOMOVE | NOSIZE
-                SetWindowPos(window,new IntPtr(-1),0,0,0,0,flags);
-                if(!wasTopMost&&OwnsWindow(window,processId))
-                    SetWindowPos(window,new IntPtr(-2),0,0,0,0,flags);
-            }else SetForegroundWindow(window);
-            return true;
+            // SW_RESTORE is asynchronous across processes. Do not activate
+            // a still-minimized HWND; the bounded handoff will observe it
+            // again after its owner has processed the restore request.
+            if(IsIconic(window))return ShowWindowAsync(window,passive?4:9);
+            if(!IsWindowVisible(window))return ShowWindowAsync(window,passive?4:8);
+            if(!passive&&SetForegroundWindow(window))return true;
+            // HWND_TOP raises within the native z-order band. Never toggle
+            // TOPMOST/NOTOPMOST, change the companion's permanent style,
+            // or attach input threads to bypass Windows focus restrictions.
+            const uint BringToFront=0x4253; // ASYNCWINDOWPOS | NOOWNERZORDER | SHOWWINDOW | NOACTIVATE | NOMOVE | NOSIZE
+            return OwnsWindow(window,processId)&&SetWindowPos(window,IntPtr.Zero,0,0,0,0,BringToFront);
         }
         static bool OwnsWindow(IntPtr hwnd,int processId){
             uint pid;

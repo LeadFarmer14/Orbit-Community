@@ -147,19 +147,25 @@ partial class Orbit {
         try {
             var foreground=SpoonerReturnWindow.ForegroundWindow();
             int matches=0;
+            var verified=new List<Process>();
             foreach(var process in processes) {
                 string path=SpoonerProcessPath(process);
                 if(path==null||(requestedPath!=null&&!string.Equals(path,requestedPath,StringComparison.OrdinalIgnoreCase)))continue;
+                verified.Add(process);
                 IntPtr window;
                 try{window=SpoonerReturnWindow.FindCompanionWindow(process.Id,true);}catch(InvalidOperationException){continue;}
                 if(window==IntPtr.Zero)continue;
                 if(window==foreground){chosen=process;target=window;matches=1;break;}
                 if(++matches==1){chosen=process;target=window;}
             }
+            // A single verified manually started process may still be
+            // restoring or creating its main HWND. Watch it instead of
+            // starting a second copy or asking the user to choose an exe.
+            if(chosen==null&&verified.Count==1){chosen=verified[0];matches=1;target=IntPtr.Zero;}
             if(chosen==null||(requestedPath==null&&matches!=1))return false;
             var active=chosen;
             chosen=null;
-            // Ownership transfers only after there is one verified, usable running window.
+            // Ownership transfers for the verified running process only.
             processes=processes.Where(p=>p!=active).ToArray();
             ShowSpoonerReturn(active,false,target,passive);
             return true;

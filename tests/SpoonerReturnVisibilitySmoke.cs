@@ -78,6 +78,35 @@ partial class Orbit {
         RequireReturn(ShouldFinishPresentation(true,true,true)&&
             ShouldShowSpoonerReturn(true,true,false,true),
             "Paused presentation must allow recovery when Spooner becomes visible again.");
+        var handoff=new SpoonerHandoff();
+        IntPtr owner=new IntPtr(101),companion=new IntPtr(102),other=new IntPtr(103);
+        handoff.Begin(owner,0);
+        RequireReturn(handoff.MayRetry(owner,true,false,100)&&handoff.Pending,
+            "ORBIT's own foreground during an async restore must not cancel the requested handoff.");
+        RequireReturn(handoff.MayRetry(companion,false,true,200)&&handoff.Pending,
+            "Companion startup/activation before its usable window must not cancel the handoff.");
+        RequireReturn(ShouldShowSpoonerReturn(true,true,true,true,handoff.Visual)&&
+            !ShouldShowSpoonerReturn(true,true,true,false,handoff.Visual),
+            "An explicit nonactivating handoff must use verified z-order, never cover an unrelated window.");
+        handoff.Complete();
+        RequireReturn(!handoff.Pending&&!handoff.MayRetry(owner,true,false,500)&&handoff.Visual,
+            "A presented companion must stop retrying while visual fallback stays in place.");
+        handoff.ObserveForeground(true,false);
+        RequireReturn(!handoff.Visual&&!ShouldShowSpoonerReturn(true,true,true,true,handoff.Visual),
+            "A genuine later ORBIT activation must pause visual fallback and keep Alt+Tab.");
+        handoff.Begin(owner,1000);
+        RequireReturn(!handoff.MayRetry(other,false,false,1200)&&!handoff.Pending&&!handoff.Visual&&!handoff.TakeTimeout(),
+            "Switching to a different foreground application must stop retries immediately.");
+        handoff.Begin(owner,2000);
+        RequireReturn(handoff.MayRetry(owner,true,false,9999)&&!handoff.MayRetry(owner,true,false,10000)&&
+            handoff.TakeTimeout()&&!handoff.TakeTimeout(),
+            "Slow startup must stop after one bounded timeout, not poll or repeatedly notify.");
+        handoff.Begin(other,11000);
+        RequireReturn(handoff.MayRetry(other,false,false,11100),
+            "A passive hotkey may preserve its initiating non-ORBIT foreground app.");
+        handoff.Cancel();
+        RequireReturn(!handoff.Pending&&!handoff.Visual,"Explicit return must cancel pending handoff.");
+        Console.WriteLine("Spooner bounded handoff, visual fallback, later focus and no-retry policies passed.");
         Console.WriteLine("Spooner return visibility: "+count+" display/DPI combinations, clipped/default/custom placement and focus/occlusion policies passed.");
     }
     sealed class PassiveSpoonerRegressionWindow:Form{
@@ -115,5 +144,36 @@ partial class Orbit {
                 "Visible region must recover after the unrelated cover hides.");
         }
         Console.WriteLine("Native offscreen 2560x720 topmost burial, recovery and unrelated-cover checks passed.");
+        // Actual non-activating Windows z-order handoff on a manually
+        // existing synthetic companion; no process launch or real desktop cover.
+        using(var companion=new PassiveSpoonerRegressionWindow(area))
+        using(var owner=new PassiveSpoonerRegressionWindow(area)){
+            companion.Show();owner.Show();Application.DoEvents();
+            int pid=System.Diagnostics.Process.GetCurrentProcess().Id;
+            var foreground=SpoonerReturnWindow.ForegroundWindow();
+            int topmost=TaskSwitchPresentation.ReadStyle(companion.Handle)&8;
+            RequireReturn(!SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,IntPtr.Zero),
+                "Fixture must start behind ORBIT's synthetic owner.");
+            RequireReturn(!SpoonerReturnWindow.ActivateCompanion(companion.Handle,pid+999999,true),
+                "An HWND not owned by the verified PID must never be raised.");
+            RequireReturn(SpoonerReturnWindow.ActivateCompanion(companion.Handle,pid,true),
+                "Explicit non-activating companion raise failed.");
+            Application.DoEvents();
+            RequireReturn(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,IntPtr.Zero)&&
+                (TaskSwitchPresentation.ReadStyle(companion.Handle)&8)==topmost&&
+                SpoonerReturnWindow.ForegroundWindow()==foreground,
+                "Native visual handoff must out-rank ORBIT without stealing focus or changing TOPMOST.");
+            companion.WindowState=FormWindowState.Minimized;Application.DoEvents();
+            RequireReturn(SpoonerReturnWindow.ActivateCompanion(companion.Handle,pid,true),"Minimized restore was rejected.");
+            var clock=System.Diagnostics.Stopwatch.StartNew();
+            while(companion.WindowState==FormWindowState.Minimized&&clock.ElapsedMilliseconds<1500){Application.DoEvents();System.Threading.Thread.Sleep(20);}
+            RequireReturn(companion.WindowState!=FormWindowState.Minimized,"Passive native restore must recover a minimized companion.");
+            RequireReturn(SpoonerReturnWindow.ActivateCompanion(companion.Handle,pid,true),"Restored companion raise failed.");
+            Application.DoEvents();
+            RequireReturn(SpoonerReturnWindow.ReturnAreaVisible(companion.Handle,position,IntPtr.Zero)&&
+                (TaskSwitchPresentation.ReadStyle(companion.Handle)&8)==topmost,
+                "Restored companion must recover visual order and retain original style.");
+        }
+        Console.WriteLine("Native existing/minimized companion handoff, exact PID and preserved z-order band checks passed.");
     }
 }
