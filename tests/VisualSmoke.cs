@@ -1549,7 +1549,7 @@ partial class Orbit {
                 string browsePath=files[1];
                 string[] found=new string[0];
                 form.spoonerNavigationOverride=new SpoonerNavigationActions{
-                    UseRunning=()=>running,FindCopies=()=>{find++;return found;},
+                    UseRunning=()=>{Require(form.orbitModalDepth==0,"Running discovery must precede modal scope.");return running;},FindCopies=()=>{find++;return found;},
                     Browse=hint=>{Require(hint.Contains("SpoonerSystems.exe"),"Companion browse lost official executable hint.");browse++;return browsePath;},
                     Launch=path=>launched.Add(path),Download=()=>download++
                 };
