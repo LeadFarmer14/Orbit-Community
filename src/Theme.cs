@@ -249,7 +249,11 @@ partial class Orbit {
         if(full&&FullControl(false).Contains(point)){WindowState=FormWindowState.Minimized;return;}
         if(HeaderButton(0).Contains(point)||HeaderButton(1).Contains(point)){
             deck=HeaderButton(1).Contains(point);editing=false;note="";
-        }else if(HeaderButton(2).Contains(point))RunOrbitDialog(OpenSpoonerCompanion);
+        }else if(HeaderButton(2).Contains(point)){
+            // The running-companion path is navigation, not a modal dialog.
+            // Do not stop/restart Deck touch/media or refresh before handoff.
+            OpenSpoonerCompanion();return;
+        }
         else if(deck&&HeaderButton(3).Contains(point)){editing=!editing;note="";}
         else if(SettingsButton().Contains(point))RunOrbitDialog(Settings);
         RefreshWork();

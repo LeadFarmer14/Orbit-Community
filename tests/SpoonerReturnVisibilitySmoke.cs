@@ -6,7 +6,10 @@ using System.Windows.Forms;
 static class SpoonerReturnVisibilitySmoke {
     [STAThread] static void Main(string[] args){
         Orbit.CheckSpoonerReturnVisibilityRegression();
-        if(args.Length>0&&args[0]=="--native-offscreen")Orbit.CheckSpoonerReturnNativeZOrder();
+        if(args.Length>0&&args[0]=="--native-offscreen"){
+            Orbit.CheckSpoonerReturnNativeZOrder();
+            Orbit.CheckSpoonerFastHeaderNavigation();
+        }
     }
 }
 partial class Orbit {
@@ -104,6 +107,15 @@ partial class Orbit {
         handoff.Begin(other,11000);
         RequireReturn(handoff.MayRetry(other,false,false,11100),
             "A passive hotkey may preserve its initiating non-ORBIT foreground app.");
+        RequireReturn(handoff.MayPlaceRelative(other,false,false,true,11100)&&
+            !handoff.MayPlaceRelative(other,false,false,false,11100),
+            "A nonactivating Deck click with game foreground on another monitor must permit only the bounded same-display fallback.");
+        RequireReturn(handoff.RetryInterval(11100)==50&&handoff.RetryInterval(11800)==250,
+            "A warm restore needs a quick retry, then a bounded slower startup cadence.");
+        RequireReturn(handoff.MayPlaceRelative(owner,true,false,false,11120),
+            "Normal ORBIT foreground must retain exact relative fallback.");
+        RequireReturn(!handoff.MayPlaceRelative(new IntPtr(104),false,false,true,11150)&&!handoff.Pending,
+            "An unrelated foreground change after activation must cancel the relative fallback.");
         handoff.Cancel();
         RequireReturn(!handoff.Pending&&!handoff.Visual,"Explicit return must cancel pending handoff.");
         Console.WriteLine("Spooner bounded handoff, visual fallback, later focus and no-retry policies passed.");
@@ -185,5 +197,54 @@ partial class Orbit {
                 "Restored companion must recover visual order and retain original style.");
         }
         Console.WriteLine("Native existing/minimized companion handoff, exact PID and preserved z-order band checks passed.");
+        // Already-visible native fixtures can repeatedly swap without a
+        // minimize/restore cycle, activation or new process.
+        using(var companion=new PassiveSpoonerRegressionWindow(area))
+        using(var owner=new PassiveSpoonerRegressionWindow(position)){
+            companion.Show();owner.Show();Application.DoEvents();
+            int pid=System.Diagnostics.Process.GetCurrentProcess().Id;
+            int topmost=TaskSwitchPresentation.ReadStyle(companion.Handle)&8;
+            var foreground=SpoonerReturnWindow.ForegroundWindow();
+            long worst=0;
+            for(int i=0;i<16;i++){
+                var sw=System.Diagnostics.Stopwatch.StartNew();
+                RequireReturn(SpoonerReturnWindow.PlaceOwnerInFrontOfCompanion(owner.Handle,companion.Handle,pid),"Warm return rejected.");
+                RequireReturn(SpoonerReturnWindow.CompanionRelativeOrder(owner.Handle,companion.Handle)<0,"Warm return did not reveal owner.");
+                RequireReturn(SpoonerReturnWindow.PlaceOwnerBehindCompanion(owner.Handle,companion.Handle,pid),"Warm companion switch rejected.");
+                RequireReturn(SpoonerReturnWindow.CompanionRelativeOrder(owner.Handle,companion.Handle)>0,"Warm companion did not come forward.");
+                RequireReturn((TaskSwitchPresentation.ReadStyle(owner.Handle)&8)==topmost&&companion.WindowState!=FormWindowState.Minimized&&
+                    (TaskSwitchPresentation.ReadStyle(companion.Handle)&8)==topmost&&SpoonerReturnWindow.ForegroundWindow()==foreground,
+                    "Warm swap minimized, changed topmost or stole foreground.");
+                worst=Math.Max(worst,sw.ElapsedMilliseconds);
+            }
+            RequireReturn(!SpoonerReturnWindow.PlaceOwnerInFrontOfCompanion(owner.Handle,companion.Handle,pid+999999),"Wrong PID must deny warm return.");
+            Console.WriteLine("16 warm native round-trips, worst "+worst+" ms, no activation/minimize.");
+        }
+    }
+    internal static void CheckSpoonerFastHeaderNavigation(){
+        // Hidden form with test-only navigation callbacks; no launch,
+        // dialogs, taskbar focus, personal settings write or on-screen input.
+        using(var form=new Orbit()){
+            form.full=false;form.ClientSize=new Size(1280,720);form.editing=false;
+            int running=0;
+            form.spoonerNavigationOverride=new SpoonerNavigationActions{
+                UseRunning=()=>{RequireReturn(form.orbitModalDepth==0,"Running tab entered a modal scope before switching.");running++;return true;},
+                FindCopies=()=>{throw new InvalidOperationException("Running switch scanned disk.");},
+                Browse=hint=>{throw new InvalidOperationException("Running switch browsed.");},
+                Launch=path=>{throw new InvalidOperationException("Running switch launched.");},
+                Download=()=>{throw new InvalidOperationException("Running switch downloaded.");}
+            };
+            var clock=System.Diagnostics.Stopwatch.StartNew();
+            for(int i=0;i<48;i++){
+                form.deck=(i%2==0);
+                var r=form.HeaderButton(2);
+                var point=new Point(r.X+r.Width/2,r.Y+r.Height/2);
+                var mouse=new MouseEventArgs(MouseButtons.Left,1,point.X,point.Y,0);
+                form.DeckPointerDown(mouse);form.DeckPointerUp(mouse);
+                RequireReturn(form.orbitModalDepth==0&&form.deck==(i%2==0),"Running switch changed modal or original view state.");
+            }
+            RequireReturn(running==48,"All Deck/Dashboard header clicks must issue one running handoff.");
+            Console.WriteLine("48 actual hidden Deck/Dashboard pointer fast-path clicks in "+clock.ElapsedMilliseconds+" ms; no discovery, modal, launch or persisted changes.");
+        }
     }
 }

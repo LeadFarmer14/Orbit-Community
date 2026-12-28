@@ -141,6 +141,9 @@ partial class Orbit {
     }
 
     bool TryUseRunningSpooner(string requestedPath,bool passive=false) {
+        // Tab/hotkey switches may reuse the already verified exact process.
+        // Explicitly configured alternate paths still require path matching.
+        if(requestedPath==null&&spoonerReturn!=null&&spoonerReturn.TryTrackedHandoff(passive))return true;
         var processes=Process.GetProcessesByName(Path.GetFileNameWithoutExtension(SpoonerExe));
         Process chosen=null;
         IntPtr target=IntPtr.Zero;
@@ -217,7 +220,6 @@ partial class Orbit {
         // The global shortcut does not scan the filesystem or approve a newly
         // detected copy. Only the path a user already chose for a tile may launch.
         if(!RenderingVisible)return false;
-        if(spoonerReturn!=null)return true;
         try{
             if(TryUseRunningSpooner(null,true))return true;
             if(!allowLaunch)return false;
@@ -252,6 +254,13 @@ partial class Orbit {
         };
         try {
             if(actions.UseRunning())return;
+            RunOrbitDialog(()=>OpenSpoonerSetup(actions));
+        } catch(Win32Exception) {
+            RunOrbitDialog(()=>RecoverSpoonerLaunch("Spooner Systems could not be opened."));
+        }
+    }
+
+    void OpenSpoonerSetup(SpoonerNavigationActions actions) {
             var candidates=actions.FindCopies().Concat(tiles.Where(t=>t.kind==SpoonerAction).Select(t=>t.target))
                 .Select(ValidSpoonerPath).Where(p=>p!=null).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             var preferred=PreferredSpoonerCopy(candidates);
@@ -270,9 +279,6 @@ partial class Orbit {
             else if(candidates.Length==0&&OrbitDialog.Show(this,
                 "No Spooner Systems copy was selected. Open CitizenSpooner's official download page?",
                 SpoonerAction,MessageBoxButtons.YesNo,MessageBoxIcon.Information)==DialogResult.Yes)actions.Download();
-        } catch(Win32Exception) {
-            RecoverSpoonerLaunch("Spooner Systems could not be opened.");
-        }
     }
 
     void LaunchSpooner(Tile tile) {

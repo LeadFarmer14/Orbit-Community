@@ -215,6 +215,13 @@ partial class Orbit {
             // reason to steal focus, even if a companion is still topmost.
             if(!Pending&&changed&&!companion)Visual=false;
         }
+        // Deck's nonactivating header can leave a game on another monitor
+        // as the initiating foreground. A requested relative visual handoff
+        // is safe only while that exact foreground (or our owner) remains.
+        internal bool MayPlaceRelative(IntPtr current,bool owner,bool companion,bool otherDisplay,long now){
+            return !companion&&MayRetry(current,owner,companion,now)&&(owner||(current==origin&&otherDisplay));
+        }
+        internal int RetryInterval(long now){return now-start<750?50:250;}
         internal void Complete(){Pending=false;}
         internal void Cancel(){Pending=false;Visual=false;}
         internal bool TakeTimeout(){bool result=expired;expired=false;return result;}
@@ -366,7 +373,7 @@ partial class Orbit {
             lastForeground=GetForegroundWindow();
             explicitWindow=existingWindow;
             handoffPassive=passiveStart;
-            startupTimer=new Timer{Interval=250};
+            startupTimer=new Timer{Interval=50};
             startupTimer.Tick+=(s,e)=>{
                 try{AdvanceHandoff();}
                 catch(Win32Exception){handoff.Cancel();startupTimer.Stop();RestoreUnavailableControl();}
@@ -499,9 +506,10 @@ partial class Orbit {
             startupTimer.Stop();
             Hide();
             taskSwitch.SetPresented(false);
-            // Explicit Return (or explicit Orbit activation) ends this view,
-            // but keeps the companion process running.
-            if(OwnsWindow(trackedWindow,companionPid))ShowWindowAsync(trackedWindow,7); // SW_SHOWMINNOACTIVE
+            // Keep a same-display, already-running companion warm behind
+            // ORBIT instead of forcing a minimize/restore on every switch.
+            // If it still owns keyboard focus or relative positioning is not
+            // safe, retain the existing minimize fallback.
             if(!orbit.Visible)orbit.Show();
             if(orbit.WindowState==FormWindowState.Minimized)orbit.WindowState=FormWindowState.Normal;
             orbit.RestoreSelectedDisplay();
@@ -509,6 +517,13 @@ partial class Orbit {
             if(activate){
                 orbit.Activate();
                 SetForegroundWindow(orbit.Handle);
+            }
+            if(OwnsWindow(trackedWindow,companionPid)){
+                var foreground=GetForegroundWindow();
+                bool warm=foreground==orbit.Handle&&
+                    Screen.FromHandle(orbit.Handle).Bounds==Screen.FromHandle(trackedWindow).Bounds&&
+                    PlaceOwnerInFrontOfCompanion(orbit.Handle,trackedWindow,companionPid);
+                if(!warm)ShowWindowAsync(trackedWindow,7); // SW_SHOWMINNOACTIVE
             }
             Close();
         }
@@ -542,12 +557,18 @@ partial class Orbit {
             if(closingControl||IsDisposed||companionPid!=processId||companion==null)return false;
             try{return !companion.HasExited;}catch(InvalidOperationException){return false;}
         }
+        internal bool TryTrackedHandoff(bool passive){
+            if(!MatchesCompanion(companionPid))return false;
+            RequestHandoff(OwnsWindow(explicitWindow,companionPid)?explicitWindow:trackedWindow,passive);
+            return true;
+        }
         internal void RequestHandoff(IntPtr window,bool passive){
             if(closingControl||IsDisposed||orbit.IsDisposed)return;
             explicitWindow=OwnsWindow(window,companionPid)?window:IntPtr.Zero;
             handoffPassive=passive;
             handoff.Begin(GetForegroundWindow(),sessionAge.ElapsedMilliseconds);
             fallbackNoted=false;
+            startupTimer.Interval=50;
             AdvanceHandoff();
             if(handoff.Pending)startupTimer.Start();
         }
@@ -569,18 +590,30 @@ partial class Orbit {
                 explicitWindow:FindCompanionWindow(companionPid,true);
             if(candidate!=IntPtr.Zero){
                 explicitWindow=candidate;
-                ActivateCompanion(candidate,companionPid,handoffPassive);
-                // Windows can accept a nonactivating raise but leave the
-                // z-order unchanged. Only for the user's explicit same-display
-                // handoff, move OUR window below the verified companion rather
-                // than forcing focus or changing either window's topmost band.
-                if(orbit.IsHandleCreated&&GetForegroundWindow()==orbit.Handle&&
-                    !IsIconic(candidate)&&IsWindowVisible(candidate)&&
-                    Screen.FromHandle(candidate).Bounds==Screen.FromHandle(orbit.Handle).Bounds)
+                // A Deck header click deliberately does not activate ORBIT.
+                // When its initiating foreground is on another display, do
+                // not steal game focus even for an explicit header click.
+                var ownerScreen=orbit.IsHandleCreated?Screen.FromHandle(orbit.Handle):null;
+                bool preserveOtherDisplay=ownerScreen!=null&&actual!=IntPtr.Zero&&!owner&&!target&&
+                    Screen.FromHandle(actual).Bounds!=ownerScreen.Bounds;
+                ActivateCompanion(candidate,companionPid,handoffPassive||preserveOtherDisplay);
+                // If the nonactivating raise left the candidate underneath
+                // ORBIT, only move OUR verified owner below it. Recheck the
+                // actual foreground after the native request before changing
+                // relative z-order; a new unrelated foreground cancels it.
+                var after=GetForegroundWindow();
+                bool afterOwner=orbit.IsHandleCreated&&after==orbit.Handle;
+                bool afterTarget=OwnsWindow(after,companionPid);
+                bool afterOtherDisplay=ownerScreen!=null&&after!=IntPtr.Zero&&!afterOwner&&!afterTarget&&
+                    Screen.FromHandle(after).Bounds!=ownerScreen.Bounds;
+                if(ownerScreen!=null&&!IsIconic(candidate)&&IsWindowVisible(candidate)&&
+                    Screen.FromHandle(candidate).Bounds==ownerScreen.Bounds&&
+                    handoff.MayPlaceRelative(after,afterOwner,afterTarget,afterOtherDisplay,sessionAge.ElapsedMilliseconds))
                     PlaceOwnerBehindCompanion(orbit.Handle,candidate,companionPid);
                 SyncForeground();
             }
             if(!handoff.Pending)startupTimer.Stop();
+            else startupTimer.Interval=handoff.RetryInterval(sessionAge.ElapsedMilliseconds);
         }
 
         void OnWindowEvent(IntPtr hook,uint kind,IntPtr hwnd,int objectId,int childId,uint threadId,uint time) {
@@ -770,6 +803,18 @@ partial class Orbit {
             if((GetWindowLong(owner,-20)&8)!=(GetWindowLong(candidate,-20)&8))return false;
             const uint PlaceBehind=0x213; // NOOWNERZORDER | NOACTIVATE | NOMOVE | NOSIZE
             return OwnsWindow(candidate,processId)&&SetWindowPos(owner,candidate,0,0,0,0,PlaceBehind);
+        }
+        internal static bool PlaceOwnerInFrontOfCompanion(IntPtr owner,IntPtr candidate,int processId){
+            if(owner==candidate||!OwnsWindow(candidate,processId)||!IsWindowVisible(owner)||
+                !IsWindowVisible(candidate)||IsIconic(owner)||IsIconic(candidate))return false;
+            uint ownerPid;
+            if(GetWindowThreadProcessId(owner,out ownerPid)==0||ownerPid!=GetCurrentProcessId())return false;
+            int order=CompanionRelativeOrder(owner,candidate);
+            if(order==0)return false;
+            if(order<0)return true;
+            if((GetWindowLong(owner,-20)&8)!=(GetWindowLong(candidate,-20)&8))return false;
+            const uint BringOwnerForward=0x213; // NOOWNERZORDER | NOACTIVATE | NOMOVE | NOSIZE
+            return OwnsWindow(candidate,processId)&&SetWindowPos(owner,IntPtr.Zero,0,0,0,0,BringOwnerForward);
         }
         // EnumWindows is ordered from front to back, independent of whether
         // an offscreen synthetic fixture's DWM frame is clipped or cloaked.
